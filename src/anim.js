@@ -68,7 +68,7 @@
     swing: [48, -30, 104, 18, -62, 22, 42, 32, -30, 12],
     slam: [58, -30, 70, 40, 50, 40, 80, 60, 40, 80],
     flyKick: [-36, 12, -32, 32, -82, 22, 96, 0, 44, 112], cyclone: [2, 0, 102, 0, -102, 0, 86, 2, -8, 34],
-    dash: [62, -44, -62, 12, -74, 12, 52, 62, -42, 22],
+    dash: [62, -44, -62, 12, -74, 12, 52, 62, -42, 22], dashRun: [36, -22, 62, 84, -44, 92, 58, 52, -46, 30],
     slide: [-44, 24, -42, 22, -72, 32, 88, 2, 62, 84], rocket: [0, 0, 166, 8, 152, 8, 6, 4, -6, 10],
     fly: [82, -72, 102, 0, 96, 0, -8, 6, -16, 12],
     backRun1: [36, -34, 62, 92, 42, 92, 34, 44, -32, 30], backRun2: [36, -34, 42, 92, 62, 92, -24, 20, 30, 50],
@@ -91,6 +91,7 @@
     jk: { k: [[0, 'jumpUp'], [6, 'jk'], [60, 'jk']] },
     dud: { k: [[0, 'stance'], [6, 'tootC'], [14, 'tootC'], [22, 'stance']], turn: [2, 16] },
     getup: { k: [[0, 'down', -90], [6, 'getup', -30], [12, 'crouch', 0], [18, 'stance']] },
+    dashgo: { k: [[0, 'stance'], [3, 'dashRun'], [11, 'dashRun'], [15, 'stance']] },
     win: { loop: 60, k: [[0, 'stance'], [10, 'win1'], [35, 'win2'], [60, 'win1']] },
     rex_sn: { k: [[0, 'stance'], [9, 'toot'], [18, 'tootC'], [21, 'tootF'], [36, 'tootF'], [48, 'stance']] },
     rex_ss: { k: [[0, 'stance'], [6, 'crouch'], [9, 'rush'], [27, 'rush'], [36, 'land'], [44, 'stance']] },
@@ -144,6 +145,7 @@
       case 'walk': { const back = (f.vx > 0 ? 1 : -1) !== f.f; r = sampleKeys(A.walk, back ? 3200 - t * 0.9 : t * 1.15); break; }
       case 'crouch': r = sampleKeys(A.crouch, t); break;
       case 'jump': r = { p: (f.vy < -3 ? P.jumpUp : P.jumpDn).slice(), rot: 0 }; break;
+      case 'dash': r = sampleKeys(A.dashgo, t); snap = true; break;
       case 'atk': {
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
         const tr = TURN[f.mv];

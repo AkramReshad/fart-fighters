@@ -161,23 +161,30 @@
     // sideways: OVER — the game fills the screen and the controls float see-through over its lower corners.
     // upright:  BELOW — the game sits at the top and the controls get the band underneath.
     const over = vw > vh, m = 2;
-    const band = D + Sm + 4 * M, s = over ? gameScale(aw - 2 * m, ah - 2 * m) : gameScale(aw - 2 * M, ah - band - M);
-    const gw = Math.floor(LW * s), gh = Math.floor(LH * s), side = over;
+    const band = D + Sm + 4 * M, s = over ? gameScale(vw - 2 * m, ah - 2 * m) : gameScale(aw - 2 * M, ah - band - M);
+    // sideways the game also widens to fill the screen (same rule as resize() in main.js); the fight and HUD stay in
+    // the middle 16:9 "core", so that is what the controls are placed against
+    let vpx = over ? clamp(Math.floor((vw - 2 * m) / s), LW, 561) : LW; if ((vpx - LW) % 2) vpx--;
+    const gw = Math.floor(vpx * s), gh = Math.floor(LH * s), side = over, coreW = LW * s, coreL = (vw - coreW) / 2;
     root.style.setProperty('--u', u + 'px');
     root.classList.toggle('tc-over', over); root.classList.toggle('tc-below', !over);
     L = { side: side, over: over, D: D, u: u, vw: vw, vh: vh };
-    let dx, by, bx, gameTop, keys;
+    let dx, by, bx, gameTop, keys, SW = W2;
     if (over) {
-      // game at the top when there is spare height (tablets), otherwise it simply fills the height (phones)
-      stageEl.style.margin = (si.t + m) + 'px ' + (si.r + m) + 'px ' + Math.max(si.b + m, vh - si.t - m - gh) + 'px ' + (si.l + m) + 'px';
+      // game at the top when there is spare height (tablets), otherwise it simply fills the height (phones).
+      // Left and right it runs edge to edge, under the notch: only scenery lives out there.
+      stageEl.style.margin = (si.t + m) + 'px ' + m + 'px ' + Math.max(si.b + m, vh - si.t - m - gh) + 'px ' + m + 'px';
       gameTop = si.t + m;
-      const gut = (aw - gw) / 2, gameBottom = gameTop + gh, byBottom = vh - si.b - M - D;
+      const gameBottom = gameTop + gh, byBottom = vh - si.b - M - D;
       dx = si.l + M; bx = vw - si.r - M - D;
       // mostly below the game: sit at the bottom edge. Over the game: stop just above the fart-o-meters.
       by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
-      // PAUSE / FULL SCREEN: in the side gutters if they fit there, otherwise tucked just under the health bars
-      const sy = gut >= W2 + 2 * M ? si.t + M : gameTop + gh * 0.165;
-      place(fullEl, dx, sy, W2, Sm); place(pauseEl, bx + D - W2, sy, W2, Sm);
+      // PAUSE/BACK and FULL SCREEN live in the top corners, in the space beside the health bars (shrunk to fit it).
+      // Only when there is no such space (a 16:9 screen) do they drop to just under the bars.
+      const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
+      let sy = si.t + M;
+      if (room >= 48) SW = Math.min(W2, room); else sy = gameTop + gh * 0.165;
+      place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
       const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
       L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
       keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M }; keys.h = vh - si.b - M - keys.y;
@@ -209,7 +216,7 @@
       place(el, x, y, bs, bs); labs[el.dataset.b].forEach(function (cv) { sizeLab(cv, lk); });
       L.btn.push({ k: el.dataset.b, x: bx + x + bs / 2, y: by + y + bs / 2 });
     });
-    const sk = Math.max(1, Math.floor((W2 - 4 * u) / 22));
+    const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
     const fk = Math.max(1, Math.floor((Sm - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
     // keypad: pick the column count that gives the biggest keys

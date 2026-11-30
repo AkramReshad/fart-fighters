@@ -2,13 +2,19 @@
 // Everything is drawn in 1280x720 logical units onto a 427x240 arcade-resolution screen (1 pixel = 3 units).
 (function () {
   const FF = window.FF, sim = FF.sim, fx = FF.fx, anim = FF.anim, CH = sim.CH, M = sim.M, B = sim.B, W = sim.W, H = sim.H, GY = sim.GY;
-  const LW = 427, LH = 240, PX = 3;
+  const LW = 427, LH = 240, PX = 3, MAXW = 561;
+  // On screens wider than 16:9 the canvas grows sideways (VW pixels) and shows more of the stage;
+  // the fight, HUD and menus stay in the middle 427 pixels. OX = how far that middle sits from the left edge.
+  let VW = LW, OX = 0;
+  const view = FF.view = { x0: 0, w: LW * PX };
   const canvas = document.getElementById('game');
   canvas.width = LW; canvas.height = LH;
   const mainCtx = canvas.getContext('2d', { willReadFrequently: true });
   let ctx = mainCtx;
   const layer = document.createElement('canvas'); layer.width = LW; layer.height = LH;
   const lctx = layer.getContext('2d', { willReadFrequently: true });
+  const sbuf = document.createElement('canvas'); sbuf.width = LW + 14; sbuf.height = LH + 10; // the stage, with a little bleed for screen shake
+  const sctx = sbuf.getContext('2d');
   const AU = () => FF.audio || { sfx() {}, fart() {}, say() {}, music() {}, unlock() {}, setMuted() {}, isMuted() { return false; } };
   const txt = fx.txt, big = fx.bigText, snap = fx.snap;
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -20,19 +26,21 @@
     const box = canvas.parentElement.parentElement.getBoundingClientRect();
     let s = Math.max(0.5, Math.min(box.width / LW, box.height / LH));
     const si = Math.floor(s); if (si >= 2 && si / s > 0.84) s = si;
-    canvas.style.width = Math.floor(LW * s) + 'px'; canvas.style.height = Math.floor(LH * s) + 'px';
+    let vw = Math.max(LW, Math.min(MAXW, Math.floor(box.width / s))); if ((vw - LW) % 2) vw--;
+    if (vw !== VW) { VW = vw; OX = (VW - LW) / 2; canvas.width = VW; layer.width = VW; view.x0 = -OX * PX; view.w = VW * PX; }
+    canvas.style.width = Math.floor(VW * s) + 'px'; canvas.style.height = Math.floor(LH * s) + 'px';
     canvas.parentElement.style.setProperty('--px', s + 'px');
   }
   window.addEventListener('resize', resize);
 
   // ---------- sprite layer: fighters are drawn here, then given hard pixel edges ----------
   function beginSprites() {
-    lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, LW, LH);
+    lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, VW, LH);
     lctx.setTransform(mainCtx.getTransform()); lctx.globalAlpha = 1; lctx.imageSmoothingEnabled = false;
     ctx = lctx;
   }
   function endSprites() {
-    const img = lctx.getImageData(0, 0, LW, LH), d = img.data;
+    const img = lctx.getImageData(0, 0, VW, LH), d = img.data;
     for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 105 ? 255 : 0;
     lctx.putImageData(img, 0, 0);
     ctx = mainCtx;
@@ -42,9 +50,9 @@
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], QLUT = new Uint8ClampedArray(256 + 32);
   for (let v = 0; v < QLUT.length; v++) QLUT[v] = Math.max(0, Math.min(255, Math.round((v - 16) / 17) * 17));
   function arcadePalette() {
-    const img = mainCtx.getImageData(0, 0, LW, LH), d = img.data;
+    const img = mainCtx.getImageData(0, 0, VW, LH), d = img.data;
     let i = 0;
-    for (let y = 0; y < LH; y++) for (let x = 0; x < LW; x++) {
+    for (let y = 0; y < LH; y++) for (let x = 0; x < VW; x++) {
       const t = BAYER[((y & 3) << 2) | (x & 3)] + 8; // -8..+7 around the table's +16 offset
       d[i] = QLUT[d[i] + t]; d[i + 1] = QLUT[d[i + 1] + t]; d[i + 2] = QLUT[d[i + 2] + t]; d[i + 3] = 255; i += 4;
     }
@@ -106,7 +114,7 @@
   }
   // mouse
   let hot = [], mouse = { x: -1, y: -1 }, mouseDirty = false;
-  function toGame(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * (LW * PX), y: (e.clientY - r.top) / r.height * (LH * PX) }; }
+  function toGame(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * (VW * PX) + view.x0, y: (e.clientY - r.top) / r.height * (LH * PX) }; }
   canvas.addEventListener('pointermove', function (e) { mouse = toGame(e); mouseDirty = true; });
   canvas.addEventListener('pointerdown', function (e) {
     AU().unlock(); mouse = toGame(e);
@@ -125,9 +133,16 @@
   const online = () => mode === 'online';
   const stages = () => FF.stages && FF.stages.length ? FF.stages : [{ name: 'TRAINING HALL', draw(c) { c.fillStyle = '#332244'; c.fillRect(-40, -40, W + 80, H + 80); c.fillStyle = '#221133'; c.fillRect(-40, 552, W + 80, 300); } }];
   function drawStage(i) {
-    mainCtx.imageSmoothingEnabled = true; mainCtx.imageSmoothingQuality = 'high';
-    stages()[i % stages().length].draw(mainCtx, tick);
-    mainCtx.imageSmoothingEnabled = false; mainCtx.globalAlpha = 1; mainCtx.globalCompositeOperation = 'source-over';
+    sctx.setTransform(1 / PX, 0, 0, 1 / PX, 7, 5); sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    stages()[i % stages().length].draw(sctx, tick);
+    const c = mainCtx, bw = sbuf.width * PX, bh = sbuf.height * PX;
+    c.imageSmoothingEnabled = false; c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.drawImage(sbuf, -21, -15, bw, bh);
+    if (OX) { // wide screen: continue the scenery past both edges by mirroring it
+      c.save(); c.scale(-1, 1); c.drawImage(sbuf, 7, 0, LW, sbuf.height, 0, -15, LW * PX, bh); c.restore();
+      c.save(); c.translate(2 * LW * PX, 0); c.scale(-1, 1); c.drawImage(sbuf, 7, 0, LW, sbuf.height, 0, -15, LW * PX, bh); c.restore();
+    }
   }
 
   function go(s) { screen = s; navQ = []; rawKey = null; }
@@ -159,6 +174,7 @@
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
       if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);
+      if (lv > 0 && r() < 0.2) return q([[toward, 2], [0, 2], [toward, 10]]); // dash in
       return q([[toward, 6 + ((r() * 10) | 0)]]);
     }
     if (dist > 150) {
@@ -221,11 +237,12 @@
   function toTitle() { if (net.conn) leaveNet(); S = null; paused = false; go('title'); AU().music('menu'); }
 
   // ---------- drawing helpers ----------
+  function fullRect() { ctx.fillRect(view.x0 - 30, -30, view.w + 60, H + 60); } // the whole visible screen, in the current fill
   function panel(x, y, w, h, a) { ctx.fillStyle = 'rgba(17,0,17,' + (a === undefined ? 0.8 : a) + ')'; ctx.fillRect(snap(x), snap(y), snap(w), snap(h)); }
   function frame(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(x, y, w, 3); ctx.fillRect(x, y + h - 3, w, 3); ctx.fillRect(x, y, 3, h); ctx.fillRect(x + w - 3, y, 3, h); }
   function backdrop(dim) {
     drawStage(Math.floor(tick / 900));
-    ctx.fillStyle = 'rgba(17,0,34,' + dim + ')'; ctx.fillRect(0, 0, W + 6, H);
+    ctx.fillStyle = 'rgba(17,0,34,' + dim + ')'; fullRect();
   }
   function menuList(items, x, y, lh, sel, size, onPick, onHover, w) {
     w = w || 440;
@@ -309,10 +326,11 @@
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
+      ['DASH', 'TAP FORWARD TWICE FOR A QUICK BURST OF SPEED.'],
       ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
     ];
     for (let i = 0; i < tips.length; i++) {
-      const y = 390 + i * 51;
+      const y = 387 + i * 45;
       txt(ctx, tips[i][0], 165, y, 26, GAS, 'left');
       txt(ctx, tips[i][1], 165, y + 24, 18, BONE, 'left');
     }
@@ -434,10 +452,10 @@
   function drawVs() {
     vs.t++;
     drawStage(stage);
-    ctx.fillStyle = 'rgba(17,0,34,0.8)'; ctx.fillRect(0, 0, W + 6, H);
+    ctx.fillStyle = 'rgba(17,0,34,0.8)'; fullRect();
     const sl = Math.min(1, vs.t / 12), e = 1 - (1 - sl) * (1 - sl);
-    ctx.fillStyle = 'rgba(255,85,51,0.2)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(700, 0); ctx.lineTo(580, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(68,170,255,0.2)'; ctx.beginPath(); ctx.moveTo(700, 0); ctx.lineTo(W + 6, 0); ctx.lineTo(W + 6, H); ctx.lineTo(580, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,85,51,0.2)'; ctx.beginPath(); ctx.moveTo(view.x0, 0); ctx.lineTo(700, 0); ctx.lineTo(580, H); ctx.lineTo(view.x0, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(68,170,255,0.2)'; ctx.beginPath(); ctx.moveTo(700, 0); ctx.lineTo(view.x0 + view.w, 0); ctx.lineTo(view.x0 + view.w, H); ctx.lineTo(580, H); ctx.closePath(); ctx.fill();
     const x0 = 300 - (1 - e) * 500, x1 = 980 + (1 - e) * 500;
     shadow(x0, 560, 110); shadow(x1, 560, 110);
     beginSprites(); previewActor(ghosts[0], x0, 552, 1.5, 1, 'idle'); previewActor(ghosts[1], x1, 552, 1.5, -1, 'idle'); endSprites();
@@ -467,6 +485,7 @@
         const a = (f.t * 2.4) % 6.28; ctx.strokeStyle = '#ffffcc'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * 110, o.y - 95 + Math.sin(a) * 90); ctx.lineTo(o.x - Math.cos(a) * 110, o.y - 95 - Math.sin(a) * 90); ctx.stroke();
       }
     }
+    if (f.st === 'dash') for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: true, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
     if (f.inv > 0 && f.st === 'idle' && tick % 4 < 2) hide = true;
     anim.drawActor(ctx, A, { x: x, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, blade: blade, bladeAlpha: ba, alpha: hide ? 0 : undefined });
   }
@@ -490,7 +509,7 @@
     fx.drawSuperFront(ctx, S);
     fx.drawBanner(ctx);
     if (!paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
-    if (online() && net.ls && net.ls.stalled > 45) { panel(0, 300, W + 6, 120, 0.85); big(ctx, 'WAITING FOR OPPONENT…', 640, 381, 2, 'gas'); }
+    if (online() && net.ls && net.ls.stalled > 45) { panel(view.x0, 300, view.w + 6, 120, 0.85); big(ctx, 'WAITING FOR OPPONENT…', 640, 381, 2, 'gas'); }
     // pause: P, ENTER, ESC or the gamepad START button
     const pick = function (i) { if (i === 0) paused = false; else toTitle(); };
     for (const n of navQ) {
@@ -502,7 +521,7 @@
     }
     navQ = [];
     if (paused && screen === 'fight') {
-      panel(0, 0, W + 6, H, 0.78);
+      panel(view.x0, 0, view.w + 6, H, 0.78);
       big(ctx, online() ? 'LEAVE THE MATCH?' : 'PAUSED', 640, 168, online() ? 3 : 4, 'gold');
       if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 201, 18, RED, 'center');
       menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 273, 60, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
@@ -537,7 +556,7 @@
   function drawResult() {
     result.t++;
     drawStage(stage);
-    ctx.fillStyle = 'rgba(17,0,34,0.82)'; ctx.fillRect(0, 0, W + 6, H);
+    ctx.fillStyle = 'rgba(17,0,34,0.82)'; fullRect();
     fx.update(null, actors);
     if (tick % 4 === 0) fx.gas(rnd(0, W), H + 30, 0, -1, 1, { sp: 3.4, r: 34, life: 170, grow: 0.25 });
     fx.drawParts(ctx);
@@ -682,7 +701,7 @@
   }
   function draw() {
     hot = []; ctx = mainCtx;
-    ctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0);
+    ctx.setTransform(1 / PX, 0, 0, 1 / PX, OX, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
     if (screen === 'title') drawTitle();
     else if (screen === 'help') drawHelp();
@@ -750,6 +769,6 @@
   }
   // test hooks
   FF.game = { get S() { return S; }, get screen() { return screen; }, get net() { return net; }, get paused() { return paused; }, startFight: function (a, b, st, m) { mode = m || 'test'; startFight(a, b, st || 0); }, skipVs: function () { if (vs) vs.t = 200; },
-    setScreen: go, keys: keys, debugSheet: debugSheet, get actors() { return actors; } };
+    setScreen: go, keys: keys, get view() { return view; }, debugSheet: debugSheet, get actors() { return actors; } };
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot();
 })();

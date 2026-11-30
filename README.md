@@ -16,12 +16,12 @@ Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 | Super fart (full meter) | T | I or Space |
 | Pause | P or Enter | P or Enter |
 
-Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, side + fart and down + fart are three different moves. Gamepads work too.
+Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, side + fart and down + fart are three different moves. Tap forward twice for a short dash. Gamepads work too.
 
 ## Phones and tablets
 
 Open the same page on a phone or tablet and on-screen controls appear: an arrow pad, PUNCH / KICK / FART / SUPER buttons and PAUSE.
-Held sideways, the game fills the screen and the controls float see-through over its lower corners; upright, they sit below it. Room codes are typed on an on-screen keypad.
+Held sideways, the game fills the whole screen (wide phones see extra scenery at the sides) and the controls float see-through over its lower corners; upright, they sit below it. Room codes are typed on an on-screen keypad.
 
 ## Online
 

@@ -38,6 +38,7 @@
     SPR.blue = glowSprite(['rgba(68,136,255,0.45)', 'rgba(153,204,255,0.8)', '#ffffff']);
   }
   const snap = (v) => Math.round(v / 3) * 3;
+  const view = () => FF.view || { x0: 0, w: W + 3 }; // the visible strip in game units; wider than 1280 on wide screens
 
   // ---------- particle system ----------
   let parts = [];
@@ -150,6 +151,7 @@
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
         star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
       case 'slam': dust(e.x, GY, 18, 9); parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)', life: 0, max: 16, lw: 7, flat: 0.25 }); fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam'); break;
+      case 'dash': dust(e.x - e.d * 20, GY, 6, 4); au.sfx('swing', { heavy: 1 }); break;
       case 'thud': dust(e.x, GY, 9, 4); fx.shake = Math.max(fx.shake, 4); au.sfx('thud'); break;
       case 'land': dust(e.x, GY, 4, 2.5); au.sfx('land'); break;
       case 'jump': dust(e.x, GY, 3, 2); au.sfx('jump'); break;
@@ -387,7 +389,7 @@
     const t = b.t, u = t / b.max;
     if (u > 0.9 && (t & 1)) return;
     const k = b.txt.length <= 7 ? 6 : b.txt.length <= 16 ? 4 : 3;
-    const sw = snap(Math.min(1, t / 7) * (W + 6));
+    const sw = snap(Math.min(1, t / 7) * (view().w + 6));
     c.fillStyle = 'rgba(17,0,17,0.72)'; c.fillRect(640 - sw / 2, 174, sw, 144);
     c.fillStyle = b.style === 'ko' ? '#ff4422' : '#bbff33'; c.fillRect(640 - sw / 2, 174, sw, 6); c.fillRect(640 - sw / 2, 312, sw, 6);
     const sc = t < 8 ? 2.5 - (t / 8) * 1.5 : 1;
@@ -401,7 +403,7 @@
   function drawSuperBack(c, S, actors) {
     if (fx.superT <= 0) return;
     const A = actors[fx.superI], cx = A.hip ? A.hip.x : 640, cy = A.hip ? A.hip.y - 30 : 400;
-    c.fillStyle = 'rgba(0,17,0,0.8)'; c.fillRect(-40, -40, W + 80, H + 80);
+    c.fillStyle = 'rgba(0,17,0,0.8)'; c.fillRect(view().x0 - 40, -40, view().w + 80, H + 80);
     c.save(); c.translate(snap(cx), snap(cy));
     for (let k = 0; k < 24; k++) {
       const a = k * 0.2618 + ((fx.tick >> 1) % 2) * 0.13, r0 = 110 + ((k * 37 + fx.tick * 18) % 140), r1 = 1500;
@@ -412,14 +414,14 @@
   }
   function drawSuperFront(c, S) {
     if (fx.superT <= 0) return;
-    const t = 36 - fx.superT, sl = Math.min(1, t / 6), w = snap((W + 6) * sl);
-    c.fillStyle = 'rgba(17,0,17,0.85)'; c.fillRect(0, 492, w, 105);
-    c.fillStyle = '#bbff33'; c.fillRect(0, 492, w, 6); c.fillRect(0, 591, w, 6);
+    const t = 36 - fx.superT, sl = Math.min(1, t / 6), w = snap((view().w + 6) * sl), x0 = view().x0;
+    c.fillStyle = 'rgba(17,0,17,0.85)'; c.fillRect(x0, 492, w, 105);
+    c.fillStyle = '#bbff33'; c.fillRect(x0, 492, w, 6); c.fillRect(x0, 591, w, 6);
     if (t < 3) return;
     txt(c, CH[S.f[fx.superI].ch].name + ' - SUPER FART', 640, 522, 18, '#ffffee', 'center');
     bigText(c, fx.superName, 640, 582, fx.superName.length > 14 ? 2 : 3, 'gas');
   }
-  function drawFlash(c) { if (fx.flash > 0.2) { c.fillStyle = fx.flash > 0.7 ? 'rgba(255,255,221,0.85)' : 'rgba(238,255,170,0.4)'; c.fillRect(0, 0, W + 6, H); } }
+  function drawFlash(c) { if (fx.flash > 0.2) { c.fillStyle = fx.flash > 0.7 ? 'rgba(255,255,221,0.85)' : 'rgba(238,255,170,0.4)'; c.fillRect(view().x0 - 30, -30, view().w + 60, H + 60); } }
 
   function reset() { parts = []; fx.shake = 0; fx.flash = 0; fx.banner = null; fx.callout = [null, null]; fx.combo = [{ n: 0, t: 0 }, { n: 0, t: 0 }]; fx.ghp = [100, 100]; fx.superT = 0; }
 

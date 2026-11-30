@@ -129,7 +129,7 @@
     cloud: { w: 160, h: 126, life: 170, d: 2, st: 0, kb: 0, hits: 99, cdm: 24, nocl: 1, soft: 1 },
     fog: { w: 116, h: 146, life: 280, d: 12, st: 24, kb: 10, hits: 1, hs: 8, big: 1 },
     quake: { w: 74, h: 46, life: 46, d: 10, st: 20, kb: 7, la: -9, kd: 1, hits: 1, hs: 7, nocl: 1 },
-    beam: { w: 1100, h: 112, life: 52, d: 6, st: 22, kb: 6, hits: 6, cdm: 7, hs: 5, nocl: 1, eat: 1, sup: 1 },
+    beam: { w: 1700, h: 112, life: 52, d: 6, st: 22, kb: 6, hits: 6, cdm: 7, hs: 5, nocl: 1, eat: 1, sup: 1 },
     nuke: { w: 10, h: 10, life: 34, d: 38, st: 30, kb: 16, la: -16, kd: 1, hits: 1, hs: 18, nocl: 1, eat: 1, sup: 1 },
     bomb: { w: 30, h: 40, life: 200, d: 0, st: 0, kb: 0, hits: 0, nocl: 1 },
     boom: { w: 176, h: 220, life: 8, d: 9, st: 22, kb: 8, la: -10, kd: 1, hits: 1, hs: 7, nocl: 1, sup: 1 },
@@ -144,7 +144,7 @@
   // ---------- state ----------
   function newFighter(ch, i) {
     return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
-      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, aa: 0, cr: 0, dealt: 0 };
+      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
   }
   function newMatch(c0, c1, stage) {
     return { frame: 0, phase: 'intro', pt: 0, round: 1, timer: ROUND_FRAMES, stop: 0, sf: -1, f: [newFighter(c0, 0), newFighter(c1, 1)],
@@ -262,6 +262,11 @@
         const dn = !!(inp & B.D);
         if (tryAttack(S, f, i, dn)) { f.vx = 0; break; }
         const nf = f.f > 0 ? B.R : B.L, nb = f.f > 0 ? B.L : B.R;
+        // forward, forward: a short dash
+        if (f.de & nf) {
+          if (f.lt <= 13 && !dn && !(inp & B.U)) { f.st = 'dash'; f.t = 0; f.lt = 99; f.vx = f.f * (9 + C.walk * 1.6); S.ev.push({ k: 'dash', x: f.x, y: GY, d: f.f }); break; }
+          f.lt = 0;
+        }
         if (inp & B.U) {
           f.st = 'jump'; f.t = 0; f.vy = -C.jv; f.vx = (inp & nf ? 1 : inp & nb ? -1 : 0) * f.f * C.walk * 1.4;
           S.ev.push({ k: 'jump', x: f.x, y: GY });
@@ -270,6 +275,12 @@
         else if (inp & nb) { if (f.st !== 'walk') f.t = 0; f.st = 'walk'; f.vx = -C.walk * 0.78 * f.f; }
         else { if (f.st !== 'idle') f.t = 0; f.st = 'idle'; f.vx = 0; }
         f.x += f.vx; f.t++;
+        break;
+      }
+      case 'dash': {
+        if (f.t >= 5 && tryAttack(S, f, i, false)) { f.vx *= 0.5; break; }
+        f.x += f.vx; f.vx *= 0.86; f.t++;
+        if (f.t >= 15) { f.st = 'idle'; f.t = 0; f.vx = 0; }
         break;
       }
       case 'jump': {
@@ -366,7 +377,7 @@
         p.x += p.vx; p.y += p.vy;
         if (p.k === 'nade' && p.y >= GY - 14) { explode(S, p); continue; }
         if (p.k === 'bomb' && p.y >= GY - 20) { p.life = 0; addProj(S, p.o, 'boom', p.x, GY - 100, 0, 0); S.ev.push({ k: 'boom', x: p.x, y: GY - 30 }); continue; }
-        if (p.x < -140 || p.x > W + 140) { p.life = 0; continue; }
+        if (p.x < -380 || p.x > W + 380) { p.life = 0; continue; }
       }
       if (p.hits > 0 && p.cd <= 0 && d.d > 0) {
         const box = [p.x - p.w / 2, p.y - p.h / 2, p.w, p.h];
@@ -422,6 +433,7 @@
       f.in = v;
       const pressed = v & ~f.pin & 0xf0;
       if (pressed) { f.bp = pressed; f.bt = 9; } else if (f.bt > 0) f.bt--;
+      f.de = v & ~f.pin & 3; if (f.lt < 99) f.lt++; // fresh left/right taps, and frames since the last forward tap (for the dash)
       f.pin = v;
     }
     if (S.phase === 'over') { S.pt++; return; }

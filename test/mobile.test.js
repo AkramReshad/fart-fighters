@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return p;
   }
   // game units (1280x720) -> page coords
-  const at = (p, x, y) => p.evaluate(([x, y]) => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left + x / 1280 * r.width, y: r.top + y / 720 * r.height }; }, [x, y]);
+  const at = (p, x, y) => p.evaluate(([x, y]) => { const r = document.getElementById('game').getBoundingClientRect(), v = FF.game.view; return { x: r.left + (x - v.x0) / v.w * r.width, y: r.top + y / 720 * r.height }; }, [x, y]);
   const tapGame = async (p, x, y) => { const c = await at(p, x, y); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(150); };
   const box = async (p, sel) => { const b = await p.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const tapEl = async (p, sel) => { const c = await box(p, sel); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120); };
@@ -34,7 +34,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function geometry(p, tag) {
     const g = await p.evaluate(() => {
       const vw = innerWidth, vh = innerHeight, c = document.getElementById('game').getBoundingClientRect(), out = [], over = [], hud = [];
-      const L = (x0, y0, x1, y1) => ({ left: c.left + x0 / 1281 * c.width, top: c.top + y0 / 720 * c.height, right: c.left + x1 / 1281 * c.width, bottom: c.top + y1 / 720 * c.height });
+      const v = FF.game.view, gx = (x) => c.left + (x - v.x0) / v.w * c.width;
+      const L = (x0, y0, x1, y1) => ({ left: gx(x0), top: c.top + y0 / 720 * c.height, right: gx(x1), bottom: c.top + y1 / 720 * c.height });
       const HUD = [L(90, 33, 570, 69), L(710, 33, 1190, 69), L(592, 27, 688, 93), L(90, 672, 402, 699), L(878, 672, 1190, 699)];
       const hit = (r, q) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
       for (const el of document.querySelectorAll('#tc-dpad, #tc-btns, #tc-pause, #tc-full, #tc-hint, #tc-keys')) {
