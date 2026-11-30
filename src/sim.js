@@ -1,25 +1,25 @@
 // ===== FART FIGHTERS — deterministic fight simulation (no DOM, no trig, no Math.random) =====
 (function (G) {
   const FF = (G.FF = G.FF || {});
-  const W = 1280, H = 720, GY = 612, XL = 70, XR = 1210, GRAV = 0.9;
+  const W = 1280, H = 720, GY = 612, XL = 90, XR = 1190, GRAV = 0.9;
   const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
   const ROUND_FRAMES = 99 * 60;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
-    { id: 'rex', name: 'REX STONE', title: 'The Wind Breaker', sc: 1.2, walk: 4.0, jv: 20, pow: 1.0, def: 1.0,
+    { id: 'rex', name: 'REX STONE', title: 'The Wind Breaker', sc: 1.44, walk: 4.4, jv: 22.5, pow: 1.0, def: 1.0,
       mv: { sn: 'rex_sn', ss: 'rex_ss', sd: 'rex_sd', sx: 'rex_sx' },
       quote: ['He who smelt it... lost to it.', 'Train harder. Eat more beans.'] },
-    { id: 'gas', name: 'SIR GASTON', title: 'Blade of the Back Wind', sc: 1.25, walk: 3.7, jv: 20, pow: 1.05, def: 1.0,
+    { id: 'gas', name: 'SIR GASTON', title: 'Blade of the Back Wind', sc: 1.5, walk: 4.1, jv: 22.5, pow: 1.05, def: 1.0,
       mv: { sn: 'gas_sn', ss: 'gas_ss', sd: 'gas_sd', sx: 'gas_sx' },
       quote: ['A gentleman never apologises for his blade.', 'Honour demands that I open a window.'] },
-    { id: 'vip', name: 'VIPER', title: 'Silent But Deadly', sc: 1.13, walk: 5.0, jv: 21, pow: 0.9, def: 1.08,
+    { id: 'vip', name: 'VIPER', title: 'Silent But Deadly', sc: 1.36, walk: 5.5, jv: 23.5, pow: 0.9, def: 1.08,
       mv: { sn: 'vip_sn', ss: 'vip_ss', sd: 'vip_sd', sx: 'vip_sx' },
       quote: ['You never even heard it coming.', 'Silent. Deadly. Undefeated.'] },
-    { id: 'kir', name: 'MAJOR KIRA', title: 'Chemical Warfare Division', sc: 1.16, walk: 4.3, jv: 20.5, pow: 0.95, def: 1.0,
+    { id: 'kir', name: 'MAJOR KIRA', title: 'Chemical Warfare Division', sc: 1.39, walk: 4.7, jv: 23, pow: 0.95, def: 1.0,
       mv: { sn: 'kir_sn', ss: 'kir_ss', sd: 'kir_sd', sx: 'kir_sx' },
       quote: ['Target neutralised. Area contaminated.', 'That was a tactical release.'] },
-    { id: 'tit', name: 'TITAN', title: 'The Rumbling Mountain', sc: 1.42, walk: 3.1, jv: 18.5, pow: 1.25, def: 0.85,
+    { id: 'tit', name: 'TITAN', title: 'The Rumbling Mountain', sc: 1.7, walk: 3.4, jv: 21, pow: 1.25, def: 0.85,
       mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
       quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
   ];
@@ -143,7 +143,7 @@
 
   // ---------- state ----------
   function newFighter(ch, i) {
-    return { ch: ch, x: i ? 860 : 420, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
+    return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
       stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, aa: 0, cr: 0, dealt: 0 };
   }
   function newMatch(c0, c1, stage) {
