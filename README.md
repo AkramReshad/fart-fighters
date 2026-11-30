@@ -1,22 +1,22 @@
 # Fart Fighters
 
 A dead-serious late-80s-arcade-style fighting game where every special move is a fart.
-Five fighters, three stages, a CPU opponent, two players on one keyboard, and laptop-to-laptop online play.
+Five fighters, three stages, a CPU opponent with three difficulty levels, and laptop-to-laptop online play.
 
 ## Play
 
 Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 
-| | Player 1 | Player 2 |
+| | Keys | Or |
 |---|---|---|
 | Move / jump / crouch | W A S D | Arrow keys |
 | Punch | F | J |
 | Kick | G | K |
 | Fart | H | L |
-| Super fart (full meter) | T | I |
+| Super fart (full meter) | T | I or Space |
 | Pause | P or Enter | P or Enter |
 
-Fart alone, side + fart and down + fart are three different moves. Solo or online, either key set works. Gamepads work too.
+Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, side + fart and down + fart are three different moves. Gamepads work too.
 
 ## Online
 

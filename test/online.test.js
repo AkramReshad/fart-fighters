@@ -11,12 +11,12 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
   await A.goto(url); await B.goto(url); await A.waitForTimeout(500);
   const key = async (p, k) => { await p.keyboard.press(k); await p.waitForTimeout(120); };
   // A: ONLINE -> CREATE
-  await key(A, 'KeyS'); await key(A, 'KeyS'); await key(A, 'Enter'); await key(A, 'Enter');
+  await key(A, 'KeyS'); await key(A, 'Enter'); await key(A, 'Enter');
   await A.waitForFunction(() => FF.game.net.state === 'hosting', null, { timeout: 8000 });
   const code = await A.evaluate(() => FF.game.net.code); console.log('room code', code);
   await A.screenshot({ path: path.resolve(__dirname, 'shots/o_host.png') });
   // B: ONLINE -> JOIN -> type code
-  await key(B, 'KeyS'); await key(B, 'KeyS'); await key(B, 'Enter'); await key(B, 'KeyS'); await key(B, 'Enter');
+  await key(B, 'KeyS'); await key(B, 'Enter'); await key(B, 'KeyS'); await key(B, 'Enter');
   for (const ch of code) await key(B, 'Key' + ch).catch(() => key(B, 'Digit' + ch));
   await B.screenshot({ path: path.resolve(__dirname, 'shots/o_join.png') });
   await key(B, 'Enter');

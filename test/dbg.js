@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 760 } });
   p.on('pageerror', (e) => console.log('ERR', e.message));
   await p.goto('file://' + path.resolve(__dirname, '../dist/fart-fighters.html')); await p.waitForTimeout(400);
-  await p.evaluate(() => { FF.game.startFight(0, 1, 0, 'local'); FF.game.skipVs(); }); await p.waitForTimeout(2000);
+  await p.evaluate(() => { FF.game.startFight(0, 1, 0, 'test'); FF.game.skipVs(); }); await p.waitForTimeout(2000);
   await p.evaluate(() => { const S = FF.game.S; S.f[0].x = 560; S.f[1].x = 680; });
   const log = [];
   for (let i = 0; i < 14; i++) {

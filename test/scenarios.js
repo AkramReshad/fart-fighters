@@ -1,5 +1,5 @@
 const hold = (p, codes, ms) => p.evaluate(([codes, ms]) => { codes.forEach(c => FF.game.keys.add(c)); return new Promise(r => setTimeout(() => { codes.forEach(c => FF.game.keys.delete(c)); r(); }, ms)); }, [codes, ms]);
-const fight = async (p, a, b, st) => { await p.evaluate(([a, b, st]) => { FF.game.startFight(a, b, st, 'local'); FF.game.skipVs(); }, [a, b, st || 0]); await p.waitForTimeout(1900); };
+const fight = async (p, a, b, st) => { await p.evaluate(([a, b, st]) => { FF.game.startFight(a, b, st, 'test'); FF.game.skipVs(); }, [a, b, st || 0]); await p.waitForTimeout(1900); };
 module.exports = {
   title: async (p, shot) => { await shot('title'); },
   select: async (p, shot) => { await p.keyboard.press('Enter'); await p.waitForTimeout(500); await shot('select'); },
@@ -37,13 +37,15 @@ module.exports.action2 = async (p, shot) => {
   await p.waitForTimeout(2600); await shot('b_win');
 };
 module.exports.screens = async (p, shot) => {
-  await p.keyboard.press('KeyS'); await p.keyboard.press('KeyS'); await p.keyboard.press('KeyS'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await shot('s_help');
+  await shot('s_title');
+  await p.keyboard.press('KeyS'); await p.keyboard.press('KeyS'); await p.keyboard.press('Enter'); await p.waitForTimeout(300); await shot('s_help');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.keyboard.press('KeyW'); await p.keyboard.press('Enter'); await p.waitForTimeout(400); await shot('s_online');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.keyboard.press('KeyW'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
   await p.keyboard.press('KeyD'); await p.waitForTimeout(300); await shot('s_select');
-  await p.keyboard.press('KeyF'); await p.waitForTimeout(200); await p.keyboard.press('KeyJ'); await p.waitForTimeout(250); await shot('s_select2');
+  await p.keyboard.press('KeyF'); await p.waitForTimeout(300); await shot('s_select_opp');
+  await p.keyboard.press('KeyD'); await p.keyboard.press('KeyD'); await p.waitForTimeout(100); await p.keyboard.press('KeyF'); await p.waitForTimeout(250); await shot('s_select2');
   await p.waitForTimeout(1100); await shot('s_vs');
   await p.waitForTimeout(3200);
   await p.evaluate(() => { const S = FF.game.S; S.wins[0] = 1; S.f[1].hp = 1; S.f[0].x = 500; S.f[1].x = 600; });

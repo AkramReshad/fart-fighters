@@ -71,8 +71,6 @@
   }
   function clean(b) { if ((b & 3) === 3) b &= ~3; if ((b & 12) === 12) b &= ~8; return b; }
   function soloBits() { return clean(mapBits(MAP_A) | mapBits(MAP_B) | (keys.has('Space') ? B.X : 0) | padBits(0)); }
-  function p1Bits() { return clean(mapBits(MAP_A) | padBits(0)); }
-  function p2Bits() { return clean(mapBits(MAP_B) | padBits(1)); }
 
   // menu actions: [action, player, isStartButton]
   const NAV = { KeyW: ['up', 0], KeyS: ['down', 0], KeyA: ['left', 0], KeyD: ['right', 0], KeyF: ['ok', 0], KeyH: ['ok', 0], KeyG: ['back', 0],
@@ -208,8 +206,8 @@
       const adv = ls.tick();
       if (adv && ls.behind > 2) ls.tick();
     } else if (!paused) {
-      const a = mode === 'cpu' ? soloBits() : p1Bits();
-      const b = mode === 'cpu' ? aiInput(1) : p2Bits();
+      const a = soloBits(); // 'test' mode (test hook only): fighter 1 gets no input
+      const b = mode === 'cpu' ? aiInput(1) : 0;
       sim.step(S, a, b); drain(false);
     }
     if (!paused || online()) fx.update(S, actors);
@@ -242,21 +240,20 @@
   function previewActor(A, x, y, sc, face, an, hard) {
     const ps = anim.sampleKeys(anim.A[an || 'idle'], tick + A.ch * 9);
     ps.turn = 1; ps.spin = 0; ps.expr = an === 'win' ? 'w' : 'n'; ps.snap = false;
-    anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc, hard: hard });
+    anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc / 1.2, hard: hard });
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
   function hint(s, y) { txt(ctx, s, 640, y || 708, 26, GREY, 'center'); }
 
   // ---------- TITLE ----------
   let titleSel = 0, titleActors = null;
-  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS SHARE THIS KEYBOARD', 'TWO LAPTOPS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS'];
-  function titleItems() { return ['VS CPU', '2 PLAYERS', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel]]; }
+  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO LAPTOPS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS'];
+  function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel]]; }
   function titlePick(i) {
     AU().sfx('confirm');
     if (i === 0) { mode = 'cpu'; openSelect(); }
-    else if (i === 1) { mode = 'local'; openSelect(); }
-    else if (i === 2) { mode = 'online'; net.state = 'menu'; onlineSel = 0; go('online'); }
-    else if (i === 3) go('help');
+    else if (i === 1) { mode = 'online'; net.state = 'menu'; onlineSel = 0; go('online'); }
+    else if (i === 2) go('help');
     else { cpuLevel = (cpuLevel + 1) % 3; }
   }
   function drawLogo(cx, y) {
@@ -282,7 +279,7 @@
       if (n.a === 'up') { titleSel = (titleSel + items.length - 1) % items.length; AU().sfx('select'); }
       else if (n.a === 'down') { titleSel = (titleSel + 1) % items.length; AU().sfx('select'); }
       else if (n.a === 'ok') titlePick(titleSel);
-      else if ((n.a === 'left' || n.a === 'right') && titleSel === 4) titlePick(4);
+      else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
     menuList(items, 640, 441, 51, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
@@ -294,15 +291,15 @@
   function drawHelp() {
     backdrop(0.86);
     big(ctx, 'HOW TO PLAY', 640, 84, 3, 'gold');
-    const rows = [['', 'PLAYER 1', 'PLAYER 2'], ['MOVE / JUMP / CROUCH', 'W A S D', 'ARROWS'], ['PUNCH', 'F', 'J'], ['KICK', 'G', 'K'], ['FART', 'H', 'L'], ['SUPER FART (FULL METER)', 'T', 'I']];
+    const rows = [['', 'KEYS', 'OR'], ['MOVE / JUMP / CROUCH', 'W A S D', 'ARROWS'], ['PUNCH', 'F', 'J'], ['KICK', 'G', 'K'], ['FART', 'H', 'L'], ['SUPER FART (FULL METER)', 'T', 'I OR SPACE']];
     panel(132, 105, 1017, 213); frame(132, 105, 1017, 213, GAS);
     for (let r = 0; r < rows.length; r++) {
       const y = 147 + r * 30, head = r === 0;
       txt(ctx, rows[r][0], 165, y, 26, BONE, 'left');
-      txt(ctx, rows[r][1], 780, y, 26, head ? RED : GOLD, 'center');
-      txt(ctx, rows[r][2], 1010, y, 26, head ? BLUE : GOLD, 'center');
+      txt(ctx, rows[r][1], 780, y, 26, head ? GAS : GOLD, 'center');
+      txt(ctx, rows[r][2], 1011, y, 26, head ? GREY : GOLD, 'center');
     }
-    txt(ctx, 'SOLO OR ONLINE: EITHER SET OF KEYS WORKS. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
+    txt(ctx, 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
       ['THREE FARTS EACH', 'FART ALONE, SIDE + FART, OR DOWN + FART.'],
@@ -331,8 +328,7 @@
     net.remotePick = -1;
     go('select'); AU().music('menu');
   }
-  function selWho(pl) { // which side does this input control?
-    if (mode === 'local') return pl === 1 ? 1 : 0;
+  function selWho() { // which side does the player's input control?
     if (mode === 'online') return net.local;
     return sel.lock[0] ? 1 : 0;
   }
@@ -344,8 +340,7 @@
     if (online()) net.conn.send({ t: 'pick', c: sel.pick[s] });
   }
   function selBack(s) {
-    if (mode === 'cpu') { if (sel.lock[1]) sel.lock[1] = false; else if (sel.lock[0]) { sel.lock[0] = false; } else { toTitle(); } }
-    else if (mode === 'local') { if (sel.lock[s]) sel.lock[s] = false; else toTitle(); }
+    if (!online()) { if (sel.lock[1]) sel.lock[1] = false; else if (sel.lock[0]) { sel.lock[0] = false; } else { toTitle(); } }
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
@@ -357,7 +352,7 @@
     for (const n of navQ) {
       if (n.a === 'pause') continue;
       if (n.a === 'esc') { if (online()) { leaveNet(); toTitle(); return; } if (mode === 'cpu') { selBack(0); if (screen !== 'select') return; } else { toTitle(); return; } continue; }
-      const s = selWho(n.pl);
+      const s = selWho();
       if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
@@ -368,7 +363,7 @@
     }
     navQ = [];
     const cols = [RED, mode === 'cpu' ? GREY : BLUE];
-    const tags = mode === 'cpu' ? ['YOU', 'CPU - ' + LEVELS[cpuLevel]] : mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['PLAYER 1', 'PLAYER 2'];
+    const tags = mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', 'CPU - ' + LEVELS[cpuLevel]];
     const shown = [true, !(mode === 'cpu' && !sel.lock[0])];
     if (mode === 'online') shown[1 - net.local] = net.remotePick >= 0;
     big(ctx, 'CHOOSE YOUR FIGHTER', 640, 78, 2, 'gold');
@@ -377,7 +372,7 @@
       const r = tileRect(i);
       ctx.fillStyle = INK; ctx.fillRect(r.x - 3, r.y - 3, TILE.w + 6, TILE.h + 6);
       ctx.fillStyle = '#332255'; ctx.fillRect(r.x, r.y, TILE.w, TILE.h); ctx.fillStyle = '#221133'; ctx.fillRect(r.x, r.y + 60, TILE.w, TILE.h - 60);
-      (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(-1); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
+      (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) shadow(s ? 1055 : 225, 498, 84);
     // all the fighters, on the sprite layer
@@ -398,7 +393,7 @@
       ctx.fillStyle = cols[s];
       const g = blink ? 6 : 3;
       ctx.fillRect(r.x - g, r.y - g, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y + TILE.h + g - 6, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y - g, 6, TILE.h + g * 2); ctx.fillRect(r.x + TILE.w + g - 6, r.y - g, 6, TILE.h + g * 2);
-      const lab = mode === 'cpu' && s ? 'CPU' : mode === 'online' ? (s === net.local ? 'YOU' : 'OPP') : 'P' + (s + 1);
+      const lab = mode === 'online' ? (s === net.local ? 'YOU' : 'OPP') : s ? 'CPU' : 'YOU';
       ctx.fillRect(s ? r.x + TILE.w - 42 : r.x - 6, r.y - 24, 48, 21);
       txt(ctx, lab, s ? r.x + TILE.w - 18 : r.x + 18, r.y - 6, 18, INK, 'center', null);
     }
@@ -418,8 +413,7 @@
       }
       if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 189, 2, 'gas');
     }
-    const hints = mode === 'local' ? ['P1: W A S D + F', 'P2: ARROWS + J', 'ESC: BACK']
-      : mode === 'cpu' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
+    const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '));
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 411, 26, GAS, 'center');
@@ -486,7 +480,7 @@
     fx.drawWords(ctx);
     ctx.restore();
     fx.drawFlash(ctx);
-    const tags = mode === 'cpu' ? ['YOU', 'CPU'] : mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['P1', 'P2'];
+    const tags = mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', 'CPU'];
     fx.hud(ctx, S, { tags: tags });
     fx.drawSuperFront(ctx, S);
     fx.drawBanner(ctx);
@@ -547,8 +541,8 @@
       const C = CH[S.f[w].ch], lose = CH[S.f[1 - w].ch];
       shadow(300, 600, 120);
       beginSprites(); previewActor(ghosts[w], 300, 592, 1.55, 1, 'win'); endSprites();
-      const youWon = mode === 'cpu' ? w === 0 : mode === 'online' ? w === net.local : null;
-      big(ctx, youWon === null ? 'PLAYER ' + (w + 1) + ' WINS' : youWon ? 'YOU WIN!' : 'YOU LOSE', mx, youWon === null ? 117 : 126, youWon === null ? 2 : 3, youWon === false ? 'ko' : 'gold');
+      const youWon = online() ? w === net.local : w === 0;
+      big(ctx, youWon ? 'YOU WIN!' : 'YOU LOSE', mx, 126, 3, youWon ? 'gold' : 'ko');
       big(ctx, C.name, mx, 189, 2, BONE);
       const lines = FF.font.wrap('"' + C.quote[(S.frame + w) % C.quote.length] + '"', 27);
       panel(560, 213, 600, 90, 0.75); frame(560, 213, 600, 90, GAS);
@@ -750,7 +744,7 @@
     return cv.toDataURL('image/png');
   }
   // test hooks
-  FF.game = { get S() { return S; }, get screen() { return screen; }, get net() { return net; }, get paused() { return paused; }, startFight: function (a, b, st, m) { mode = m || 'local'; startFight(a, b, st || 0); }, skipVs: function () { if (vs) vs.t = 200; },
+  FF.game = { get S() { return S; }, get screen() { return screen; }, get net() { return net; }, get paused() { return paused; }, startFight: function (a, b, st, m) { mode = m || 'test'; startFight(a, b, st || 0); }, skipVs: function () { if (vs) vs.t = 200; },
     setScreen: go, keys: keys, debugSheet: debugSheet, get actors() { return actors; } };
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot();
 })();
