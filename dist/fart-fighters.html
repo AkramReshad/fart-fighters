@@ -74,6 +74,11 @@
   .tc-key-join { --c: #bbff33; --hi: #eeffaa; --lo: #77aa11; }
   .tc-key-join.dim { opacity: .4; }
   #tc-keys, #tc-tip, #tc-hint { display: none; }
+  /* sideways: controls float over the game, see-through until pressed, and only during a fight */
+  #tc.tc-over .tc-btn, #tc.tc-over #tc-dpad { opacity: .58; }
+  #tc.tc-over .tc-btn.on, #tc.tc-over #tc-dpad.on, #tc.tc-over .tc-btn.ready { opacity: .9; }
+  #tc.tc-over .tc-sys { opacity: .72; }
+  #tc.tc-over.tc-idle #tc-dpad, #tc.tc-over.tc-idle #tc-btns { display: none; }
   #tc.tc-join #tc-keys { display: block; }
   #tc.tc-join #tc-dpad, #tc.tc-join #tc-btns, #tc.tc-join #tc-hint { display: none !important; }
   #tc #tc-hint { pointer-events: none; }
@@ -4346,14 +4351,15 @@
 // * Who sees them: shown at start on devices whose primary pointer is a finger ((hover:none) and (pointer:coarse)),
 //   and on any device the moment the screen is touched. A real (trusted) key press hides them again, so a
 //   touch-screen laptop played on the keyboard gets its full-size game back. ?touch=1 / ?touch=0 forces it.
-// * Layout: one function picks between two layouts by whichever leaves the bigger game:
-//     SIDE  (phones held sideways): the game shrinks a little to leave a gutter on each side; the D-pad sits in the
-//           left gutter, the four buttons in the right one, PAUSE/BACK and FULL SCREEN at the gutter tops.
-//           Nothing is drawn over the game, so the health bars, the fart-o-meters and the fighters stay visible.
-//     BELOW (portrait phones, tablets): the game sits at the top at full width and the controls get the band
-//           underneath it. Portrait is fully playable (no "rotate your phone" wall), with a small hint that
-//           sideways gives a bigger screen.
-// * Controls are DOM elements beside the canvas, not canvas drawing: the 427x240 canvas is dithered every frame
+// * Layout: one function, two layouts:
+//     OVER  (held sideways): the game fills the screen. The D-pad and the four buttons float, see-through, over its
+//           lower corners (spilling into any side margin first) and stop just above the fart-o-meters; PAUSE and
+//           FULL SCREEN sit in the side margins when they fit, otherwise just under the health bars. They brighten
+//           while pressed. The floating pad and buttons only exist while a fight is running: on menus, the pause
+//           screen and results they disappear so everything underneath can be tapped directly.
+//     BELOW (held upright): the game sits at the top at full width and the controls get the band underneath it.
+//           Portrait is fully playable (no "rotate your phone" wall), with a small hint that sideways is bigger.
+// * Controls are DOM elements over/beside the canvas, not canvas drawing: the 427x240 canvas is dithered every frame
 //   and has no room to spare. All positions come from that one layout pass on resize, so there is no per-frame
 //   layout work; the per-frame poll only reads game state and touches the DOM when something changed.
 // * Input: one document-level touch handler tracks every finger by identifier (true multi-touch). A finger that
@@ -4499,24 +4505,28 @@
     const u = Math.max(2, Math.round(D / 44));
     D = Math.round(D / u) * u;
     const Sm = Math.round(clamp(D * 0.3, 36, 54) / u) * u, W2 = Math.round(D * 0.7 / u) * u;
-    // candidate SIDE gutters vs candidate BELOW band: keep whichever gives the bigger game
-    const G = D + 2 * M, sA = gameScale(aw - 2 * G, ah - 2 * M);
-    const band = D + Sm + 4 * M, sB = gameScale(aw - 2 * M, ah - band - M);
-    const side = sA >= sB, s = side ? sA : sB, gw = Math.floor(LW * s), gh = Math.floor(LH * s);
+    // sideways: OVER — the game fills the screen and the controls float see-through over its lower corners.
+    // upright:  BELOW — the game sits at the top and the controls get the band underneath.
+    const over = vw > vh, m = 2;
+    const band = D + Sm + 4 * M, s = over ? gameScale(aw - 2 * m, ah - 2 * m) : gameScale(aw - 2 * M, ah - band - M);
+    const gw = Math.floor(LW * s), gh = Math.floor(LH * s), side = over;
     root.style.setProperty('--u', u + 'px');
-    root.classList.toggle('tc-side', side); root.classList.toggle('tc-below', !side);
-    L = { side: side, D: D, u: u, vw: vw, vh: vh };
+    root.classList.toggle('tc-over', over); root.classList.toggle('tc-below', !over);
+    L = { side: side, over: over, D: D, u: u, vw: vw, vh: vh };
     let dx, by, bx, gameTop, keys;
-    if (side) {
-      stageEl.style.margin = (si.t + M) + 'px ' + (si.r + G) + 'px ' + (si.b + M) + 'px ' + (si.l + G) + 'px';
-      const gut = (aw - gw) / 2;
-      dx = si.l + Math.max(M, (gut - D) / 2); bx = vw - si.r - Math.max(M, (gut - D) / 2) - D;
-      const cy = si.t + clamp(ah * 0.6, Sm + 2 * M + D / 2, ah - M - D / 2);
-      by = cy - D / 2;
-      place(fullEl, dx, si.t + M, W2, Sm); place(pauseEl, bx + D - W2, si.t + M, W2, Sm);
-      const zt = si.t + M + Sm + M / 2;
-      L.dz = { x: 0, y: zt, w: si.l + gut, h: vh - zt }; L.bz = { x: vw - si.r - gut, y: zt, w: si.r + gut, h: vh - zt };
-      gameTop = si.t + M + (ah - 2 * M - gh) / 2;
+    if (over) {
+      // game at the top when there is spare height (tablets), otherwise it simply fills the height (phones)
+      stageEl.style.margin = (si.t + m) + 'px ' + (si.r + m) + 'px ' + Math.max(si.b + m, vh - si.t - m - gh) + 'px ' + (si.l + m) + 'px';
+      gameTop = si.t + m;
+      const gut = (aw - gw) / 2, gameBottom = gameTop + gh, byBottom = vh - si.b - M - D;
+      dx = si.l + M; bx = vw - si.r - M - D;
+      // mostly below the game: sit at the bottom edge. Over the game: stop just above the fart-o-meters.
+      by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
+      // PAUSE / FULL SCREEN: in the side gutters if they fit there, otherwise tucked just under the health bars
+      const sy = gut >= W2 + 2 * M ? si.t + M : gameTop + gh * 0.165;
+      place(fullEl, dx, sy, W2, Sm); place(pauseEl, bx + D - W2, sy, W2, Sm);
+      const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
+      L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
       keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M }; keys.h = vh - si.b - M - keys.y;
       hintEl.style.display = 'none';
     } else {
@@ -4598,7 +4608,7 @@
 
   // ---------- fingers ----------
   const fingers = new Map(); // identifier -> { z: 'dpad'|'btn'|'key'|'sys', b: bits, el }
-  let dirBits = 0, cur = 0, prevAll = 0, latch = 0, latchT = 0, uiMode = 'play';
+  let dirBits = 0, cur = 0, prevAll = 0, latch = 0, latchT = 0, uiMode = 'play', idle = false;
   const inside = function (r, x, y) { return r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
   function dpadBits(x, y) {
     const dx = x - L.dc.x, dy = y - L.dc.y, d = Math.hypot(dx, dy);
@@ -4615,7 +4625,7 @@
     const el = t.target && t.target.closest ? t.target.closest('.tc-key,.tc-sys') : null;
     if (el && el.classList.contains('tc-key') && uiMode === 'join') return { z: 'key', el: el, b: 0 };
     if (el && el.classList.contains('tc-sys') && el.style.display !== 'none') return { z: 'sys', el: el, b: 0 };
-    if (!L || uiMode !== 'play') return null;
+    if (!L || uiMode !== 'play' || (L.over && idle)) return null;
     if (inside(L.dz, t.clientX, t.clientY)) return { z: 'dpad', b: dpadBits(t.clientX, t.clientY) };
     if (inside(L.bz, t.clientX, t.clientY)) return { z: 'btn', b: btnBits(t.clientX, t.clientY) };
     return null;
@@ -4672,7 +4682,7 @@
     const edge = all & ~prevAll;
     prevAll = all; cur = all;
     if (edge) { latch |= edge; latchT = performance.now(); }
-    if (d !== dirBits) { dirBits = d; drawDpad(d); }
+    if (d !== dirBits) { dirBits = d; drawDpad(d); dpadEl.classList.toggle('on', !!d); }
     for (const el of btnEls) el.classList.toggle('on', !!(all & BTN_BIT[el.dataset.b]));
     // menus (and the pause menu): the pad works like a gamepad
     if (edge && !inFight() && uiMode === 'play') {
@@ -4727,6 +4737,10 @@
     const mode = G.screen === 'online' && n.state === 'join' ? 'join' : 'play';
     if (mode !== uiMode) { uiMode = mode; releaseAll(); }
     setOnce('ui', mode, function (m) { root.classList.toggle('tc-join', m === 'join'); });
+    // floating (OVER) pad and buttons only exist while the fight is running, so menus underneath can be tapped directly
+    const nowIdle = !(G.screen === 'fight' && !G.paused);
+    if (nowIdle !== idle) { idle = nowIdle; if (L && L.over) releaseAll(); }
+    setOnce('idle', idle, function (v) { root.classList.toggle('tc-idle', v); });
     const sys = G.screen === 'fight' ? 'pause' : (G.screen === 'title' || G.screen === 'vs' || G.screen === 'result' || !G.screen) ? 'none' : 'back';
     setOnce('sys', sys, function (v) {
       pauseEl.style.display = v === 'none' ? 'none' : '';

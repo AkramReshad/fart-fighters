@@ -62,6 +62,11 @@
   .tc-key-join { --c: #bbff33; --hi: #eeffaa; --lo: #77aa11; }
   .tc-key-join.dim { opacity: .4; }
   #tc-keys, #tc-tip, #tc-hint { display: none; }
+  /* sideways: controls float over the game, see-through until pressed, and only during a fight */
+  #tc.tc-over .tc-btn, #tc.tc-over #tc-dpad { opacity: .58; }
+  #tc.tc-over .tc-btn.on, #tc.tc-over #tc-dpad.on, #tc.tc-over .tc-btn.ready { opacity: .9; }
+  #tc.tc-over .tc-sys { opacity: .72; }
+  #tc.tc-over.tc-idle #tc-dpad, #tc.tc-over.tc-idle #tc-btns { display: none; }
   #tc.tc-join #tc-keys { display: block; }
   #tc.tc-join #tc-dpad, #tc.tc-join #tc-btns, #tc.tc-join #tc-hint { display: none !important; }
   #tc #tc-hint { pointer-events: none; }

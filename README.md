@@ -21,7 +21,7 @@ Both key sets control your fighter at the same time, so use whichever is comfort
 ## Phones and tablets
 
 Open the same page on a phone or tablet and on-screen controls appear: an arrow pad, PUNCH / KICK / FART / SUPER buttons and PAUSE.
-Sideways gives the biggest screen; upright works too. Room codes are typed on an on-screen keypad.
+Held sideways, the game fills the screen and the controls float see-through over its lower corners; upright, they sit below it. Room codes are typed on an on-screen keypad.
 
 ## Online
 

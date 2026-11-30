@@ -29,19 +29,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const touches = (p, type, pts) => p.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((t) => ({ x: t.x, y: t.y, id: t.id, radiusX: 8, radiusY: 8, force: 1 })) });
   const st = (p) => p.evaluate(() => ({ screen: FF.game.screen, paused: FF.game.paused, net: FF.game.net.state, typed: FF.game.net.typed, phase: FF.game.S && FF.game.S.phase }));
   const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
-  // every visible control must be inside the viewport; in a side layout none may overlap the game canvas
+  // every visible control must be inside the viewport. Held upright nothing may overlap the game; held sideways the
+  // controls float over the game but must stay off the health bars, the timer and the fart-o-meters.
   async function geometry(p, tag) {
     const g = await p.evaluate(() => {
-      const vw = innerWidth, vh = innerHeight, c = document.getElementById('game').getBoundingClientRect(), out = [], over = [];
+      const vw = innerWidth, vh = innerHeight, c = document.getElementById('game').getBoundingClientRect(), out = [], over = [], hud = [];
+      const L = (x0, y0, x1, y1) => ({ left: c.left + x0 / 1281 * c.width, top: c.top + y0 / 720 * c.height, right: c.left + x1 / 1281 * c.width, bottom: c.top + y1 / 720 * c.height });
+      const HUD = [L(90, 33, 570, 69), L(710, 33, 1190, 69), L(592, 27, 688, 93), L(90, 672, 402, 699), L(878, 672, 1190, 699)];
+      const hit = (r, q) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
       for (const el of document.querySelectorAll('#tc-dpad, #tc-btns, #tc-pause, #tc-full, #tc-hint, #tc-keys')) {
         const r = el.getBoundingClientRect(); if (!r.width || getComputedStyle(el).display === 'none') continue;
         if (r.left < 0 || r.top < 0 || r.right > vw + 0.5 || r.bottom > vh + 0.5) out.push(el.id);
-        if (el.id !== 'tc-keys' && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) over.push(el.id);
+        if (el.id !== 'tc-keys' && hit(r, c)) over.push(el.id);
+        if (el.id !== 'tc-keys' && HUD.some((q) => hit(r, q))) hud.push(el.id);
       }
-      return { out, over, side: FF.touch.rects.side, game: [Math.round(c.width), Math.round(c.height)], vw, vh };
+      return { out, over, hud, floating: FF.touch.rects.over, game: [Math.round(c.width), Math.round(c.height)], vw, vh };
     });
     check(!g.out.length, tag + ': controls inside the ' + g.vw + 'x' + g.vh + ' viewport ' + (g.out.length ? g.out.join(',') : ''));
-    check(!g.over.length, tag + ': no control covers the game (' + (g.side ? 'side gutters' : 'band below') + ', game ' + g.game.join('x') + ') ' + g.over.join(','));
+    if (g.floating) check(!g.hud.length, tag + ': floating controls stay off the health bars, timer and meters (game ' + g.game.join('x') + ') ' + g.hud.join(','));
+    else check(!g.over.length, tag + ': no control covers the game (band below, game ' + g.game.join('x') + ') ' + g.over.join(','));
   }
 
   // ---------- a full touch-only CPU run on one device ----------
