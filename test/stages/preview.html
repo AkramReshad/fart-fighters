@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#000}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas>
+<script>window.FF = {};</script>
+<script src="../../src/stages.js"></script>
+<script>
+const ctx = document.getElementById('c').getContext('2d');
+function fighters() {
+  ctx.save();
+  function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+  ctx.fillStyle='rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(420,614,50,8,0,0,7); ctx.fill(); ctx.beginPath(); ctx.ellipse(860,614,50,8,0,0,7); ctx.fill();
+  ctx.lineWidth=3; ctx.strokeStyle='#111';
+  ctx.fillStyle='#f0ece4'; rr(385,412,70,200,24); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#d23a3a'; rr(825,412,70,200,24); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='rgba(184,244,60,0.85)'; ctx.beginPath(); ctx.ellipse(640,520,90,60,0,0,7); ctx.fill();
+  ctx.fillStyle='#b8f43c'; ctx.beginPath(); ctx.ellipse(620,500,40,30,0,0,7); ctx.fill();
+  ctx.restore();
+}
+function hud(){ ctx.fillStyle='rgba(255,255,255,0.15)'; ctx.fillRect(0,0,1280,105); ctx.fillRect(0,655,1280,65); }
+window.render = function(i, tick, withF) { ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,1280,720); FF.stages[i].draw(ctx, tick); if (withF) { fighters(); } };
+window.timeIt = function(i) { for (let t=0;t<30;t++) FF.stages[i].draw(ctx,t); const t0=performance.now(); for (let t=0;t<300;t++) FF.stages[i].draw(ctx,t); return (performance.now()-t0)/300; };
+</script></body></html>

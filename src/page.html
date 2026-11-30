@@ -1,0 +1,33 @@
+<title>Fart Fighters</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one 427x240 arcade screen, scaled up in whole pixels and letterboxed on a black cabinet. One committed dark look. */
+  :root {
+    color-scheme: dark;
+    --ink: #0b0810;        /* cabinet black, biased toward the purple of the stages */
+    --bone: #ffffee;       /* HUD text */
+    --gas: #bbff33;        /* the signature toxic green */
+    --gold: #ffcc22;       /* health, headlines */
+    --muted: #8d879a;
+    --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--ink); color: var(--bone); font-family: var(--mono);
+    display: flex; flex-direction: column; overflow: hidden;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 8px; box-sizing: border-box;
+  }
+  #stage { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+  #screen { position: relative; line-height: 0; --px: 3px; box-shadow: 0 0 0 2px #241d30, 0 18px 60px rgba(0,0,0,.6); }
+  #game { display: block; max-width: 100%; background: #110011; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; outline: none; }
+  #game:focus-visible { box-shadow: 0 0 0 3px var(--gas); }
+  /* CRT scanlines: one dark band per game pixel row */
+  #screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0,0,0,0) 0 62%, rgba(0,0,0,.26) 62% 100%); background-size: 100% var(--px); }
+  #note { flex: 0 0 auto; margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+  #note b { color: var(--gas); font-weight: 700; }
+  @media (max-height: 420px) { #note { display: none; } }
+</style>
+<div id="stage"><div id="screen"><canvas id="game" width="427" height="240" tabindex="0" aria-label="Fart Fighters, a fighting game played with the keyboard"></canvas></div></div>
+<p id="note"><b>WASD</b> + <b>F G H T</b> or <b>arrows</b> + <b>J K L I</b> · <b>P</b> or <b>Enter</b> pauses · click the game first if keys do nothing</p>

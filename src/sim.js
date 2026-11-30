@@ -1,0 +1,519 @@
+// ===== FART FIGHTERS — deterministic fight simulation (no DOM, no trig, no Math.random) =====
+(function (G) {
+  const FF = (G.FF = G.FF || {});
+  const W = 1280, H = 720, GY = 612, XL = 70, XR = 1210, GRAV = 0.9;
+  const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
+  const ROUND_FRAMES = 99 * 60;
+
+  // ---------- roster (gameplay numbers; looks live in render.js) ----------
+  const CH = [
+    { id: 'rex', name: 'REX STONE', title: 'The Wind Breaker', sc: 1.2, walk: 4.0, jv: 20, pow: 1.0, def: 1.0,
+      mv: { sn: 'rex_sn', ss: 'rex_ss', sd: 'rex_sd', sx: 'rex_sx' },
+      quote: ['He who smelt it... lost to it.', 'Train harder. Eat more beans.'] },
+    { id: 'gas', name: 'SIR GASTON', title: 'Blade of the Back Wind', sc: 1.25, walk: 3.7, jv: 20, pow: 1.05, def: 1.0,
+      mv: { sn: 'gas_sn', ss: 'gas_ss', sd: 'gas_sd', sx: 'gas_sx' },
+      quote: ['A gentleman never apologises for his blade.', 'Honour demands that I open a window.'] },
+    { id: 'vip', name: 'VIPER', title: 'Silent But Deadly', sc: 1.13, walk: 5.0, jv: 21, pow: 0.9, def: 1.08,
+      mv: { sn: 'vip_sn', ss: 'vip_ss', sd: 'vip_sd', sx: 'vip_sx' },
+      quote: ['You never even heard it coming.', 'Silent. Deadly. Undefeated.'] },
+    { id: 'kir', name: 'MAJOR KIRA', title: 'Chemical Warfare Division', sc: 1.16, walk: 4.3, jv: 20.5, pow: 0.95, def: 1.0,
+      mv: { sn: 'kir_sn', ss: 'kir_ss', sd: 'kir_sd', sx: 'kir_sx' },
+      quote: ['Target neutralised. Area contaminated.', 'That was a tactical release.'] },
+    { id: 'tit', name: 'TITAN', title: 'The Rumbling Mountain', sc: 1.42, walk: 3.1, jv: 18.5, pow: 1.25, def: 0.85,
+      mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
+      quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
+  ];
+
+  // ---------- moves ----------
+  // hit box: a=[first,last] active frames, b=[forward offset, height above feet, width, height]
+  function hb(a0, a1, x, y, w, h, d, st, kb, o) {
+    return Object.assign({ a: [a0, a1], b: [x, y, w, h], d: d, st: st, kb: kb, la: 0, lv: 'm', kd: 0, hs: 5, g: 0 }, o || {});
+  }
+  const M = {};
+  // normals — these build the fart gauge (g)
+  M.jab = { dur: 15, cancel: 1, hit: [hb(4, 7, 14, 112, 72, 32, 4, 15, 5, { g: 7, hs: 4 })] };
+  M.jab2 = { dur: 22, cancel: 1, vel: [[2, 4, null]], hit: [hb(6, 10, 14, 106, 82, 36, 6, 18, 7, { g: 8, hs: 5 })] };
+  M.kick = { dur: 28, cancel: 1, vel: [[3, 3, null]], hit: [hb(8, 13, 14, 88, 100, 50, 8, 20, 11, { g: 10, hs: 6, ender: 1 })] };
+  M.cp = { dur: 15, cancel: 1, low: 1, hit: [hb(4, 7, 14, 56, 70, 30, 4, 14, 5, { g: 6, hs: 4 })] };
+  M.sweep = { dur: 31, cancel: 1, low: 1, hit: [hb(8, 12, 10, 0, 104, 34, 7, 20, 6, { g: 10, lv: 'l', kd: 1, la: -6.5, hs: 6 })] };
+  M.jp = { dur: 60, air: 1, hit: [hb(5, 22, 6, 60, 66, 60, 6, 18, 6, { g: 8, lv: 'h', hs: 5 })] };
+  M.jk = { dur: 60, air: 1, hit: [hb(6, 24, 6, 18, 88, 56, 8, 20, 8, { g: 10, lv: 'h', hs: 6 })] };
+  // out of gas
+  M.dud = { dur: 22, ev: [{ t: 7, k: 'fart', sz: 0, w: 'pft...' }] };
+
+  // --- REX: all-rounder ---
+  M.rex_sn = { dur: 48, cost: 25, sp: 1, nm: 'TOOT CANNON', turn: [3, 40], spawn: [{ t: 20, k: 'ball', x: 48, y: 92, vx: 9.5 }],
+    ev: [{ t: 20, k: 'fart', sz: 2, w: 'PFFFT!' }] };
+  M.rex_ss = { dur: 44, cost: 25, sp: 1, nm: 'RIPPER RUSH', vel: [[8, 14, null]], keep: 24,
+    hit: [hb(8, 26, 0, 40, 82, 112, 12, 20, 13, { kd: 1, la: -8, hs: 8 })], ev: [{ t: 8, k: 'fart', sz: 2, jet: 1, w: 'BRRRRT!' }] };
+  M.rex_sd = { dur: 200, le: 14, cost: 30, sp: 1, nm: 'RISING STINK', inv: [0, 12], vel: [[6, 3, -19.5]],
+    hit: [hb(6, 24, -8, 70, 76, 150, 14, 20, 5, { la: -15, hs: 9 })], ev: [{ t: 6, k: 'fart', sz: 3, down: 1, w: 'BRAAAP!' }] };
+  M.rex_sx = { dur: 112, cost: 100, sup: 1, nm: 'MEGATON BLAST', turn: [3, 102], spawn: [{ t: 30, k: 'beam', x: 0, y: 0, vx: 0 }],
+    ev: [{ t: 30, k: 'fart', sz: 5, w: 'BRRRAAAAAP!!!' }] };
+
+  // --- SIR GASTON: the butt blade ---
+  M.gas_sn = { dur: 44, cost: 20, sp: 1, nm: 'CRESCENT CUT', blade: [6, 24], spawn: [{ t: 16, k: 'wave', x: 56, y: 22, vx: 12.5 }],
+    ev: [{ t: 14, k: 'fart', sz: 1, w: 'FWEET!' }] };
+  M.gas_ss = { dur: 200, le: 12, cost: 30, sp: 1, nm: 'BUTT BLADE', blade: [4, 188], vel: [[6, 8.5, -13.5]],
+    hit: [hb(8, 14, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }), hb(16, 22, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }),
+      hb(24, 36, -80, 0, 160, 175, 7, 20, 10, { kd: 1, la: -9, hs: 8 })], ev: [{ t: 6, k: 'fart', sz: 2, w: 'SHWIIING!' }] };
+  M.gas_sd = { dur: 42, cost: 25, sp: 1, nm: 'WHIRLWIND', blade: [5, 30], vel: [[6, 5, null], [16, 5, null]],
+    hit: [hb(8, 13, -108, 36, 216, 100, 6, 20, 3, { hs: 5 }), hb(18, 24, -108, 36, 216, 100, 8, 20, 10, { kd: 1, la: -10, hs: 8 })],
+    ev: [{ t: 7, k: 'fart', sz: 2, w: 'FWOOSH!' }] };
+  M.gas_sx = { dur: 200, le: 28, cost: 100, sup: 1, nm: 'EXCALI-BUTT', blade: [6, 186], big: 1, vel: [[10, 6.5, -21]],
+    hit: [hb(34, 62, -40, -40, 290, 310, 36, 30, 10, { kd: 1, la: -14, hs: 16 })], ev: [{ t: 10, k: 'fart', sz: 4, w: 'SHHHWIIIING!!!' }],
+    land: function (S, f) { S.ev.push({ k: 'slam', x: f.x + f.f * 120, y: GY, sz: 3 }); } };
+
+  // --- VIPER: speed ---
+  M.vip_sn = { dur: 38, cost: 20, sp: 1, nm: 'POOT SHOT', turn: [3, 32],
+    spawn: [{ t: 12, k: 'shot', x: 40, y: 96, vx: 14 }, { t: 22, k: 'shot', x: 40, y: 96, vx: 14 }],
+    ev: [{ t: 12, k: 'fart', sz: 1, w: 'POOT!' }, { t: 22, k: 'fart', sz: 1, w: 'POOT!' }] };
+  M.vip_ss = { dur: 200, le: 10, cost: 25, sp: 1, nm: 'JET KICK', vel: [[6, 16, -5], [10, 16, 0], [24, 6, null]], ng: [6, 20],
+    hit: [hb(6, 24, 6, 28, 100, 76, 11, 20, 12, { kd: 1, la: -7, hs: 8 })], ev: [{ t: 6, k: 'fart', sz: 2, jet: 1, w: 'FWEEEEE!' }] };
+  M.vip_sd = { dur: 200, le: 12, cost: 30, sp: 1, nm: 'CYCLONE', inv: [0, 8], spin: [6, 188], vel: [[6, 2.5, -12]],
+    hit: [hb(6, 10, -72, 10, 144, 165, 3, 18, 1, { hs: 3, la: -7 }), hb(12, 16, -72, 10, 144, 165, 3, 18, 1, { hs: 3, la: -7 }),
+      hb(18, 22, -72, 10, 144, 165, 3, 18, 1, { hs: 3, la: -7 }), hb(24, 31, -72, 10, 144, 165, 6, 20, 8, { la: -13, kd: 1, hs: 8 })],
+    ev: [{ t: 6, k: 'fart', sz: 2, down: 1, w: 'FWIP-FWIP-FWIP!' }] };
+  M.vip_sx = { dur: 86, cost: 100, sup: 1, nm: 'SILENT BUT DEADLY', ghost: [10, 24], vel: [[10, 30, null], [22, 0, null]], keep: 22,
+    hit: [hb(10, 22, -20, 20, 130, 150, 5, 84, 0, { hs: 6, hold: 1 })], ev: [{ t: 10, k: 'fart', sz: 1, w: '...' }],
+    fn: function (S, f, o, t, i) {
+      if (t === 26 && f.hc !== 1) { f.t = 62; return; }
+      if (f.hc === 1 && t >= 28 && t <= 64 && (t - 28) % 6 === 0) {
+        const fin = t === 64;
+        hitF(S, i, { d: fin ? 12 : 4, st: 60, kb: fin ? 14 : 0, la: fin ? -14 : 0, kd: fin ? 1 : 0, hs: fin ? 14 : 3, lv: 'm', sup: 1, force: 1, hold: fin ? 0 : 1 },
+          { dir: o.x >= f.x ? 1 : -1, x: o.x, y: o.y - 90 });
+        if (fin) S.ev.push({ k: 'fart', i: i, x: o.x, y: o.y - 80, sz: 4, w: '...pfft.', at: 1 });
+      }
+    } };
+
+  // --- MAJOR KIRA: zoning + mobility ---
+  M.kir_sn = { dur: 42, cost: 25, sp: 1, nm: 'STINK GRENADE', turn: [3, 34], spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 7.5, vy: -10.5 }],
+    ev: [{ t: 14, k: 'fart', sz: 1, w: 'THOOMP!' }] };
+  M.kir_ss = { dur: 40, cost: 20, sp: 1, nm: 'AFTERBURNER', low: 1, vel: [[6, 14.5, null]], keep: 22,
+    hit: [hb(6, 24, 6, 0, 100, 48, 9, 20, 8, { lv: 'l', kd: 1, la: -7, hs: 7 })], ev: [{ t: 6, k: 'fart', sz: 2, jet: 1, w: 'VRRRRRT!' }] };
+  M.kir_sd = { dur: 200, le: 6, cost: 20, sp: 1, nm: 'ROCKET JUMP', inv: [2, 14], vel: [[8, -3.5, -22]],
+    hit: [hb(8, 12, -88, 0, 176, 100, 8, 20, 9, { la: -11, kd: 1, hs: 7 })], ev: [{ t: 8, k: 'fart', sz: 3, down: 1, w: 'KA-POOT!' }],
+    fn: function (S, f, o, t) { if (t === 18) { f.st = 'jump'; f.mv = null; f.t = 0; f.aa = 0; } } };
+  M.kir_sx = { dur: 200, le: 14, cost: 100, sup: 1, nm: 'CARPET BOMBER', inv: [8, 40], vel: [[10, 0, -23]], ng: [30, 78],
+    ev: [{ t: 10, k: 'fart', sz: 3, down: 1, w: 'VRRRRROOOM!' }],
+    fn: function (S, f, o, t, i) {
+      if (t === 30) { f.vy = 0; f.vx = 9.5 * f.f; }
+      if (t > 30 && t < 78 && (f.x <= XL || f.x >= XR)) f.vx = 0;
+      if (t >= 32 && t <= 72 && (t - 32) % 8 === 0) {
+        addProj(S, i, 'bomb', f.x, f.y - 40, 0, 15);
+        S.ev.push({ k: 'fart', i: i, x: f.x, y: f.y - 60, sz: 1, w: t % 16 === 0 ? 'PLOP!' : '', at: 1 });
+      }
+      if (t === 78) f.vx = 0;
+    } };
+
+  // --- TITAN: heavy ---
+  M.tit_sn = { dur: 56, cost: 25, sp: 1, nm: 'FOG BANK', turn: [3, 48], spawn: [{ t: 24, k: 'fog', x: 70, y: 84, vx: 3.6 }],
+    ev: [{ t: 24, k: 'fart', sz: 3, w: 'FWOOOOMP!' }] };
+  M.tit_ss = { dur: 52, cost: 30, sp: 1, nm: 'BUNKER BUSTER', turn: [2, 46], armor: [4, 32], vel: [[12, 11.5, null]], keep: 30,
+    hit: [hb(12, 30, 0, 20, 90, 150, 14, 22, 16, { kd: 1, la: -9, hs: 10 })], ev: [{ t: 12, k: 'fart', sz: 2, w: 'BRRRMMM!' }] };
+  M.tit_sd = { dur: 200, le: 24, cost: 30, sp: 1, nm: 'SEISMIC TOOT', gm: 1.3, vel: [[6, 3, -16.5]],
+    hit: [hb(18, 70, -58, -10, 116, 96, 12, 22, 8, { kd: 1, la: -9, hs: 9 })],
+    land: function (S, f, o, i) {
+      addProj(S, i, 'quake', f.x + 50, GY - 23, 8.5, 0); addProj(S, i, 'quake', f.x - 50, GY - 23, -8.5, 0);
+      S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 }); S.ev.push({ k: 'fart', i: i, x: f.x, y: GY - 30, sz: 3, w: 'KA-THOOOM!', at: 1 });
+    } };
+  M.tit_sx = { dur: 134, cost: 100, sup: 1, nm: 'THE BIG ONE', armor: [0, 72], spawn: [{ t: 54, k: 'nuke', x: 0, y: 60, vx: 0 }],
+    ev: [{ t: 54, k: 'fart', sz: 6, w: 'KA-BOOOOOOM!!!' }] };
+
+  // ---------- projectiles ----------
+  const PK = {
+    ball: { w: 56, h: 56, life: 120, d: 10, st: 22, kb: 9, hits: 1, hs: 7 },
+    wave: { w: 46, h: 124, life: 84, d: 8, st: 20, kb: 8, hits: 1, hs: 6 },
+    shot: { w: 30, h: 30, life: 70, d: 5, st: 15, kb: 5, hits: 1, hs: 4 },
+    nade: { w: 26, h: 26, life: 240, grav: 0.5, d: 8, st: 18, kb: 6, hits: 1, hs: 6 },
+    cloud: { w: 160, h: 126, life: 170, d: 2, st: 0, kb: 0, hits: 99, cdm: 24, nocl: 1, soft: 1 },
+    fog: { w: 116, h: 146, life: 280, d: 12, st: 24, kb: 10, hits: 1, hs: 8, big: 1 },
+    quake: { w: 74, h: 46, life: 46, d: 10, st: 20, kb: 7, la: -9, kd: 1, hits: 1, hs: 7, nocl: 1 },
+    beam: { w: 1100, h: 112, life: 52, d: 6, st: 22, kb: 6, hits: 6, cdm: 7, hs: 5, nocl: 1, eat: 1, sup: 1 },
+    nuke: { w: 10, h: 10, life: 34, d: 38, st: 30, kb: 16, la: -16, kd: 1, hits: 1, hs: 18, nocl: 1, eat: 1, sup: 1 },
+    bomb: { w: 30, h: 40, life: 200, d: 0, st: 0, kb: 0, hits: 0, nocl: 1 },
+    boom: { w: 176, h: 220, life: 8, d: 9, st: 22, kb: 8, la: -10, kd: 1, hits: 1, hs: 7, nocl: 1, sup: 1 },
+  };
+  function addProj(S, i, k, x, y, vx, vy) {
+    const d = PK[k];
+    const p = { o: i, k: k, x: x, y: y, vx: vx, vy: vy || 0, t: 0, life: d.life, hits: d.hits, cd: 0, w: d.w, h: d.h };
+    S.pr.push(p);
+    return p;
+  }
+
+  // ---------- state ----------
+  function newFighter(ch, i) {
+    return { ch: ch, x: i ? 860 : 420, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
+      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, aa: 0, cr: 0, dealt: 0 };
+  }
+  function newMatch(c0, c1, stage) {
+    return { frame: 0, phase: 'intro', pt: 0, round: 1, timer: ROUND_FRAMES, stop: 0, sf: -1, f: [newFighter(c0, 0), newFighter(c1, 1)],
+      pr: [], wins: [0, 0], win: -1, rw: -1, perfect: 0, stage: stage || 0, ev: [] };
+  }
+  function resetRound(S) {
+    for (let i = 0; i < 2; i++) {
+      const f = S.f[i], mt = f.mt;
+      S.f[i] = newFighter(f.ch, i);
+      S.f[i].mt = Math.max(mt, 30);
+    }
+    S.pr.length = 0; S.timer = ROUND_FRAMES; S.phase = 'intro'; S.pt = 0; S.stop = 0; S.rw = -1; S.perfect = 0; S.sf = -1;
+  }
+
+  function hurt(f) {
+    const s = CH[f.ch].sc;
+    let h = 178, w = 54;
+    if (f.st === 'crouch' || (f.st === 'atk' && M[f.mv].low) || (f.st === 'block' && f.cr)) h = 116;
+    else if (f.st === 'airhit') h = 120;
+    return [f.x - (w * s) / 2, f.y - h * s, w * s, h * s];
+  }
+  function overlap(a, b) { return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]; }
+  function hitBox(f, h) {
+    const s = CH[f.ch].sc, b = h.b;
+    const x0 = f.f > 0 ? f.x + b[0] * s : f.x - (b[0] + b[2]) * s;
+    return [x0, f.y - (b[1] + b[3]) * s, b[2] * s, b[3] * s];
+  }
+  function neutral(f) { return f.st === 'idle' || f.st === 'walk' || f.st === 'crouch'; }
+  function airborne(f) { return f.y < GY || f.vy < 0; }
+
+  // returns 0 = whiff, 1 = hit, 2 = blocked
+  function hitF(S, ai, h, o) {
+    const a = S.f[ai], d = S.f[1 - ai], AC = CH[a.ch], DC = CH[d.ch];
+    if (d.inv > 0 || d.st === 'down' || d.st === 'getup' || d.st === 'ko' || d.st === 'win') return 0;
+    if (S.phase !== 'fight') return 0;
+    const dir = o.dir, back = dir > 0 ? B.R : B.L;
+    const cx = o.x, cy = o.y;
+    const special = !!(h.sp || h.sup);
+    if (h.soft) { // lingering gas: damage only
+      d.hp -= h.d * AC.pow * DC.def; a.dealt += h.d;
+      S.ev.push({ k: 'cough', x: d.x, y: d.y - 150 * DC.sc });
+      return 1;
+    }
+    const dn = d.in & B.D;
+    const canBlk = (neutral(d) || d.st === 'block') && !airborne(d);
+    if (!h.force && canBlk && (d.in & back) && !(h.lv === 'l' && !dn) && !(h.lv === 'h' && dn)) {
+      const chip = special ? h.d * 0.25 * AC.pow * DC.def : 0;
+      d.hp = Math.max(d.hp - chip, chip > 0 && d.hp > 1 ? 1 : d.hp);
+      d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
+      a.mt = Math.min(100, a.mt + (h.g || 0) * 0.5); d.mt = Math.min(100, d.mt + 2);
+      S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
+      S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 1, sp: special });
+      if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
+      return 2;
+    }
+    const armored = d.st === 'atk' && M[d.mv].armor && d.t >= M[d.mv].armor[0] && d.t <= M[d.mv].armor[1];
+    const scale = h.sup ? Math.max(0.7, 1 - 0.06 * d.cmb) : Math.max(0.45, 1 - 0.1 * d.cmb);
+    const dmg = h.d * AC.pow * DC.def * scale * (armored ? 0.7 : 1);
+    d.hp -= dmg; a.dealt += dmg;
+    a.mt = Math.min(100, a.mt + (h.g || 0)); d.mt = Math.min(100, d.mt + dmg * 0.5);
+    S.stop = Math.max(S.stop, h.hs || 5);
+    S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
+    if (armored && d.hp > 0) { S.ev.push({ k: 'armor', x: d.x, y: d.y - 100 }); return 1; }
+    d.cmb++; d.mv = null; d.t = 0; d.hm = 0; d.cr = 0;
+    const air = airborne(d) || d.st === 'airhit';
+    const launch = h.la || h.kd || air || (h.ender && d.cmb >= 3);
+    if (d.hp <= 0) {
+      d.hp = 0; d.st = 'ko'; d.vy = Math.min(h.la || 0, -11); d.vx = dir * Math.max(h.kb || 0, 7);
+    } else if (h.hold) {
+      d.st = 'hit'; d.stun = h.st; d.vx = 0; if (air) { d.vy = 0; d.st = 'airhit'; d.vy = -3; }
+    } else if (launch) {
+      d.st = 'airhit'; d.vy = h.la || (air ? -8 : -9); d.vx = dir * (h.kb || 4) * 0.75;
+      if (d.cmb >= 9) d.inv = 90;
+    } else {
+      d.st = 'hit'; d.stun = h.st; d.vx = dir * h.kb;
+    }
+    if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.6;
+    return 1;
+  }
+
+  function startMove(S, f, id, i) {
+    const m = M[id];
+    f.st = 'atk'; f.mv = id; f.t = 0; f.hm = 0; f.hc = 0; f.bt = 0; f.bp = 0;
+    if (m.cost) f.mt -= m.cost;
+    if (m.sup) { S.stop = 36; S.sf = i; S.ev.push({ k: 'super', i: i, nm: m.nm }); }
+    else if (m.sp) S.ev.push({ k: 'special', i: i, nm: m.nm });
+    else if (id !== 'dud') S.ev.push({ k: 'swing', i: i, heavy: id === 'kick' || id === 'sweep' || id === 'jk' ? 1 : 0 });
+  }
+
+  function tryAttack(S, f, i, crouching) {
+    if (f.bt <= 0) return false;
+    const bp = f.bp, C = CH[f.ch], inp = f.in;
+    if (bp & B.X) {
+      if (f.mt >= 100) { startMove(S, f, C.mv.sx, i); return true; }
+      startMove(S, f, 'dud', i); return true;
+    }
+    if (bp & B.S) {
+      const id = (inp & B.D) ? C.mv.sd : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
+      if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
+      return true;
+    }
+    if (bp & B.P) { startMove(S, f, crouching ? 'cp' : 'jab', i); return true; }
+    if (bp & B.K) { startMove(S, f, crouching ? 'sweep' : 'kick', i); return true; }
+    return false;
+  }
+
+  function upd(S, i) {
+    const f = S.f[i], o = S.f[1 - i], C = CH[f.ch], inp = f.in;
+    if (f.inv > 0) f.inv--;
+    const fwd = f.f > 0 ? B.R : B.L, bk = f.f > 0 ? B.L : B.R;
+    switch (f.st) {
+      case 'idle': case 'walk': case 'crouch': {
+        if (o.x > f.x) f.f = 1; else if (o.x < f.x) f.f = -1;
+        f.cmb = 0; f.aa = 0;
+        const dn = !!(inp & B.D);
+        if (tryAttack(S, f, i, dn)) { f.vx = 0; break; }
+        const nf = f.f > 0 ? B.R : B.L, nb = f.f > 0 ? B.L : B.R;
+        if (inp & B.U) {
+          f.st = 'jump'; f.t = 0; f.vy = -C.jv; f.vx = (inp & nf ? 1 : inp & nb ? -1 : 0) * f.f * C.walk * 1.4;
+          S.ev.push({ k: 'jump', x: f.x, y: GY });
+        } else if (dn) { if (f.st !== 'crouch') f.t = 0; f.st = 'crouch'; f.vx = 0; }
+        else if (inp & nf) { if (f.st !== 'walk') f.t = 0; f.st = 'walk'; f.vx = C.walk * f.f; }
+        else if (inp & nb) { if (f.st !== 'walk') f.t = 0; f.st = 'walk'; f.vx = -C.walk * 0.78 * f.f; }
+        else { if (f.st !== 'idle') f.t = 0; f.st = 'idle'; f.vx = 0; }
+        f.x += f.vx; f.t++;
+        break;
+      }
+      case 'jump': {
+        if (!f.aa && f.bt > 0 && (f.bp & (B.P | B.K))) { const id = f.bp & B.K ? 'jk' : 'jp'; startMove(S, f, id, i); f.aa = 1; }
+        f.vy += GRAV; f.y += f.vy; f.x += f.vx; f.t++;
+        if (f.y >= GY && f.vy > 0) { f.y = GY; f.vy = 0; f.vx = 0; f.st = 'idle'; f.t = 0; f.mv = null; S.ev.push({ k: 'land', x: f.x, y: GY }); }
+        break;
+      }
+      case 'atk': {
+        const m = M[f.mv], t = f.t;
+        if (m.vel) for (let k = 0; k < m.vel.length; k++) { const v = m.vel[k]; if (v[0] === t) { if (v[1] !== null) f.vx = v[1] * f.f; if (v[2] !== null) f.vy = v[2]; } }
+        if (m.inv && t >= m.inv[0] && t <= m.inv[1]) f.inv = Math.max(f.inv, 2);
+        if (m.spawn) for (let k = 0; k < m.spawn.length; k++) { const s = m.spawn[k]; if (s.t === t) addProj(S, i, s.k, f.x + s.x * f.f * C.sc, f.y - s.y * C.sc, s.vx * f.f, s.vy || 0); }
+        if (m.ev) for (let k = 0; k < m.ev.length; k++) { const e = m.ev[k]; if (e.t === t) S.ev.push({ k: e.k, i: i, sz: e.sz, w: e.w, jet: e.jet, down: e.down }); }
+        if (m.fn) { m.fn(S, f, o, t, i); if (f.st !== 'atk') break; }
+        if (airborne(f)) {
+          if (!(m.ng && t >= m.ng[0] && t < m.ng[1])) f.vy += GRAV * (m.gm || 1);
+          f.y += f.vy; f.x += f.vx;
+          if (f.y >= GY && f.vy > 0) {
+            f.y = GY; f.vy = 0; f.vx = 0;
+            S.ev.push({ k: 'land', x: f.x, y: GY });
+            if (m.land) m.land(S, f, o, i);
+            if (m.air) { f.st = 'idle'; f.t = 0; f.mv = null; break; }
+            if (m.le && f.t < m.dur - m.le) f.t = m.dur - m.le;
+          }
+        } else {
+          f.x += f.vx;
+          if (!(m.keep && t < m.keep)) f.vx *= 0.8;
+        }
+        // chains and cancels
+        if (m.cancel && f.hc && f.bt > 0 && !airborne(f)) {
+          const bp = f.bp; let nx = null;
+          if (bp & (B.S | B.X)) { if (tryAttack(S, f, i, false)) break; }
+          else if ((bp & B.P) && f.mv === 'jab') nx = 'jab2';
+          else if ((bp & B.K) && (f.mv === 'jab' || f.mv === 'jab2' || f.mv === 'cp')) nx = (inp & B.D) ? 'sweep' : 'kick';
+          if (nx) { startMove(S, f, nx, i); break; }
+        }
+        f.t++;
+        if (f.t >= m.dur) { f.mv = null; f.t = 0; if (airborne(f)) { f.st = 'jump'; f.aa = 1; } else { f.st = 'idle'; f.vx = 0; } }
+        break;
+      }
+      case 'hit': case 'block': {
+        f.x += f.vx; f.vx *= 0.84; f.stun--; f.t++;
+        if (f.stun <= 0) { f.st = 'idle'; f.t = 0; f.vx = 0; if (f.st === 'idle') f.cmb = 0; }
+        break;
+      }
+      case 'airhit': case 'ko': {
+        if (f.y < GY || f.vy < 0) {
+          f.vy += GRAV * 0.85; f.y += f.vy; f.x += f.vx;
+          if (f.y >= GY && f.vy > 0) {
+            f.y = GY;
+            S.ev.push({ k: 'thud', x: f.x, y: GY });
+            if (f.st === 'ko' && f.vy > 9 && !f.aa) { f.vy = -f.vy * 0.35; f.vx *= 0.6; f.aa = 1; f.y = GY - 1; }
+            else { f.vy = 0; if (f.st === 'airhit') { f.st = 'down'; f.t = 0; f.vx *= 0.4; } }
+          }
+        } else { f.x += f.vx; f.vx *= 0.85; if (f.st === 'airhit') { f.st = 'down'; f.t = 0; } }
+        f.t++;
+        break;
+      }
+      case 'down': {
+        f.x += f.vx; f.vx *= 0.85; f.t++;
+        if (f.t >= 34) { f.st = 'getup'; f.t = 0; f.vx = 0; }
+        break;
+      }
+      case 'getup': {
+        f.t++; f.inv = Math.max(f.inv, 2);
+        if (f.t >= 18) { f.st = 'idle'; f.t = 0; f.cmb = 0; f.inv = 5; }
+        break;
+      }
+      case 'win': f.t++; break;
+    }
+    if (f.mt > 100) f.mt = 100;
+  }
+
+  function ghosted(f) {
+    if (f.st === 'down' || f.st === 'ko' || f.st === 'getup') return true;
+    if (f.st === 'atk') { const g = M[f.mv].ghost; if (g && f.t >= g[0] && f.t <= g[1]) return true; }
+    return false;
+  }
+  function clampX(f) { if (f.x < XL) f.x = XL; else if (f.x > XR) f.x = XR; }
+
+  function stepProjectiles(S) {
+    const pr = S.pr;
+    for (let n = 0; n < pr.length; n++) {
+      const p = pr[n], d = PK[p.k], own = S.f[p.o], def = S.f[1 - p.o];
+      p.t++; p.life--; if (p.cd > 0) p.cd--;
+      if (p.k === 'beam') {
+        if (own.st !== 'atk') { p.life = 0; continue; }
+        p.x = own.x + own.f * (40 + p.w / 2); p.y = own.y - 92 * CH[own.ch].sc; p.vx = own.f;
+      } else if (p.k === 'nuke') {
+        const r = Math.min(p.t * 17, 540); p.w = r * 2; p.h = r * 1.5;
+      } else {
+        if (d.grav) p.vy += d.grav;
+        p.x += p.vx; p.y += p.vy;
+        if (p.k === 'nade' && p.y >= GY - 14) { explode(S, p); continue; }
+        if (p.k === 'bomb' && p.y >= GY - 20) { p.life = 0; addProj(S, p.o, 'boom', p.x, GY - 100, 0, 0); S.ev.push({ k: 'boom', x: p.x, y: GY - 30 }); continue; }
+        if (p.x < -140 || p.x > W + 140) { p.life = 0; continue; }
+      }
+      if (p.hits > 0 && p.cd <= 0 && d.d > 0) {
+        const box = [p.x - p.w / 2, p.y - p.h / 2, p.w, p.h];
+        if (overlap(box, hurt(def))) {
+          const dir = p.vx > 0 ? 1 : p.vx < 0 ? -1 : (def.x >= p.x ? 1 : -1);
+          const last = p.hits === 1;
+          const h = { d: d.d, st: d.st, kb: d.kb, la: (d.hits > 1 && !last) ? 0 : (d.la || 0), kd: (d.hits > 1 && !last) ? 0 : (d.kd || 0),
+            hs: d.hs, lv: 'm', sp: 1, sup: d.sup, soft: d.soft };
+          if (p.k === 'beam' && last) { h.kd = 1; h.la = -10; h.kb = 14; }
+          const cx = Math.max(box[0], Math.min(def.x, box[0] + box[2]));
+          const r = hitF(S, p.o, h, { dir: dir, x: cx, y: def.y - 95 * CH[def.ch].sc, proj: 1 });
+          if (r) {
+            p.hits--; p.cd = d.cdm || 0;
+            if (p.k === 'nade') { explode(S, p); continue; }
+            if (p.hits <= 0 && p.k !== 'nuke' && p.k !== 'boom') { p.life = 0; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: d.big ? 3 : 2 }); }
+          }
+        }
+      }
+    }
+    // projectile clashes
+    for (let a = 0; a < pr.length; a++) for (let b = a + 1; b < pr.length; b++) {
+      const p = pr[a], q = pr[b];
+      if (p.o === q.o || p.life <= 0 || q.life <= 0) continue;
+      const dp = PK[p.k], dq = PK[q.k];
+      if ((dp.nocl && !dp.eat) || (dq.nocl && !dq.eat)) continue;
+      if (!overlap([p.x - p.w / 2, p.y - p.h / 2, p.w, p.h], [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h])) continue;
+      if (dp.eat && dq.eat) continue;
+      if (dp.eat) { q.life = 0; S.ev.push({ k: 'puff', x: q.x, y: q.y, sz: 2 }); continue; }
+      if (dq.eat) { p.life = 0; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 2 }); continue; }
+      if (dp.big && !dq.big) { q.life = 0; p.hits = 1; p.w *= 0.8; p.h *= 0.8; if (!p.shr) p.shr = 1; else p.life = 0; }
+      else if (dq.big && !dp.big) { p.life = 0; q.hits = 1; q.w *= 0.8; q.h *= 0.8; if (!q.shr) q.shr = 1; else q.life = 0; }
+      else { p.life = 0; q.life = 0; }
+      S.ev.push({ k: 'puff', x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, sz: 3 });
+    }
+    for (let n = pr.length - 1; n >= 0; n--) if (pr[n].life <= 0) pr.splice(n, 1);
+  }
+  function explode(S, p) {
+    p.life = 0;
+    addProj(S, p.o, 'cloud', p.x, Math.min(p.y, GY - 58), 0, 0);
+    S.ev.push({ k: 'boom', x: p.x, y: p.y, small: 1 });
+  }
+
+  function endRound(S, w, how) {
+    S.phase = 'ko'; S.pt = 0; S.rw = w; S.how = how;
+    if (w >= 0) { S.wins[w]++; S.perfect = S.f[w].hp >= 100 ? 1 : 0; }
+    S.ev.push({ k: 'ko', w: w, how: how });
+  }
+
+  function step(S, i0, i1) {
+    S.frame++;
+    for (let i = 0; i < 2; i++) {
+      const f = S.f[i], v = i ? i1 : i0;
+      f.in = v;
+      const pressed = v & ~f.pin & 0xf0;
+      if (pressed) { f.bp = pressed; f.bt = 9; } else if (f.bt > 0) f.bt--;
+      f.pin = v;
+    }
+    if (S.phase === 'over') { S.pt++; return; }
+    if (S.phase === 'intro') {
+      S.pt++;
+      if (S.pt === 2) S.ev.push({ k: 'round', n: S.round, fin: S.wins[0] === 1 && S.wins[1] === 1 });
+      if (S.pt === 72) S.ev.push({ k: 'fight' });
+      S.f[0].bt = 0; S.f[1].bt = 0; S.f[0].t++; S.f[1].t++;
+      if (S.pt >= 96) { S.phase = 'fight'; S.pt = 0; }
+      return;
+    }
+    if (S.stop > 0) { S.stop--; if (S.stop === 0) S.sf = -1; return; }
+    if (S.phase === 'ko') {
+      S.pt++;
+      S.f[0].in = 0; S.f[1].in = 0; S.f[0].bt = 0; S.f[1].bt = 0;
+      if (S.pt < 60 && S.pt % 3) return; // slow motion
+      if (S.pt > 100 && S.rw >= 0) { const w = S.f[S.rw]; if (neutral(w) && !airborne(w)) { w.st = 'win'; w.t = 0; w.vx = 0; } }
+      if (S.pt === 110) S.ev.push({ k: 'result', w: S.rw, perfect: S.perfect });
+      if (S.pt >= 250) {
+        const need = 2;
+        if (S.wins[0] >= need || S.wins[1] >= need || S.round >= 5) {
+          S.phase = 'over'; S.pt = 0;
+          S.win = S.wins[0] > S.wins[1] ? 0 : S.wins[1] > S.wins[0] ? 1 : -1;
+          S.ev.push({ k: 'over', w: S.win });
+        } else { S.round++; resetRound(S); }
+        return;
+      }
+    } else {
+      S.timer--;
+      if (S.timer <= 0) {
+        const a = S.f[0].hp, b = S.f[1].hp;
+        endRound(S, a > b ? 0 : b > a ? 1 : -1, 'time');
+        return;
+      }
+    }
+    upd(S, 0); upd(S, 1);
+    // push boxes
+    const a = S.f[0], b = S.f[1];
+    if (!ghosted(a) && !ghosted(b)) {
+      const sa = CH[a.ch].sc, sb = CH[b.ch].sc;
+      const minD = 31 * (sa + sb), dy = Math.abs(a.y - b.y);
+      if (dy < 110) {
+        const dx = b.x - a.x, ad = Math.abs(dx);
+        if (ad < minD) {
+          const dir = dx > 0 ? 1 : dx < 0 ? -1 : a.f, push = (minD - ad) / 2;
+          a.x -= push * dir; b.x += push * dir;
+          if (a.x < XL) { b.x += XL - a.x; } else if (a.x > XR) { b.x -= a.x - XR; }
+          if (b.x < XL) { a.x += XL - b.x; } else if (b.x > XR) { a.x -= b.x - XR; }
+        }
+      }
+    }
+    clampX(a); clampX(b);
+    // melee hits (resolved simultaneously so trades are fair)
+    const pend = [];
+    for (let i = 0; i < 2; i++) {
+      const f = S.f[i], o = S.f[1 - i];
+      if (f.st !== 'atk') continue;
+      const m = M[f.mv]; if (!m.hit) continue;
+      for (let k = 0; k < m.hit.length; k++) {
+        const h = m.hit[k];
+        if (f.t < h.a[0] || f.t > h.a[1] || (f.hm & (1 << k))) continue;
+        const box = hitBox(f, h), hu = hurt(o);
+        if (overlap(box, hu)) {
+          const hh = (m.sp || m.sup) ? Object.assign({ sp: m.sp, sup: m.sup }, h) : h;
+          const cx = Math.max(hu[0], Math.min(f.f > 0 ? box[0] + box[2] : box[0], hu[0] + hu[2]));
+          const cy = Math.max(hu[1] + 10, Math.min(box[1] + box[3] / 2, hu[1] + hu[3] - 10));
+          pend.push([i, hh, { dir: f.f, x: cx, y: cy }, k]);
+        }
+      }
+    }
+    for (let n = 0; n < pend.length; n++) {
+      const q = pend[n], f = S.f[q[0]];
+      const r = hitF(S, q[0], q[1], q[2]);
+      if (r) { f.hm |= 1 << q[3]; f.hc = r; }
+    }
+    stepProjectiles(S);
+    if (S.phase === 'fight') {
+      const k0 = S.f[0].hp <= 0, k1 = S.f[1].hp <= 0;
+      if (k0 || k1) {
+        for (let i = 0; i < 2; i++) { const f = S.f[i]; if (f.hp <= 0 && f.st !== 'ko') { f.hp = 0; f.st = 'ko'; f.mv = null; f.t = 0; f.vy = -9; f.vx = -f.f * 5; } }
+        endRound(S, k0 && k1 ? -1 : k0 ? 1 : 0, 'ko');
+      }
+    }
+  }
+
+  function checksum(S) {
+    let c = S.frame * 7 + S.timer;
+    for (let i = 0; i < 2; i++) { const f = S.f[i]; c = (c * 31 + Math.floor(f.x * 16) + Math.floor(f.y * 16) * 3 + Math.floor(f.hp * 64) * 5 + Math.floor(f.mt * 8) * 7 + f.t) % 2147483647; }
+    return c + S.pr.length * 13;
+  }
+  function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
+
+  FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
+    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, ROUND_FRAMES: ROUND_FRAMES };
+})(typeof window !== 'undefined' ? window : globalThis);

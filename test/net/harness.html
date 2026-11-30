@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>net harness</title>
+<script src="/vendor/peerjs.min.js"></script>
+<script src="/src/sim.js"></script>
+<script src="/src/net.js"></script>
+<script>
+// Test harness: H.connect(role, code, opts) then H.play(frames, seed). Results in H.
+window.H = { events: [], msgs: [], cs: {}, done: false, conn: null };
+H.connect = function (role, code, opts) {
+  return new Promise(function (res) {
+    function handler(e) {
+      H.events.push(e.t + (e.message ? ':' + e.message : ''));
+      if (e.t === 'code') H.code = e.code;
+      if (e.t === 'open') res('open');
+      if (e.t === 'error') res('error:' + e.message);
+      if (e.t === 'msg') { if (!(H.ls && H.ls.onMessage(e.data))) H.msgs.push(e.data); }
+    }
+    H.conn = role === 'host' ? FF.net.host(handler, opts) : FF.net.join(code, handler, opts);
+  });
+};
+H.play = function (frames, seed, delay) {
+  let s = seed >>> 0, cur = 0, hold = 0;
+  function r() { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }
+  const S = FF.sim.newMatch(2, 4, 0);
+  H.S = S;
+  H.ls = FF.net.lockstep({ conn: H.conn, sim: FF.sim, S: S, local: H.conn.isHost ? 0 : 1, delay: delay || 3,
+    sample: function () { if (hold-- <= 0) { cur = Math.floor(r() * 256); hold = Math.floor(r() * 10); } return cur; },
+    onStep: function (S) { S.ev.length = 0; H.cs[H.ls.frame] = FF.sim.checksum(S); } });
+  H.ls.maxFrame = frames;
+  return new Promise(function (res) {
+    let last = performance.now(), acc = 0;
+    const iv = setInterval(function () {
+      const t = performance.now(); acc += t - last; last = t; if (acc > 200) acc = 200;
+      while (acc >= 1000 / 60) { acc -= 1000 / 60; H.ls.tick(); if (H.ls.behind > 2) H.ls.tick(); }
+      if (H.ls.frame >= frames) {
+        // keep ticking briefly so the peer gets our last inputs, then report
+        setTimeout(function () { clearInterval(iv); res({ frame: H.ls.frame, wins: S.wins.join(), phase: S.phase, syncs: H.ls.syncs, rtt: Math.round(H.ls.rtt) }); }, 1500);
+      }
+    }, 4);
+  });
+};
+</script>

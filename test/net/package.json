@@ -1,0 +1,15 @@
+{
+  "name": "fart-fighters-net-tests",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node lockstep.test.js && node bc.test.js && node peerjs.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "peer": "^1.0.2"
+  },
+  "private": true
+}

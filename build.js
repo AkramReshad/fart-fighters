@@ -1,0 +1,32 @@
+// Bundles src/* into two single-file builds:
+//   dist/fart-fighters.html   — standalone (open from disk or host anywhere); includes online play
+//   dist/artifact.html        — claude.ai Artifact page (no doctype/head; no WebRTC there, so no PeerJS)
+const fs = require('fs'), path = require('path');
+const root = __dirname, src = (f) => path.join(root, 'src', f);
+const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
+const page = read(src('page.html'));
+const order = ['sim.js', 'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'main.js'];
+const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
+
+function scripts(kind) {
+  let out = '<script>window.FF = window.FF || {}; FF.BUILD = ' + JSON.stringify(kind) + ';</script>\n';
+  if (kind === 'standalone') {
+    const peer = read(path.join(root, 'vendor', 'peerjs.min.js'));
+    if (peer) out += '<script>/* PeerJS (MIT) */\n' + esc(peer) + '\n</script>\n';
+    else console.warn('! vendor/peerjs.min.js missing — standalone build has no online play');
+  }
+  for (const f of order) {
+    if (kind === 'artifact' && f === 'net.js') continue;
+    const code = read(src(f));
+    if (code === null) { console.warn('! missing src/' + f + ' (' + kind + ')'); continue; }
+    out += '<script>\n' + esc(code) + '\n</script>\n';
+  }
+  return out;
+}
+
+fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
+const art = page + scripts('artifact');
+fs.writeFileSync(path.join(root, 'dist', 'artifact.html'), art);
+const standalone = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n</head>\n<body>\n' + page + scripts('standalone') + '</body>\n</html>\n';
+fs.writeFileSync(path.join(root, 'dist', 'fart-fighters.html'), standalone);
+console.log('artifact.html', (art.length / 1024).toFixed(0) + 'KB', '| fart-fighters.html', (standalone.length / 1024).toFixed(0) + 'KB');
