@@ -282,7 +282,7 @@
       else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
-    menuList(items, 640, 441, 51, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
+    menuList(items, 640, 450, 57, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
     txt(ctx, TITLE_HELP[titleSel], 640, 675, 18, GAS, 'center');
     hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND');
   }
@@ -383,7 +383,7 @@
       previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + TILE.h + [142, 160, 118, 124, 196][i], 1.0, 1, 'idle');
       ctx.restore();
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 492, 1.2, s ? -1 : 1, sel.lock[s] ? 'win' : 'idle');
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
     endSprites();
     { const r = tileRect(5); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 102, 4, 'gas'); }
     // cursors
@@ -394,8 +394,9 @@
       const g = blink ? 6 : 3;
       ctx.fillRect(r.x - g, r.y - g, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y + TILE.h + g - 6, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y - g, 6, TILE.h + g * 2); ctx.fillRect(r.x + TILE.w + g - 6, r.y - g, 6, TILE.h + g * 2);
       const lab = mode === 'online' ? (s === net.local ? 'YOU' : 'OPP') : s ? 'CPU' : 'YOU';
-      ctx.fillRect(s ? r.x + TILE.w - 42 : r.x - 6, r.y - 24, 48, 21);
-      txt(ctx, lab, s ? r.x + TILE.w - 18 : r.x + 18, r.y - 6, 18, INK, 'center', null);
+      // your tab sits above the tile, the opponent's below it, so neither hides the other
+      ctx.fillRect(s ? r.x + TILE.w - 42 : r.x - 6, s ? r.y + TILE.h + 3 : r.y - 24, 48, 21);
+      txt(ctx, lab, s ? r.x + TILE.w - 18 : r.x + 18, s ? r.y + TILE.h + 21 : r.y - 6, 18, INK, 'center', null);
     }
     // names + move lists
     for (let s = 0; s < 2; s++) {
@@ -404,14 +405,14 @@
       if (!shown[s]) { txt(ctx, mode === 'online' ? 'CHOOSING…' : 'WAITING…', cx, 400, 26, DIM, 'center'); continue; }
       if (c === 5) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
       const C = CH[c];
-      big(ctx, C.name, cx, 555, 2, BONE);
-      txt(ctx, C.title, cx, 579, 18, GAS, 'center');
+      big(ctx, C.name, cx, 549, 2, BONE);
+      txt(ctx, C.title, cx, 573, 18, GAS, 'center');
       const mv = C.mv, rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
       for (let k = 0; k < 4; k++) {
-        txt(ctx, rows[k][0], cx - 36, 609 + k * 24, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 609 + k * 24, 18, k === 3 ? GOLD : BONE, 'left');
+        txt(ctx, rows[k][0], cx - 36, 600 + k * 24, 18, GREY, 'right');
+        txt(ctx, rows[k][1], cx - 21, 600 + k * 24, 18, k === 3 ? GOLD : BONE, 'left');
       }
-      if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 189, 2, 'gas');
+      if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
