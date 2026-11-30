@@ -1,7 +1,7 @@
 # Fart Fighters
 
 A dead-serious late-80s-arcade-style fighting game where every special move is a fart.
-Five fighters, three stages, a CPU opponent with three difficulty levels, and laptop-to-laptop online play.
+Five fighters, three stages, a CPU opponent with three difficulty levels, and online play between two devices with a room code. Plays with a keyboard, gamepad or touch.
 
 ## Play
 
@@ -17,6 +17,11 @@ Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 | Pause | P or Enter | P or Enter |
 
 Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, side + fart and down + fart are three different moves. Gamepads work too.
+
+## Phones and tablets
+
+Open the same page on a phone or tablet and on-screen controls appear: an arrow pad, PUNCH / KICK / FART / SUPER buttons and PAUSE.
+Sideways gives the biggest screen; upright works too. Room codes are typed on an on-screen keypad.
 
 ## Online
 
@@ -38,4 +43,5 @@ Bundles `src/` into `dist/fart-fighters.html` (the standalone game; `index.html`
 - `src/stages.js`: the three stages
 - `src/audio.js`: synthesized sound effects, farts and music
 - `src/net.js`: room codes and lockstep netcode
+- `src/touch.js`: on-screen controls for phones and tablets
 - `src/main.js`: screens, input, CPU opponent, main loop

@@ -29,5 +29,52 @@
   #note b { color: var(--gas); font-weight: 700; }
   @media (max-height: 420px) { #note { display: none; } }
 </style>
+<style>
+  /* ---- touch controls for phones and tablets (logic and layout notes: src/touch.js). Shown only while body has .ff-touch ---- */
+  html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body.ff-touch { position: fixed; inset: 0; width: auto; height: auto; padding: 0; touch-action: none; }
+  body.ff-touch #note { display: none; }
+  #tc { display: none; }
+  body.ff-touch #tc { display: block; position: fixed; inset: 0; z-index: 10; pointer-events: none; --u: 3px; }
+  #tc > div { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; }
+  #tc canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; pointer-events: none; }
+  /* chunky arcade buttons: ink outline, one-pixel notched corners, flat light/dark bevel bands */
+  #tc .tc-btn, #tc .tc-key, #tc .tc-sys { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden;
+    border: var(--u) solid #110011; background: var(--c); box-shadow: inset 0 var(--u) 0 var(--hi), inset 0 calc(var(--u) * -2) 0 var(--lo);
+    clip-path: polygon(var(--u) 0, calc(100% - var(--u)) 0, calc(100% - var(--u)) var(--u), 100% var(--u), 100% calc(100% - var(--u)), calc(100% - var(--u)) calc(100% - var(--u)),
+      calc(100% - var(--u)) 100%, var(--u) 100%, var(--u) calc(100% - var(--u)), 0 calc(100% - var(--u)), 0 var(--u), var(--u) var(--u)); }
+  #tc .on { background: var(--hi); box-shadow: inset 0 calc(var(--u) * 2) 0 var(--lo); }
+  #tc .on > .tc-lab { transform: translateY(var(--u)); }
+  .tc-lab { position: relative; }
+  .tc-btn[data-b=P] { --c: #ff5533; --hi: #ffaa88; --lo: #aa2211; }
+  .tc-btn[data-b=K] { --c: #44aaff; --hi: #aaddff; --lo: #1166bb; }
+  .tc-btn[data-b=S] { --c: #bbff33; --hi: #eeffaa; --lo: #77aa11; }
+  .tc-btn[data-b=X] { --c: #ffcc22; --hi: #ffff99; --lo: #cc7700; }
+  .tc-btn[data-b=X].dim { --c: #3a2d10; --hi: #5a4818; --lo: #221808; }
+  .tc-fill { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill, 0%); background: #996611; box-shadow: inset 0 var(--u) 0 #cc9922; display: none; }
+  .tc-btn.dim .tc-fill { display: block; }
+  .tc-btn.ready { animation: tc-flash .3s steps(1) infinite; }
+  @keyframes tc-flash { 0% { background: #ffcc22; } 50% { background: #ffffcc; } }
+  .tc-sys { --c: #221133; --hi: #443366; --lo: #110011; }
+  .tc-key { --c: #332255; --hi: #554488; --lo: #221133; }
+  #tc .tc-key.on { background: #bbff33; }
+  .tc-key-del { --c: #aa3322; --hi: #ff7755; --lo: #661511; }
+  .tc-key-join { --c: #bbff33; --hi: #eeffaa; --lo: #77aa11; }
+  .tc-key-join.dim { opacity: .4; }
+  #tc-keys, #tc-tip, #tc-hint { display: none; }
+  #tc.tc-join #tc-keys { display: block; }
+  #tc.tc-join #tc-dpad, #tc.tc-join #tc-btns, #tc.tc-join #tc-hint { display: none !important; }
+  #tc #tc-hint { pointer-events: none; }
+  #tc #tc-tip { left: 50%; top: 50%; transform: translate(-50%, -50%); flex-direction: column; align-items: center; background: #110011; border: var(--u) solid #bbff33; box-shadow: 0 0 0 var(--u) #110011; z-index: 2; }
+</style>
+<div id="tc" aria-hidden="true">
+  <div id="tc-dpad"></div>
+  <div id="tc-btns"><div class="tc-btn" data-b="P"></div><div class="tc-btn" data-b="K"></div><div class="tc-btn" data-b="S"></div><div class="tc-btn" data-b="X"></div></div>
+  <div id="tc-pause" class="tc-sys"></div>
+  <div id="tc-full" class="tc-sys"></div>
+  <div id="tc-keys"></div>
+  <div id="tc-hint"></div>
+  <div id="tc-tip"></div>
+</div>
 <div id="stage"><div id="screen"><canvas id="game" width="427" height="240" tabindex="0" aria-label="Fart Fighters, a fighting game played with the keyboard"></canvas></div></div>
 <p id="note"><b>WASD</b> + <b>F G H T</b> or <b>arrows</b> + <b>J K L I</b> · <b>P</b> or <b>Enter</b> pauses · click the game first if keys do nothing</p>

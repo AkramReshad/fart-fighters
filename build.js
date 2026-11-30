@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const root = __dirname, src = (f) => path.join(root, 'src', f);
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
 const page = read(src('page.html'));
-const order = ['sim.js', 'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'main.js'];
+const order = ['sim.js', 'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'touch.js', 'main.js'];
 const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
 
 function scripts(kind) {
@@ -27,6 +27,6 @@ function scripts(kind) {
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const art = page + scripts('artifact');
 fs.writeFileSync(path.join(root, 'dist', 'artifact.html'), art);
-const standalone = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n</head>\n<body>\n' + page + scripts('standalone') + '</body>\n</html>\n';
+const standalone = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Fart Fighters">\n<meta name="theme-color" content="#0b0810">\n</head>\n<body>\n' + page + scripts('standalone') + '</body>\n</html>\n';
 fs.writeFileSync(path.join(root, 'dist', 'fart-fighters.html'), standalone);
 console.log('artifact.html', (art.length / 1024).toFixed(0) + 'KB', '| fart-fighters.html', (standalone.length / 1024).toFixed(0) + 'KB');

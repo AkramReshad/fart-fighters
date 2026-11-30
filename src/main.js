@@ -70,7 +70,7 @@
     return b;
   }
   function clean(b) { if ((b & 3) === 3) b &= ~3; if ((b & 12) === 12) b &= ~8; return b; }
-  function soloBits() { return clean(mapBits(MAP_A) | mapBits(MAP_B) | (keys.has('Space') ? B.X : 0) | padBits(0)); }
+  function soloBits() { return clean(mapBits(MAP_A) | mapBits(MAP_B) | (keys.has('Space') ? B.X : 0) | padBits(0) | (FF.touch ? FF.touch.bits() : 0)); } // touch: on-screen pad (src/touch.js)
 
   // menu actions: [action, player, isStartButton]
   const NAV = { KeyW: ['up', 0], KeyS: ['down', 0], KeyA: ['left', 0], KeyD: ['right', 0], KeyF: ['ok', 0], KeyH: ['ok', 0], KeyG: ['back', 0],
@@ -243,11 +243,12 @@
     anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc / 1.2, hard: hard });
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
-  function hint(s, y) { txt(ctx, s, 640, y || 708, 26, GREY, 'center'); }
+  const touching = () => !!(FF.touch && FF.touch.on); // on-screen pad showing: don't talk about keys
+  function hint(s, y) { if (!touching()) txt(ctx, s, 640, y || 708, 26, GREY, 'center'); }
 
   // ---------- TITLE ----------
   let titleSel = 0, titleActors = null;
-  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO LAPTOPS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS'];
+  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS'];
   function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel]]; }
   function titlePick(i) {
     AU().sfx('confirm');
@@ -291,7 +292,9 @@
   function drawHelp() {
     backdrop(0.86);
     big(ctx, 'HOW TO PLAY', 640, 84, 3, 'gold');
-    const rows = [['', 'KEYS', 'OR'], ['MOVE / JUMP / CROUCH', 'W A S D', 'ARROWS'], ['PUNCH', 'F', 'J'], ['KICK', 'G', 'K'], ['FART', 'H', 'L'], ['SUPER FART (FULL METER)', 'T', 'I OR SPACE']];
+    const rows = touching()
+      ? [['', 'ON SCREEN', ''], ['MOVE / JUMP / CROUCH', 'THE ARROW PAD', ''], ['PUNCH', 'RED BUTTON', ''], ['KICK', 'BLUE BUTTON', ''], ['FART', 'GREEN BUTTON', ''], ['SUPER FART (FULL METER)', 'GOLD BUTTON', '']]
+      : [['', 'KEYS', 'OR'], ['MOVE / JUMP / CROUCH', 'W A S D', 'ARROWS'], ['PUNCH', 'F', 'J'], ['KICK', 'G', 'K'], ['FART', 'H', 'L'], ['SUPER FART (FULL METER)', 'T', 'I OR SPACE']];
     panel(132, 105, 1017, 213); frame(132, 105, 1017, 213, GAS);
     for (let r = 0; r < rows.length; r++) {
       const y = 147 + r * 30, head = r === 0;
@@ -299,14 +302,14 @@
       txt(ctx, rows[r][1], 780, y, 26, head ? GAS : GOLD, 'center');
       txt(ctx, rows[r][2], 1011, y, 26, head ? GREY : GOLD, 'center');
     }
-    txt(ctx, 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
+    txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
       ['THREE FARTS EACH', 'FART ALONE, SIDE + FART, OR DOWN + FART.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
-      ['PAUSE', 'PRESS P OR ENTER DURING A FIGHT.'],
+      ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
     ];
     for (let i = 0; i < tips.length; i++) {
       const y = 390 + i * 51;
@@ -418,6 +421,7 @@
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '));
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 411, 26, GAS, 'center');
+    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 411, 26, GAS, 'center');
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
       if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
@@ -485,7 +489,7 @@
     fx.hud(ctx, S, { tags: tags });
     fx.drawSuperFront(ctx, S);
     fx.drawBanner(ctx);
-    if (!paused && S.phase === 'fight') txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
+    if (!paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
     if (online() && net.ls && net.ls.stalled > 45) { panel(0, 300, W + 6, 120, 0.85); big(ctx, 'WAITING FOR OPPONENT…', 640, 381, 2, 'gas'); }
     // pause: P, ENTER, ESC or the gamepad START button
     const pick = function (i) { if (i === 0) paused = false; else toTitle(); };
@@ -508,7 +512,7 @@
         const rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
         for (let k = 0; k < 4; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 3 ? GOLD : BONE, 'left'); }
       }
-      txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
+      if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');
     }
   }
@@ -597,13 +601,13 @@
   }
   function drawOnline() {
     backdrop(0.86);
-    big(ctx, 'ONLINE - 2 LAPTOPS', 640, 99, 3, 'gold');
+    big(ctx, 'ONLINE', 640, 99, 3, 'gold');
     const ok = FF.net && FF.net.available && (FF.net.available() || netOpts());
     if (!ok) {
       panel(150, 174, 981, 312); frame(150, 174, 981, 312, GAS);
       const lines = FF.BUILD === 'artifact'
-        ? [['THIS PREVIEW CAN\'T REACH ANOTHER LAPTOP.', GAS], ['', BONE], ['ONLINE FIGHTS WORK IN THE FULL GAME:', BONE], ['THE FART-FIGHTERS.HTML FILE, OR THE GAME\'S', BONE], ['OWN WEB PAGE. PICK ONLINE AGAIN THERE.', BONE]]
-        : [['THIS BROWSER CAN\'T REACH ANOTHER LAPTOP.', GAS], ['', BONE], ['TRY A CURRENT CHROME, EDGE OR FIREFOX.', BONE]];
+        ? [['THIS PREVIEW CAN\'T REACH ANOTHER PLAYER.', GAS], ['', BONE], ['ONLINE FIGHTS WORK IN THE FULL GAME:', BONE], ['THE FART-FIGHTERS.HTML FILE, OR THE GAME\'S', BONE], ['OWN WEB PAGE. PICK ONLINE AGAIN THERE.', BONE]]
+        : [['THIS BROWSER CAN\'T REACH ANOTHER PLAYER.', GAS], ['', BONE], ['TRY A CURRENT CHROME, EDGE OR FIREFOX.', BONE]];
       for (let i = 0; i < lines.length; i++) txt(ctx, lines[i][0], 640, 243 + i * 45, 26, lines[i][1], 'center');
       hint('ESC OR ENTER: BACK');
       hotspot(0, 0, W, H, toTitle);
@@ -638,7 +642,7 @@
     } else if (net.state === 'join') {
       big(ctx, 'TYPE THE ROOM CODE', 640, 204, 2, BONE);
       codeBoxes(net.typed, true);
-      txt(ctx, net.typed.length === 4 ? 'PRESS ENTER TO JOIN' : 'ASK THE ROOM CREATOR FOR THEIR 4-LETTER CODE.', 640, 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
+      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-LETTER CODE.', 640, 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
       hint('ENTER: JOIN   BACKSPACE: FIX   ESC: BACK');
     } else if (net.state === 'connecting') {
       big(ctx, 'JOINING ROOM ' + net.code + '…', 640, 366, 2, 'gas'); escLeaves();
