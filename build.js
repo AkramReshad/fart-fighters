@@ -1,6 +1,7 @@
 // Bundles src/* into two single-file builds:
 //   dist/fart-fighters.html   — standalone (open from disk or host anywhere); includes online play
-//   dist/artifact.html        — claude.ai Artifact page (no doctype/head; no WebRTC there, so no PeerJS)
+//   dist/artifact.html        — claude.ai Artifact page (no doctype/head; no WebRTC there, so no PeerJS;
+//                               online play goes through the artifact's live room instead: src/net-room.js)
 const fs = require('fs'), path = require('path');
 const root = __dirname, src = (f) => path.join(root, 'src', f);
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
@@ -16,9 +17,9 @@ function scripts(kind) {
     else console.warn('! vendor/peerjs.min.js missing — standalone build has no online play');
   }
   for (const f of order) {
-    if (kind === 'artifact' && f === 'net.js') continue;
-    const code = read(src(f));
-    if (code === null) { console.warn('! missing src/' + f + ' (' + kind + ')'); continue; }
+    const file = kind === 'artifact' && f === 'net.js' ? 'net-room.js' : f;
+    const code = read(src(file));
+    if (code === null) { console.warn('! missing src/' + file + ' (' + kind + ')'); continue; }
     out += '<script>\n' + esc(code) + '\n</script>\n';
   }
   return out;

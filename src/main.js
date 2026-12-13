@@ -610,7 +610,7 @@
   function netHost() { net.local = 0; net.state = 'creating'; net.err = ''; net.conn = FF.net.host(netHandler, netOpts()); }
   function netJoin(code) { net.local = 1; net.state = 'connecting'; net.err = ''; net.code = code; net.conn = FF.net.join(code, netHandler, netOpts()); }
   function netOpts() { const q = new URLSearchParams(location.search); return q.get('net') === 'bc' ? { transport: 'bc' } : undefined; }
-  function inviteLink() { return /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + net.code : ''; }
+  function inviteLink() { return FF.BUILD !== 'artifact' && /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + net.code : ''; }
   function codeBoxes(str, cursor) {
     for (let i = 0; i < 4; i++) {
       const x = 640 - 228 + i * 152, cur = cursor && i === str.length;
@@ -625,7 +625,7 @@
     if (!ok) {
       panel(150, 174, 981, 312); frame(150, 174, 981, 312, GAS);
       const lines = FF.BUILD === 'artifact'
-        ? [['THIS PREVIEW CAN\'T REACH ANOTHER PLAYER.', GAS], ['', BONE], ['ONLINE FIGHTS WORK IN THE FULL GAME:', BONE], ['THE FART-FIGHTERS.HTML FILE, OR THE GAME\'S', BONE], ['OWN WEB PAGE. PICK ONLINE AGAIN THERE.', BONE]]
+        ? [['THIS VIEW CAN\'T REACH ANOTHER PLAYER.', GAS], ['', BONE], ['OPEN THE GAME ON CLAUDE.AI, SIGNED IN.', BONE], ['YOUR OPPONENT NEEDS THE GAME SHARED', BONE], ['WITH THEM, AND TO BE SIGNED IN TOO.', BONE]]
         : [['THIS BROWSER CAN\'T REACH ANOTHER PLAYER.', GAS], ['', BONE], ['TRY A CURRENT CHROME, EDGE OR FIREFOX.', BONE]];
       for (let i = 0; i < lines.length; i++) txt(ctx, lines[i][0], 640, 243 + i * 45, 26, lines[i][1], 'center');
       hint('ESC OR ENTER: BACK');
@@ -635,6 +635,7 @@
     }
     if (net.state === 'menu') {
       txt(ctx, 'ONE OF YOU CREATES A ROOM. THE OTHER JOINS WITH THE CODE.', 640, 180, 26, BONE, 'center');
+      if (FF.BUILD === 'artifact') txt(ctx, 'BOTH OF YOU NEED THIS GAME OPEN IN CLAUDE. SHARE IT FIRST.', 640, 222, 18, DIM, 'center');
       for (const n of navQ) {
         if (n.a === 'up' || n.a === 'down') { onlineSel = 1 - onlineSel; AU().sfx('select'); }
         else if (n.a === 'ok') onlinePick(onlineSel);

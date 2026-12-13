@@ -27,6 +27,7 @@ Held sideways, the game fills the whole screen (wide phones see extra scenery at
 
 One player picks **Online → Create a room** and shares the 4-letter code; the other picks **Join a room** and types it.
 The two browsers connect directly (WebRTC via PeerJS); there is no game server.
+In the claude.ai artifact build, where WebRTC is blocked, the two players meet in the artifact's live room instead (`src/net-room.js`): both need the artifact open on claude.ai and signed in, so share it with your opponent first.
 
 ## Build
 
@@ -43,5 +44,6 @@ Bundles `src/` into `dist/fart-fighters.html` (the standalone game; `index.html`
 - `src/stages.js`: the three stages
 - `src/audio.js`: synthesized sound effects, farts and music
 - `src/net.js`: room codes and lockstep netcode
+- `src/net-room.js`: the same for the claude.ai artifact, over its live room
 - `src/touch.js`: on-screen controls for phones and tablets
 - `src/main.js`: screens, input, CPU opponent, main loop
