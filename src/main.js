@@ -344,7 +344,7 @@
   let sel = null, tileActors = null, bigActors = null;
   function openSelect() {
     sel = { cur: [0, 2], lock: [false, false], pick: [-1, -1], t: 0, sent: false };
-    if (mode === 'cpu') sel.cur[1] = 5;
+    if (mode === 'cpu') sel.cur[1] = CH.length;
     if (!tileActors) { tileActors = CH.map(function (c, i) { return anim.makeActor(i); }); bigActors = [CH.map(function (c, i) { return anim.makeActor(i); }), CH.map(function (c, i) { return anim.makeActor(i); })]; }
     net.remotePick = -1;
     go('select'); AU().music('menu');
@@ -353,7 +353,7 @@
     if (mode === 'online') return net.local;
     return sel.lock[0] ? 1 : 0;
   }
-  function resolve(c) { return c === 5 ? (Math.random() * 5) | 0 : c; }
+  function resolve(c) { return c === CH.length ? (Math.random() * CH.length) | 0 : c; }
   function selLock(s) {
     if (sel.lock[s]) return;
     sel.pick[s] = resolve(sel.cur[s]); sel.cur[s] = sel.pick[s]; sel.lock[s] = true; AU().sfx('confirm');
@@ -365,7 +365,7 @@
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
-  const TILE = { x0: 453, y0: 114, w: 117, h: 117, gap: 12 };
+  const TILE = { x0: 453, y0: 114, w: 117, h: 96, gap: 12 };
   function tileRect(i) { return { x: TILE.x0 + (i % 3) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / 3) * (TILE.h + TILE.gap) }; }
   function drawSelect() {
     backdrop(0.82);
@@ -377,8 +377,12 @@
       if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
-      if (n.a === 'left') c = c % 3 === 0 ? c + 2 : c - 1; else if (n.a === 'right') c = c % 3 === 2 ? c - 2 : c + 1;
-      else if (n.a === 'up' || n.a === 'down') c = (c + 3) % 6;
+      const row = c - c % 3, count = Math.min(3, CH.length + 1 - row);
+      if (n.a === 'left' || n.a === 'right') c = row + (c % 3 + (n.a === 'left' ? count - 1 : 1)) % count;
+      else if (n.a === 'up' || n.a === 'down') {
+        const cells = Math.ceil((CH.length + 1) / 3) * 3;
+        do { c = (c + cells + (n.a === 'up' ? -3 : 3)) % cells; } while (c > CH.length);
+      }
       else if (n.a === 'ok') { selLock(s); continue; }
       if (c !== sel.cur[s]) { sel.cur[s] = c; AU().sfx('select'); }
     }
@@ -389,24 +393,24 @@
     if (mode === 'online') shown[1 - net.local] = net.remotePick >= 0;
     big(ctx, 'CHOOSE YOUR FIGHTER', 640, 78, 2, 'gold');
     // tile backgrounds
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i <= CH.length; i++) {
       const r = tileRect(i);
       ctx.fillStyle = INK; ctx.fillRect(r.x - 3, r.y - 3, TILE.w + 6, TILE.h + 6);
       ctx.fillStyle = '#332255'; ctx.fillRect(r.x, r.y, TILE.w, TILE.h); ctx.fillStyle = '#221133'; ctx.fillRect(r.x, r.y + 60, TILE.w, TILE.h - 60);
       (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) shadow(s ? 1055 : 225, 498, 84);
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) shadow(s ? 1055 : 225, 498, 84);
     // all the fighters, on the sprite layer
     beginSprites();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < CH.length; i++) {
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + TILE.h + [142, 160, 118, 124, 196][i], 1.0, 1, 'idle');
+      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (CH[i].id === 'wiz' ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
       ctx.restore();
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
     endSprites();
-    { const r = tileRect(5); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 102, 4, 'gas'); }
+    { const r = tileRect(CH.length); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 87, 4, 'gas'); }
     // cursors
     for (let s = 1; s >= 0; s--) {
       if (!shown[s]) continue;
@@ -424,7 +428,7 @@
       const cx = s ? 1055 : 225, c = sel.cur[s];
       txt(ctx, tags[s], cx, 138, 26, cols[s], 'center');
       if (!shown[s]) { txt(ctx, mode === 'online' ? 'CHOOSING…' : 'WAITING…', cx, 400, 26, DIM, 'center'); continue; }
-      if (c === 5) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
+      if (c === CH.length) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
       const C = CH[c];
       big(ctx, C.name, cx, 549, 2, BONE);
       txt(ctx, C.title, cx, 573, 18, GAS, 'center');
@@ -438,8 +442,8 @@
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '));
-    if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 411, 26, GAS, 'center');
-    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 411, 26, GAS, 'center');
+    if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
+    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
       if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
@@ -596,11 +600,11 @@
       const d = ev.data; if (!d) return;
       if (net.ls && net.ls.onMessage(d)) return;
       const other = 1 - net.local;
-      if (d.t === 'pick' && sel) { const c = d.c | 0; if (c >= 0 && c < 5) { net.remotePick = c; sel.cur[other] = c; sel.pick[other] = c; sel.lock[other] = true; AU().sfx('confirm'); } }
+      if (d.t === 'pick' && sel) { const c = d.c | 0; if (c >= 0 && c < CH.length) { net.remotePick = c; sel.cur[other] = c; sel.pick[other] = c; sel.lock[other] = true; AU().sfx('confirm'); } }
       else if (d.t === 'unpick' && sel) { sel.lock[other] = false; }
       else if (d.t === 'ping') { net.conn.send({ t: 'pong', ts: d.ts }); }
       else if (d.t === 'pong') { const r = performance.now() - d.ts; if (r >= 0 && r < 5000) net.rtt = net.rtt ? net.rtt * 0.7 + r * 0.3 : r; }
-      else if (d.t === 'start' && net.local === 1) { const c = d.c || [0, 0]; if (net.ls) net.ls.stop(); net.delay = Math.max(2, Math.min(15, d.d | 0)) || 3; startFight((c[0] | 0) % 5, (c[1] | 0) % 5, d.stage | 0); }
+      else if (d.t === 'start' && net.local === 1) { const c = d.c || [0, 0]; if (net.ls) net.ls.stop(); net.delay = Math.max(2, Math.min(15, d.d | 0)) || 3; startFight((c[0] | 0) % CH.length, (c[1] | 0) % CH.length, d.stage | 0); }
       else if (d.t === 'rematch') { net.rematch[other] = true; tryRematch(); }
       else if (d.t === 'reselect') { if (net.ls) { net.ls.stop(); net.ls = null; } openSelect(); toast('OPPONENT WANTS NEW FIGHTERS'); }
       else if (d.t === 'bye') { leaveNet('Your opponent left the room.'); S = null; paused = false; go('online'); AU().music('menu'); }

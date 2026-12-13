@@ -121,16 +121,20 @@
   function onEvent(e, S, actors) {
     const au = AU();
     switch (e.k) {
+      case 'burp':
       case 'fart': {
         const A = actors[e.i], sz = e.sz;
         let x, y, dx, dy;
-        if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
+        if (e.k === 'burp') {
+          const f = S.f[e.i];
+          dx = f.f; dy = 0.15; x = A.head.x + dx * 31 * CH[f.ch].sc; y = A.head.y + 14;
+        } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
         gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
         if (sz >= 3) { ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6); fx.shake = Math.max(fx.shake, sz * 2.2); }
         if (e.down) dust(x, GY, 8, 5);
         word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
-        au.fart(sz, { jet: e.jet });
+        au.fart(sz, { jet: e.jet, burp: e.k === 'burp' });
         break;
       }
       case 'hit': {
@@ -191,11 +195,11 @@
       fx.ghp[i] += (f.hp - fx.ghp[i]) * (f.hp < fx.ghp[i] ? 0.045 : 1);
       if (S.stop > 0 && S.sf < 0) continue;
       if (f.st === 'atk') {
-        const tr = TRAIL[f.mv];
+        const move = M[f.mv].base || f.mv, tr = TRAIL[move];
         if (tr && f.t >= tr[0] && f.t <= tr[1] && A.butt) {
-          const big = f.mv === 'tit_sx' || f.mv === 'rex_sx';
+          const big = move === 'tit_sx' || move === 'rex_sx';
           gas(A.butt.x, A.butt.y, A.buttDir.x, A.buttDir.y + 0.2, tr[2], { sp: big ? 2 : 5, r: big ? 12 : 16, life: 26 });
-          if (f.mv === 'kir_sd' || f.mv === 'rex_sd' || f.mv === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
+          if (move === 'kir_sd' || move === 'rex_sd' || move === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
         }
         if (M[f.mv].blade && f.t >= M[f.mv].blade[0] && f.t <= M[f.mv].blade[1] && fx.tick % 2 === 0 && A.butt) {
           const L = M[f.mv].big ? 250 : 120, sc = CH[f.ch].sc;

@@ -1,7 +1,7 @@
 # Fart Fighters
 
 A dead-serious late-80s-arcade-style fighting game where every special move is a fart.
-Five fighters, three stages, a CPU opponent with three difficulty levels, and online play between two devices with a room code. Plays with a keyboard, gamepad or touch.
+Ten fighters, three stages, a CPU opponent with three difficulty levels, and online play between two devices with a room code. Plays with a keyboard, gamepad or touch.
 
 ## Play
 

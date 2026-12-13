@@ -610,6 +610,15 @@
     try {
       opts = opts || {};
       const t = now();
+      if (opts.burp) {
+        // Falling pitch through a throat resonance, with a short rattling onset.
+        const dur = sz >= 4 ? 0.8 : 0.42;
+        const throat = filt('bandpass', 510, 2, env(out(opts, 0.75, 0.03, dur + 0.2), t, 0.02, 0.85, dur));
+        tone('sawtooth', 155, 49, t, dur, throat);
+        tone('square', 78, 26, t, dur, throat);
+        noise(t, 0.08, throat);
+        return;
+      }
       if (opts.jet) return jetFart(t, opts);
       sz = clamp(Math.round(typeof sz === 'number' && isFinite(sz) ? sz : 2), 0, 6);
       if (sz === 6) return nuke(t, opts);

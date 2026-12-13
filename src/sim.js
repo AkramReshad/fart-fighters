@@ -22,6 +22,21 @@
     { id: 'tit', name: 'TITAN', title: 'The Rumbling Mountain', sc: 1.7, walk: 3.4, jv: 21, pow: 1.25, def: 0.85,
       mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
       quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
+    { id: 'wiz', name: 'GASDINI', title: 'Wizard of the Rear', sc: 1.39, walk: 4, jv: 22, pow: 1, def: 1.05,
+      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sx: 'wiz_sx' },
+      quote: ['Pull my staff.', 'I cast a smell on you.'] },
+    { id: 'hip', name: 'HICCUP', title: 'The Two-Way Hippo', sc: 1.54, walk: 3.7, jv: 21, pow: 1.09, def: 0.93,
+      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sx: 'hip_sx' },
+      quote: ['Excuse me. Twice.', 'Never wash beans down with soda.'] },
+    { id: 'bee', name: 'QUEEN B', title: 'Her Royal Highness', sc: 1.34, walk: 5.7, jv: 24, pow: 0.89, def: 1.1,
+      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sx: 'bee_sx' },
+      quote: ['That was just the worker bees.', 'You should smell the honey.'] },
+    { id: 'bot', name: 'PU 3000', title: 'Bean Powered Automaton', sc: 1.47, walk: 4.2, jv: 21.5, pow: 1, def: 0.96,
+      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sx: 'bot_sx' },
+      quote: ['ERROR 404. FRESH AIR NOT FOUND.', 'Exhaust test complete.'] },
+    { id: 'pep', name: 'EL FUEGO', title: 'The Hot Sauce Champ', sc: 1.49, walk: 4.6, jv: 23, pow: 1.06, def: 1,
+      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sx: 'pep_sx' },
+      quote: ['That was the mild sauce.', 'The belt stays with the pepper.'] },
   ];
 
   // ---------- moves ----------
@@ -119,6 +134,49 @@
     } };
   M.tit_sx = { dur: 134, cost: 100, sup: 1, nm: 'THE BIG ONE', armor: [0, 72], spawn: [{ t: 54, k: 'nuke', x: 0, y: 60, vx: 0 }],
     ev: [{ t: 54, k: 'fart', sz: 6, w: 'KA-BOOOOOOM!!!' }] };
+
+  // Gasdini aims the cheeks on his staff. Positions are in local sprite units.
+  const tip = { x: 62, y: 137 };
+  function spell(nm, cost, t, shots) {
+    return { nm, cost, sp: cost < 100, sup: cost === 100, dur: t + 32,
+      spawn: shots.map(([k, vx, vy]) => ({ t, k, vx, vy, ...tip })),
+      ev: [{ t, k: 'fart', sz: cost === 100 ? 5 : 2, w: cost === 100 ? 'ABRA-KA-POOT!' : 'POOF!' }] };
+  }
+  M.wiz_sn = spell('MAGIC TOOT', 25, 16, [['ball', 10, 1]]);
+  M.wiz_ss = spell('FORKED WIND', 30, 19, [['shot', 15, 0], ['shot', 11, 3], ['shot', 9, -3]]);
+  M.wiz_sd = spell('HEX CLOUD', 25, 14, [['nade', 4, -3]]);
+  M.wiz_sx = spell('SMELL STORM', 100, 28, [['beam', 0, 0]]);
+  M.wiz_sx.dur = 106;
+  M.wiz_sx.origin = tip;
+
+  // Reuse the timing and poses of established fighting techniques.
+  function technique(base, nm, changes) {
+    return { ...M[base], base, nm, ...changes };
+  }
+  M.hip_sn = { dur: 51, cost: 25, sp: 1, nm: 'BOTH ENDS',
+    spawn: [{ t: 17, k: 'ball', x: 43, y: 157, vx: 10, vy: 1.6 }, { t: 17, k: 'cloud', x: -46, y: 70, vx: -0.5 }],
+    ev: [{ t: 17, k: 'fart', sz: 2, w: 'PRRRT!' }, { t: 17, k: 'burp', sz: 2, w: 'BUUURP!' }] };
+  M.hip_ss = technique('tit_ss', 'RIVER RUSH', { vel: [[12, 13, null]] });
+  M.hip_sd = technique('tit_sd', 'MUD SPLASH', { vel: [[6, 5, -15]] });
+  M.hip_sx = { dur: 108, cost: 100, sup: 1, nm: 'DOUBLE TROUBLE', armor: [0, 28], origin: { x: 40, y: 157 },
+    spawn: [{ t: 28, k: 'beam', x: 40, y: 157, vx: 0 }, { t: 28, k: 'fog', x: -46, y: 70, vx: -5 }],
+    ev: [{ t: 28, k: 'fart', sz: 4, w: 'BRAAAP!' }, { t: 28, k: 'burp', sz: 4, w: 'BUUUURP!' }] };
+
+  M.bee_sn = technique('vip_sn', 'STING TRIO', { cost: 30,
+    spawn: [12, 17, 22].map(t => ({ t, k: 'shot', x: 40, y: 96, vx: 14, vy: (17 - t) * 0.4 })) });
+  M.bee_ss = technique('vip_ss', 'BUZZ BY', { vel: [[6, 17, -5], [10, 17, 0], [24, 6, null]] });
+  M.bee_sd = technique('vip_sd', 'HIVE LIFT', { gm: 0.87 });
+  M.bee_sx = technique('kir_sx', 'ROYAL SWARM', { gm: 0.95 });
+
+  M.bot_sn = technique('rex_sn', 'FLOOR BUFFER', { spawn: [{ t: 20, k: 'quake', x: 48, y: 16, vx: 15 }] });
+  M.bot_ss = technique('kir_ss', 'SKID MARK', { keep: 27 });
+  M.bot_sd = technique('kir_sd', 'COOLANT LEAK', { spawn: [{ t: 8, k: 'cloud', x: 0, y: 52, vx: 0 }] });
+  M.bot_sx = technique('rex_sx', 'OVERLOAD', { armor: [8, 22] });
+
+  M.pep_sn = technique('kir_sn', 'HOT SALSA', { spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 10, vy: -7 }] });
+  M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { armor: [7, 14], cost: 30 });
+  M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
+  M.pep_sx = technique('tit_sx', 'FIVE ALARM', { vel: [[30, 7, null]], keep: 48 });
 
   // ---------- projectiles ----------
   const PK = {
@@ -369,7 +427,9 @@
       p.t++; p.life--; if (p.cd > 0) p.cd--;
       if (p.k === 'beam') {
         if (own.st !== 'atk') { p.life = 0; continue; }
-        p.x = own.x + own.f * (40 + p.w / 2); p.y = own.y - 92 * CH[own.ch].sc; p.vx = own.f;
+        const origin = M[own.mv].origin, sc = CH[own.ch].sc;
+        p.x = own.x + own.f * ((origin ? origin.x * sc : 40) + p.w / 2);
+        p.y = own.y - (origin ? origin.y : 92) * sc; p.vx = own.f;
       } else if (p.k === 'nuke') {
         const r = Math.min(p.t * 17, 540); p.w = r * 2; p.h = r * 1.5;
       } else {

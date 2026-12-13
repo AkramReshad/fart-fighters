@@ -39,6 +39,15 @@
       ribbons: [{ at: 'shoulder', n: 6, seg: 13, w0: 30, w1: 38, col: '#7c1622' }] },
   };
 
+  LOOK.wiz = { ...LOOK.gas, bd: MALE, coat: '#552299', pants: '#442288', ua: '#7733cc', fa: '#7733cc', hairStyle: 'bald',
+    ribbons: [{ at: 'shoulder', n: 7, seg: 12, w0: 20, w1: 44, col: '#6622aa', tip: '#ffcc33' }] };
+  LOOK.hip = { ...LOOK.tit, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
+  LOOK.bee = { ...LOOK.vip, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
+  LOOK.bot = { ...LOOK.rex, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
+    shin: '#55bbdd', foot: '#ff9900', acc: '#44ffff', belt: '#44ffff', band: '#44ffff', ribbons: [] };
+  LOOK.pep = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
+    ribbons: [{ at: 'neck', n: 7, seg: 11, w0: 20, w1: 34, col: '#ee2222', tip: '#ffcc22' }] };
+
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
@@ -114,6 +123,16 @@
     tit_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'tuck'], [20, 'sit'], [175, 'sit'], [178, 'sit'], [192, 'crouch'], [200, 'stance']] },
     tit_sx: { k: [[0, 'stance'], [10, 'charge'], [52, 'charge'], [56, 'blast'], [100, 'blast'], [134, 'stance']] },
   };
+  P.cast = [6, -6, 10, 42, -24, 122, 42, 62, -18, 36];
+  P.belch = [12, -14, -42, 68, -65, 55, 50, 74, -34, 60];
+  for (const id in M) {
+    const m = M[id];
+    if (m.base) A[id] = A[m.base];
+    if (id.startsWith('wiz_') || id === 'hip_sn' || id === 'hip_sx') {
+      const t = m.spawn[0].t, pose = id.startsWith('wiz_') ? 'cast' : 'belch';
+      A[id] = { k: [[0, 'stance'], [t - 8, 'charge'], [t - 3, pose], [t + (m.sup ? 53 : 13), pose], [m.dur, 'stance']] };
+    }
+  }
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
@@ -374,6 +393,70 @@
 
   const FACE_M = [[-0.98, -0.05], [-0.9, -0.6], [-0.5, -0.98], [0.1, -1.06], [0.62, -0.9], [0.9, -0.55], [0.99, -0.3], [0.93, -0.12], [1.26, 0.2], [0.99, 0.32], [1.03, 0.5], [0.93, 0.62], [1.0, 0.88], [0.72, 1.1], [0.2, 1.12], [-0.3, 0.78], [-0.72, 0.5]];
   const FACE_F = [[-0.98, -0.05], [-0.9, -0.6], [-0.5, -0.98], [0.1, -1.05], [0.6, -0.88], [0.88, -0.5], [0.93, -0.2], [0.9, -0.05], [1.13, 0.2], [0.94, 0.3], [0.99, 0.46], [0.88, 0.58], [0.87, 0.8], [0.6, 0.99], [0.15, 0.99], [-0.3, 0.7], [-0.72, 0.45]];
+  // Head details use the same shaded contours as the body.
+  function costume(c, id, expr) {
+    const gold = '#ffcc33', ice = '#ddffff', pink = '#ff8899';
+    function oval(x, y, w, h, color) {
+      tone(c, (u, v) => { c.beginPath(); c.ellipse(x + u, y + v, w, h, 0, 0, 7); }, color, 1, h * 0.6, true);
+    }
+    function shape(color, ...pts) {
+      const points = pts.map(([x, y]) => ({ x, y }));
+      tone(c, (u, v) => poly(c, points, u, v), color, 1, 5, true);
+    }
+    if (id === 'hip') {
+      const open = expr === 's';
+      oval(-12, -16, 7, 8, '#8877aa'); oval(10, -17, 6, 7, '#8877aa');
+      oval(-11, -16, 3, 4, pink);
+      oval(0, -2, 21, 20, '#9988bb');
+      for (const x of [17, 4]) {
+        oval(x, -10, 5, 6, ice);
+        c.fillStyle = OUT; c.fillRect(x + 1, -12, 4, 6);
+      }
+      oval(16, 14, 20, open ? 16 : 9, '#887799');
+      if (open) { oval(20, 14, 17, 12, '#661133'); oval(21, 21, 10, 4, pink); }
+      for (const x of [9, 28]) oval(x, open ? 9 : 14, 4, 6, '#ffffdd');
+      oval(18, open ? -1 : 5, 22, 11, '#cc99bb');
+      for (const x of [16, 31]) oval(x, open ? -4 : 2, 3, 3, '#552244');
+    } else if (id === 'wiz') {
+      shape(ice, [-13,3], [4,8], [16,6], [16,23], [10,19], [4,39], [-2,28], [-10,32]);
+      oval(8, 4, 7, 5, '#ffaa88');
+      shape('#7733cc', [-20,-10], [-13,-30], [-31,-32], [-9,-44], [17,-9]);
+      shape(gold, [-18,-20], [12,-19], [18,-10], [-21,-10]);
+      oval(0,-10,29,6,'#8844dd'); oval(3,-16,5,6,'#33ffee');
+      oval(-30,-32,5,5,gold);
+    } else if (id === 'bee') {
+      for (const x of [-17, 16]) {
+        line(c, { x: 0, y: -10 }, { x, y: -29 }, OUT, 4);
+        oval(x,-29,4,4,gold);
+      }
+      shape(gold, [-12,-13], [-14,-26], [-5,-20], [0,-32], [5,-20], [14,-26], [12,-13]);
+      oval(0,-18,4,4,'#ff3377');
+    } else if (id === 'bot') {
+      line(c, { x: -8, y: -8 }, { x: -13, y: -27 }, OUT, 4);
+      oval(-13,-27,5,5,'#ff4422');
+      shape('#55bbdd', [-18,-12], [-10,-20], [14,-20], [21,-11], [19,12], [10,19], [-14,14]);
+      oval(6,-4,17,10,OUT); oval(-15,1,6,9,gold);
+      c.fillStyle = expr === 's' ? '#ff4433' : '#44ffff';
+      c.fillRect(-5,-6,24,5);
+      for (let x = 1; x < 16; x += 5) { c.fillStyle = OUT; c.fillRect(x,8,3,6); }
+    } else if (id === 'pep') {
+      shape('#ff3322', [-16,7], [-26,-5], [-28,-26], [-39,-33], [-19,-29], [0,-20], [15,-15], [21,5], [14,18], [0,17]);
+      shape('#55dd33', [-17,-16], [-4,-21], [-7,-34], [2,-36], [3,-23], [17,-17], [8,-10], [0,-16]);
+      shape(gold, [-12,-8], [8,-4], [18,-10], [19,0], [8,6], [-7,1]);
+      oval(4,-1,5,3,ice); oval(16,-2,3,3,ice);
+      oval(10,10,7,expr === 's' ? 6 : 3,OUT);
+    }
+  }
+
+  function staff(c, hand, tip) {
+    const end = { x: hand.x - (tip.x - hand.x) * 1.8, y: hand.y - (tip.y - hand.y) * 1.8 };
+    line(c, end, tip, OUT, 10); line(c, end, tip, '#bb6633', 5);
+    disc(c, end.x, end.y, 6, '#ffcc33', 1, true);
+    const collar = lerpP(hand, tip, 0.68);
+    disc(c, collar.x, collar.y, 10, '#ffcc33', 1, true);
+    for (const side of [-1, 1]) disc(c, tip.x + side * 8, tip.y, 12, '#ff9988', 1, true);
+  }
+
   function drawHead(c, L, bd, J, expr, tick) {
     const r = bd.hr, hs = L.hairStyle, id = L.id;
     const P2 = (a) => a.map(function (q) { return { x: q[0] * r, y: q[1] * r }; });
@@ -381,6 +464,7 @@
     const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
+    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); c.restore(); return; }
     // hair behind the head
     if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
@@ -448,6 +532,7 @@
       c.beginPath(); c.ellipse(r * 0.5, -r * 0.82, r * 0.4, r * 0.3, -0.1, 0, 7); fs(c, L.acc);
       c.fillStyle = '#ffffff'; c.fillRect(r * 0.42, -r * 0.98, r * 0.22, r * 0.12);
     }
+    if (id === 'wiz' || id === 'bee') costume(c, id, expr);
     c.restore();
   }
 
@@ -546,6 +631,14 @@
     c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
+    if (L.id === 'bee') {
+      const flap = Math.sin(o.tick * 0.5) * 0.2;
+      for (const angle of [0.3, 1.05]) {
+        c.save(); c.translate(J.sh.x - 7, J.sh.y); c.rotate(angle + flap);
+        tone(c, (x, y) => { c.beginPath(); c.ellipse(x - 30, y, 35, 12, 0, 0, 7); }, '#aaffff', 1, 9, true);
+        line(c, { x: -4, y: 0 }, { x: -51, y: 0 }, '#448899', 2); c.restore();
+      }
+    }
     if (o.blade) drawBlade(c, J, o.blade, o.tick || 0, o.bladeAlpha === undefined ? 1 : o.bladeAlpha);
     drawArm(c, L, bd, J.sh, J.be, J.bh, true);
     drawLeg(c, L, bd, J.hip, J.bk, J.ba, J.bt, true);
@@ -553,6 +646,12 @@
     if (L.id === 'rex') tone(c, function (ox, oy) { c.beginPath(); c.ellipse(J.sh.x + ox, J.sh.y - 4 + oy, 13, 7.5, 0.2, 0, 7); }, L.acc, 1, 6, true);
     drawHead(c, L, bd, J, ps.expr, o.tick || 0);
     drawLeg(c, L, bd, J.hip, J.fk, J.fa, J.ft, false);
+    if (L.id === 'wiz') {
+      const tip = { x: J.fh.x + 25, y: J.fh.y - 36 };
+      staff(c, J.fh, tip);
+      A2.butt = { x: wx(tip.x), y: wy(tip.y) };
+      A2.buttDir = { x: Math.sign(sx), y: 0 };
+    }
     drawArm(c, L, bd, J.sh, J.fe, J.fh, false);
     c.restore();
   }
