@@ -308,7 +308,16 @@
     const cx = sh.x + ux * d * 0.3, cy = sh.y + uy * d * 0.3;
     tone(c, function (ox, oy) { c.beginPath(); c.ellipse(cx + ox, cy + oy, d * 1.22, d * 0.98, rot, 0, 7); }, uaC, 1, d * 0.85, true);
     if (!L.ua) { c.strokeStyle = shade(L.skin, 0.5); c.lineWidth = DL; c.beginPath(); c.ellipse(cx, cy, d * 1.0, d * 0.76, rot, -0.5, 0.9); c.stroke(); c.strokeStyle = OUT; c.lineWidth = LW; }
-    if (id === 'gas') { // epaulette
+    if (id === 'bot') {
+      disc(c, cx, cy, 11, '#113355', 1, true);
+      disc(c, cx, cy, 6, '#55ffff', 1, true);
+    } else if (id === 'kir') {
+      line(c, {x:cx-4,y:cy-2}, {x:cx,y:cy+2}, '#114455', 3);
+      line(c, {x:cx,y:cy+2}, {x:cx+4,y:cy-2}, '#114455', 3);
+    } else if (id === 'wiz') {
+      disc(c, cx, cy, 8, '#ffcc33', 1, true);
+      disc(c, cx, cy, 4.5, '#33ffee', 1, true);
+    } else if (id === 'gas') { // epaulette
       for (let i = -1; i <= 1; i++) line(c, { x: sh.x - 5 + i * d * 0.5, y: sh.y - d * 0.2 }, { x: sh.x - 5 + i * d * 0.62, y: sh.y + d * 0.5 }, L.acc, 3);
       tone(c, function (ox, oy) { c.beginPath(); c.ellipse(sh.x - 5 + ox, sh.y - d * 0.3 + oy, d * 0.95, d * 0.36, 0.15, 0, 7); }, L.acc, 1, d * 0.4, true);
     } else if (id === 'tit') { // war paint
@@ -329,6 +338,23 @@
     else if (id === 'vip') { band(c, kn, an, 0.04, 0.24, s0 * 0.96, L.band, k, hi); along(c, kn, an, 0.25, 0.95, s0 * 0.35, shade(L.band, k * 0.9), 2.4); }
     else if (id === 'kir') { limb(c, lerpP(kn, an, 0.48), an, bd.rSH[1] + 2.6, FLAT, L.boot, k, hi); disc(c, kn.x, kn.y, s0 * 0.85, '#333333', k, hi); }
     else if (id === 'tit') { band(c, kn, an, 0.05, 0.3, s0 * 1.0, L.acc, k, hi); disc(c, kn.x, kn.y, s0 * 0.72, L.acc, k, hi); }
+    else if (id === 'bee') {
+      for (const t of [0.25, 0.52]) band(c, hip, kn, t, t + 0.17, r0 * (1.06 - t * 0.32), '#ffbb00', k, hi);
+      band(c, kn, an, 0.71, 0.86, bd.rSH[1] + 2, '#ffbb00', k, hi);
+    } else if (id === 'bot') {
+      band(c, kn, an, 0.08, 0.31, s0, '#225577', k, hi);
+      disc(c, kn.x, kn.y, 10, '#113344', k, hi);
+      disc(c, kn.x, kn.y, 5, '#44ffff', k, hi);
+      along(c, kn, an, 0.42, 0.81, 1, shade('#ccffff', k), 3);
+    } else if (id === 'pep') {
+      const p = bonePoint(hip, kn, bd.TH);
+      poly(c, [p(.94,-9),p(.53,-11),p(.68,-4),p(.31,0),p(.7,3),p(.56,10),p(.94,8)]);
+      fs(c, shade('#ffbb11', k));
+      band(c, kn, an, 0.06, 0.26, s0, '#ee3322', k, hi);
+    } else if (id === 'wiz') {
+      band(c, kn, an, 0.06, 0.36, s0, '#552288', k, hi);
+      band(c, kn, an, 0.12, 0.23, s0 + 1, '#ffcc33', k, hi);
+    }
     drawBoot(c, an, toe, bd.rSH[1] * 1.08, L.foot, k, hi);
   }
   function disc(c, x, y, r, base, k, hi) { tone(c, function (ox, oy) { c.beginPath(); c.arc(x + ox, y + oy, r, 0, 7); }, base, k, r, hi); }
@@ -448,13 +474,314 @@
     }
   }
 
-  function staff(c, hand, tip) {
+
+  // Costume layers follow the same joints as the underlying sprite.
+  function bonePoint(a, b, length) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    return (t, n) => ({ x: a.x + dx * t - dy * n / length, y: a.y + dy * t + dx * n / length });
+  }
+  const torsoPoint = (J, bd) => bonePoint(J.hip, J.sh, bd.T);
+  const details = { rex: duelists, gas: duelists, vip: operatives, kir: operatives,
+    tit: heavies, hip: heavies, bee: royals, wiz: royals, bot: showmen, pep: showmen };
+  function detail(c, L, J, layer, tick) {
+    c.save();
+    if (details[L.id]) details[L.id](c, L, J, layer, tick);
+    c.restore();
+  }
+
+  function duelists(c, L, J, layer, tick) {
+    const shape = (color, pts) => { poly(c, pts.map(p => Array.isArray(p) ? { x: p[0], y: p[1] } : p)); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
+    if (layer === 'head') {
+      if (L.id === 'rex') {
+        // A tied headband rides across the hairline, above the brow.
+        shape('#cc3322', [[-15,-11],[-10,-15],[3,-14],[10,-11],[8,-8],[-3,-10],[-13,-7]]);
+        line(c, {x:-12,y:-12}, {x:3,y:-12}, '#ff8855', 2);
+        shape('#ee5533', [[-15,-10],[-20,-12],[-23,-8],[-19,-6],[-16,-7]]);
+      } else {
+        // A small gold clasp pins the powdered hair above the ear.
+        shape('#ddaa33', [[-16,-9],[-11,-11],[-8,-7],[-11,-4],[-16,-5]]);
+        line(c, {x:-14,y:-8}, {x:-10,y:-7}, '#fff0aa', 2);
+      }
+      return;
+    }
+    if (layer === 'body') {
+      const p = torsoPoint(J, L.bd);
+      if (L.id === 'rex') {
+        // Leather shoulder harness, with a metal keeper and torn sash ends.
+        shape('#773322', [p(.99,-13),p(1.04,-7),p(.30,11),p(.27,5)]);
+        line(c, p(.94,-10), p(.35,7), '#cc7755', 2);
+        shape('#ffcc66', [p(.61,-2),p(.64,3),p(.56,5),p(.53,0)]);
+        shape('#bb3322', [p(.08,12),p(.09,17),p(-.22,20),p(-.18,14)]);
+        line(c, p(-.12,16), p(-.17,19), '#ff8855', 2);
+      } else {
+        // Angular gold braid and layered white cravat on the navy coat.
+        shape('#f3e8d1', [p(1.09,1),p(1.02,12),p(.85,15),p(.91,7),p(.77,8),p(.86,1)]);
+        line(c, p(.99,4), p(.91,10), '#aabbd0', 2);
+        line(c, p(.94,-12), p(.76,-15), '#ffcc55', 3);
+        line(c, p(.86,-13), p(.68,-15), '#ffcc55', 3);
+        shape('#e8b83c', [p(.54,13),p(.58,16),p(.51,19),p(.47,16)]);
+        line(c, p(.32,-9), p(.30,2), '#5577aa', 2);
+      }
+    } else if (layer === 'front') {
+      // Cuff bands follow the animated forearm rather than the torso.
+      const p = bonePoint(J.fe, J.fh, L.bd.FA);
+      const color = L.id === 'rex' ? '#f0d4a2' : '#e4b53e';
+      shape(color, [p(.68,-7),p(.82,-7),p(.82,7),p(.68,7)]);
+      line(c, p(.73,-6), p(.73,6), L.id === 'rex' ? '#a77b54' : '#fff0aa', 2);
+      if (L.id === 'rex') line(c, p(.79,-6), p(.79,6), '#a77b54', 2);
+    }
+  }
+
+  function operatives(c, L, J, layer, tick) {
+    const vip = L.id === 'vip', bd = L.bd;
+    const shape = (pts, color) => { poly(c, pts); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
+    if (layer === 'head') {
+      if (vip) {
+        // A bright clasp holds her high ponytail in place.
+        shape([{x:-14,y:-13},{x:-6,y:-17},{x:-3,y:-11},{x:-12,y:-8}], '#b8f43c');
+        line(c, {x:-12,y:-12}, {x:-7,y:-14}, '#eeff99', 2);
+      } else {
+        // Tactical headband and its small metal fastener.
+        shape([{x:-15,y:-8},{x:-10,y:-12},{x:7,y:-13},{x:11,y:-9},{x:-5,y:-8}], '#56693a');
+        line(c, {x:-10,y:-10}, {x:7,y:-11}, '#aabb77', 2);
+        c.fillStyle = '#40d8e0'; c.fillRect(-9, -11, 4, 3);
+      }
+      return;
+    }
+    if (layer === 'body') {
+      const p = torsoPoint(J, L.bd);
+      if (vip) {
+        // Angular neon piping and a snake-shaped chest badge.
+        line(c, p(.83,-8), p(.46,3), '#b8f43c', 3);
+        line(c, p(.46,3), p(.25,-5), '#b8f43c', 3);
+        shape([p(.80,6),p(.74,11),p(.65,7),p(.70,2)], '#20152e');
+        line(c, p(.76,7), p(.70,6), '#d9ff66', 2);
+        line(c, p(.10,-10), p(.10,10), '#e1ff77', 2);
+      } else {
+        // Diagonal harness with a turquoise insignia and field pouches.
+        line(c, p(.90,-9), p(.20,9), '#292b22', 7);
+        line(c, p(.90,-9), p(.20,9), '#a1a878', 2);
+        shape([p(.58,-2),p(.58,4),p(.47,4),p(.47,-2)], '#40d8e0');
+        shape([p(.19,-12),p(.19,-5),p(.02,-5),p(.02,-12)], '#403a2a');
+        line(c, p(.15,-11), p(.15,-6), '#b9ad79', 2);
+        shape([p(.18,5),p(.18,12),p(.01,12),p(.01,5)], '#403a2a');
+        line(c, p(.14,6), p(.14,11), '#b9ad79', 2);
+      }
+      return;
+    }
+    if (layer === 'front') {
+      if (vip) {
+        band(c, J.fe, J.fh, .48, .60, bd.rFA[0]+.4, '#b8f43c', 1, true);
+        along(c, J.fe, J.fh, .64, .90, 0, '#d9ff66', 2);
+      } else {
+        band(c, J.fe, J.fh, .42, .56, bd.rFA[0]+.5, '#403a2a', 1, true);
+        const q = lerpP(J.fe, J.fh, .49);
+        disc(c, q.x, q.y, 2.5, '#40d8e0', 1, true);
+      }
+    }
+  }
+
+  function heavies(c, L, J, layer, tick) {
+    const titan = L.id === 'tit', gold = '#ffcc44';
+    const shape = (points, color) => { poly(c, points); c.lineWidth = 2; fs(c, color); };
+    if (layer === 'head') {
+      if (titan) {
+        // A narrow champion's circlet leaves the face and expression readable.
+        shape([{x:-13,y:-11},{x:-11,y:-16},{x:7,y:-17},{x:14,y:-12},{x:12,y:-9}], gold);
+        shape([{x:-1,y:-17},{x:4,y:-21},{x:9,y:-16},{x:4,y:-12}], '#bb3344');
+        c.fillStyle = '#ffee99'; c.fillRect(2, -18, 3, 3);
+      } else {
+        // Little ringmaster cap sits above the hippo's eyes and ears.
+        shape([{x:-10,y:-19},{x:-8,y:-29},{x:5,y:-30},{x:9,y:-20}], '#225577');
+        shape([{x:-14,y:-21},{x:12,y:-22},{x:14,y:-18},{x:-14,y:-17}], '#ff6644');
+        c.fillStyle = '#ffdd66'; c.fillRect(-4, -25, 9, 3);
+      }
+      return;
+    }
+    if (layer === 'body') {
+      const p = torsoPoint(J, L.bd);
+      if (titan) {
+        // A diagonal leather harness with gold edging and an inset medallion.
+        shape([p(1.04,-14),p(1.03,-5),p(0.23,19),p(0.2,10)], '#772233');
+        line(c,p(1.02,-12),p(0.23,12),gold,2.5);
+        line(c,p(1.02,-5),p(0.23,19),gold,2.5);
+        const m=p(0.65,6); disc(c,m.x,m.y,6,gold,1,true);
+        c.fillStyle='#aa3333'; c.fillRect(m.x-2,m.y-2,4,4);
+      } else {
+        // Circus suspenders frame the belly and meet the trunks at the waist.
+        shape([p(1.04,-13),p(1.04,-7),p(0.13,0),p(0.13,-7)], '#ff6644');
+        shape([p(1.04,13),p(1.04,19),p(0.13,18),p(0.13,11)], '#ff6644');
+        for (const n of [-3,14]) { const q=p(0.16,n); disc(c,q.x,q.y,3,'#ffee77',1,true); }
+        const q=p(0.62,8); disc(c,q.x,q.y,7,'#ffdd55',1,true);
+        c.fillStyle='#ff6644'; c.fillRect(q.x-2,q.y-4,4,8);
+      }
+    } else if (layer === 'front') {
+      // Joint-relative trim follows the moving forearm and front shin.
+      if (titan) {
+        band(c,J.fe,J.fh,0.56,0.88,11,'#773344',1,true);
+        along(c,J.fe,J.fh,0.60,0.84,0,gold,3);
+        const q=lerpP(J.fk,J.fa,0.32); disc(c,q.x,q.y,6,'#ffee88',1,true);
+        c.fillStyle='#aa3333'; c.fillRect(q.x-2,q.y-2,4,4);
+      } else {
+        band(c,J.fe,J.fh,0.62,0.88,11,'#ffcc44',1,true);
+        const q=lerpP(J.fe,J.fh,0.75); disc(c,q.x,q.y,4,'#ff6644',1,true);
+        along(c,J.fk,J.fa,0.18,0.82,2,'#66eedd',3);
+        const a=lerpP(J.fa,J.ft,0.55); disc(c,a.x,a.y,4,'#ffee77',1,true);
+      }
+    }
+  }
+
+  function royals(c, L, J, layer, tick) {
+    const bee = L.id === 'bee', gold = '#ffcc33', dark = '#221133';
+    c.save(); c.strokeStyle = OUT; c.lineWidth = 2.5; c.lineJoin = 'round';
+    function patch(points, color) { poly(c, points); c.fillStyle = color; c.fill(); c.stroke(); }
+    if (layer === 'head') {
+      if (bee) {
+        // A hanging jewel is anchored to the visible ear, below the crown.
+        disc(c, -3, 5, 3, gold, 1, true);
+        line(c, {x:-3,y:7}, {x:-3,y:12}, gold, 2);
+        disc(c, -3, 13, 2.5, '#ff4477', 1, true);
+      } else {
+        // Crescent and stars decorate the existing pointed hat.
+        c.fillStyle = gold; c.beginPath(); c.arc(-8, -27, 4, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#7733cc'; c.beginPath(); c.arc(-6, -29, 3.5, 0, Math.PI * 2); c.fill();
+        for (const q of [[-15,-29],[-3,-23],[2,-19]]) {
+          line(c, {x:q[0]-2,y:q[1]}, {x:q[0]+2,y:q[1]}, '#ffffaa', 1.5);
+          line(c, {x:q[0],y:q[1]-2}, {x:q[0],y:q[1]+2}, '#ffffaa', 1.5);
+        }
+      }
+    } else if (layer === 'body') {
+      const p = torsoPoint(J, L.bd);
+      if (bee) {
+        // Tapered bands follow the torso axis through every pose.
+        patch([p(.28,-9),p(.28,9),p(.39,10),p(.39,-9)], dark);
+        patch([p(.55,-10),p(.55,12),p(.66,13),p(.66,-10)], dark);
+        patch([p(.77,-10),p(.77,13),p(.84,12),p(.84,-10)], '#553300');
+        const gem = p(.10, 5); disc(c, gem.x, gem.y, 5, '#ffdd55', 1, true);
+        disc(c, gem.x, gem.y, 2, '#ff4477', 1, true);
+      } else {
+        // Gold-edged magical tabard, clasp and sparkling glyphs.
+        patch([p(.90,-4),p(.86,7),p(.18,8),p(.12,0)], '#442277');
+        line(c, p(.86,7), p(.18,8), gold, 2.5);
+        const clasp = p(.88,1); disc(c, clasp.x, clasp.y, 4, gold, 1, true);
+        disc(c, clasp.x, clasp.y, 2, '#44ffee', 1, true);
+        for (const t of [.34,.52,.70]) {
+          const q = p(t,3); disc(c, q.x, q.y, 2, '#88ffee', 1, true);
+        }
+      }
+    } else if (layer === 'front') {
+      const a = J.fe, b = J.fh;
+      if (bee) {
+        band(c, a, b, .70, .82, 7, gold, 1, true);
+        band(c, a, b, .84, .94, 6, dark, 1, false);
+      } else {
+        band(c, a, b, .76, .86, 10, gold, 1, true);
+        // Rune marks track the forearm as it moves.
+        const dx = b.x-a.x, dy = b.y-a.y, n = Math.hypot(dx,dy) || 1;
+        const nx = -dy/n, ny = dx/n;
+        for (const t of [.30,.48,.65]) {
+          const q = lerpP(a,b,t), glow = tick % 24 < 12 ? '#99ffff' : '#44ddff';
+          line(c, {x:q.x-nx*3,y:q.y-ny*3}, {x:q.x+nx*3,y:q.y+ny*3}, glow, 2.5);
+        }
+      }
+    }
+    c.restore();
+  }
+
+  function showmen(c, L, J, layer, tick) {
+    const id = L.id;
+    const gold = '#ffcc33', dark = '#220d22', cyan = '#55ffff';
+    const shape = (color, pts) => { poly(c, pts); c.lineWidth = 2; fs(c, color); };
+    if (layer === 'head') {
+      if (id === 'bot') {
+        // Riveted helmet, luminous visor and a tiny antenna collar.
+        line(c, {x:-14,y:-14}, {x:15,y:-14}, '#aaffff', 2);
+        c.fillStyle = '#ffee88'; c.fillRect(-16,-5,3,3); c.fillRect(-16,3,3,3);
+        c.fillStyle = '#ffffff'; c.fillRect(-3,-6,7,2);
+        c.fillStyle = '#227799'; c.fillRect(-11,10,8,3);
+        line(c, {x:-15,y:-22}, {x:-10,y:-22}, gold, 3);
+      } else {
+        // Gold mask edging and a serrated pepper crest.
+        line(c, {x:-11,y:-9}, {x:8,y:-5}, '#ffee88', 2);
+        line(c, {x:8,y:5}, {x:18,y:0}, '#cc8800', 2);
+        shape('#228833', [{x:-17,y:-18},{x:-13,y:-25},{x:-5,y:-20},{x:0,y:-26},{x:5,y:-21},{x:12,y:-20},{x:7,y:-16},{x:0,y:-18},{x:-6,y:-15}]);
+        c.fillStyle = '#ffffff'; c.fillRect(2,-2,3,2);
+      }
+      return;
+    }
+    if (layer === 'body') {
+      const p = torsoPoint(J, L.bd);
+      if (id === 'bot') {
+        // Segmented chest plate and a bright reactor set into the armor.
+        shape('#224466', [p(.92,-12),p(.99,8),p(.78,21),p(.52,16),p(.45,-8)]);
+        shape('#77ccee', [p(.88,-9),p(.91,6),p(.76,15),p(.58,12),p(.54,-5)]);
+        const a=p(.73,5); disc(c,a.x,a.y,7,dark,1,false); disc(c,a.x,a.y,4,cyan,1,true);
+        line(c,p(.48,-8),p(.43,13),'#aaddff',2);
+        line(c,p(.33,-8),p(.29,11),'#112233',3);
+        for (const n of [-7,8]) { const q=p(.18,n); disc(c,q.x,q.y,2,gold,1,false); }
+      } else {
+        // Luchador chest straps, flame emblem and jeweled title belt.
+        line(c,p(1.02,-12),p(.35,9),dark,8);
+        line(c,p(1.02,-12),p(.35,9),'#ee3322',5);
+        line(c,p(.98,10),p(.39,-5),dark,8);
+        line(c,p(.98,10),p(.39,-5),'#ee3322',5);
+        shape(gold,[p(.78,3),p(.69,-2),p(.72,3),p(.57,1),p(.59,10),p(.71,12),p(.83,8)]);
+        shape('#ee3322',[p(.71,5),p(.63,5),p(.62,9),p(.69,10),p(.75,8)]);
+        const q=p(.08,L.bd.hf*.45); disc(c,q.x,q.y,7,'#cc3322',1,false); disc(c,q.x,q.y,3,gold,1,true);
+      }
+      return;
+    }
+    if (layer === 'front') {
+      const E=J.fe, H=J.fh, d=Math.hypot(H.x-E.x,H.y-E.y)||1;
+      const nx=(H.y-E.y)/d, ny=-(H.x-E.x)/d;
+      if (id === 'bot') {
+        band(c,E,H,.38,.73,10,'#225577',1,true);
+        along(c,E,H,.42,.69,0,cyan,3);
+        const q=lerpP(E,H,.56); disc(c,q.x+nx*6,q.y+ny*6,2,gold,1,true);
+      } else {
+        band(c,E,H,.62,.9,10,'#228833',1,true);
+        along(c,E,H,.67,.85,0,gold,3);
+        const q=lerpP(E,H,.76); disc(c,q.x+nx*6,q.y+ny*6,2,'#ffee88',1,true);
+      }
+    }
+  }
+
+  function staff(c, hand, tip, tick) {
     const end = { x: hand.x - (tip.x - hand.x) * 1.8, y: hand.y - (tip.y - hand.y) * 1.8 };
     line(c, end, tip, OUT, 10); line(c, end, tip, '#bb6633', 5);
     disc(c, end.x, end.y, 6, '#ffcc33', 1, true);
     const collar = lerpP(hand, tip, 0.68);
     disc(c, collar.x, collar.y, 10, '#ffcc33', 1, true);
-    for (const side of [-1, 1]) disc(c, tip.x + side * 8, tip.y, 12, '#ff9988', 1, true);
+    // One soft silhouette with a short, curved cleft. Keep the spell origin
+    // fixed at the center even as the cheeks squash and rebound.
+    c.save();
+    c.translate(tip.x, tip.y);
+    const bounce = Math.sin(tick * 0.16) * 0.04;
+    c.scale(1 + bounce, 1 - bounce);
+    c.rotate(-0.12);
+    c.beginPath();
+    c.moveTo(-2, -13);
+    c.bezierCurveTo(-19, -23, -33, -2, -25, 10);
+    c.bezierCurveTo(-20, 18, -9, 18, 0, 14);
+    c.bezierCurveTo(14, 21, 29, 14, 27, 0);
+    c.bezierCurveTo(26, -14, 11, -23, -2, -13);
+    c.closePath();
+    c.fillStyle = '#eebb88'; c.fill();
+    c.strokeStyle = '#442233'; c.lineWidth = 3.5; c.stroke();
+    c.save(); c.clip();
+    c.fillStyle = '#cc8866';
+    c.beginPath(); c.moveTo(-29, 1);
+    c.quadraticCurveTo(-19, 17, -2, 9);
+    c.bezierCurveTo(9, 14, 26, 5, 21, -14);
+    c.lineTo(32, -10); c.lineTo(32, 22); c.lineTo(-30, 22); c.fill();
+    c.restore();
+    c.beginPath(); c.moveTo(-6, -7); c.quadraticCurveTo(-1, -14, 5, -16);
+    c.moveTo(0, 14); c.bezierCurveTo(-4, 9, 0, 4, -3, -1);
+    c.strokeStyle = '#773322'; c.lineWidth = 2.4; c.stroke();
+    for (const [x,y,dx] of [[-19,-2,2],[-10,5,-1],[12,-7,2],[19,3,-2],[7,8,1]]) {
+      line(c, { x, y }, { x: x + dx, y: y - 3 }, '#885533', 1.5);
+    }
+    c.restore();
   }
 
   function drawHead(c, L, bd, J, expr, tick) {
@@ -464,7 +791,7 @@
     const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
-    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); c.restore(); return; }
+    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
     // hair behind the head
     if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
@@ -533,6 +860,7 @@
       c.fillStyle = '#ffffff'; c.fillRect(r * 0.42, -r * 0.98, r * 0.22, r * 0.12);
     }
     if (id === 'wiz' || id === 'bee') costume(c, id, expr);
+    detail(c, L, J, 'head', tick);
     c.restore();
   }
 
@@ -643,16 +971,18 @@
     drawArm(c, L, bd, J.sh, J.be, J.bh, true);
     drawLeg(c, L, bd, J.hip, J.bk, J.ba, J.bt, true);
     drawTorso(c, L, bd, J);
+    detail(c, L, J, 'body', o.tick || 0);
     if (L.id === 'rex') tone(c, function (ox, oy) { c.beginPath(); c.ellipse(J.sh.x + ox, J.sh.y - 4 + oy, 13, 7.5, 0.2, 0, 7); }, L.acc, 1, 6, true);
     drawHead(c, L, bd, J, ps.expr, o.tick || 0);
     drawLeg(c, L, bd, J.hip, J.fk, J.fa, J.ft, false);
     if (L.id === 'wiz') {
       const tip = { x: J.fh.x + 25, y: J.fh.y - 36 };
-      staff(c, J.fh, tip);
+      staff(c, J.fh, tip, o.tick || 0);
       A2.butt = { x: wx(tip.x), y: wy(tip.y) };
       A2.buttDir = { x: Math.sign(sx), y: 0 };
     }
     drawArm(c, L, bd, J.sh, J.fe, J.fh, false);
+    detail(c, L, J, 'front', o.tick || 0);
     c.restore();
   }
 
