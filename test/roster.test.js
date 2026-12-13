@@ -3,11 +3,14 @@ require('../src/sim.js');
 const { B, CH, M, newMatch, step } = globalThis.FF.sim;
 
 assert.equal(new Set(CH.map(c => c.id)).size, CH.length);
+assert.equal(CH.length, 15);
+assert.deepEqual(CH.slice(0, 5).map(c => c.id), ['rex', 'gas', 'vip', 'kir', 'tit']);
+for (const [i,c] of CH.entries()) assert.equal(!!c.mv.sb, i >= 5);
 for (const [ch, fighter] of CH.entries()) {
   for (const [slot, input] of Object.entries({ sn: B.S, ss: B.R | B.S, sb: B.L | B.S, sd: B.D | B.S, sx: B.X })) {
     for (const side of [0, 1]) {
       const S = newMatch(side ? 0 : ch, side ? ch : 0, 0);
-      const f = S.f[side], id = fighter.mv[slot], move = M[id];
+      const f = S.f[side], id = fighter.mv[slot] || fighter.mv.ss, move = M[id];
       S.phase = 'fight';
       f.mt = 100;
       const mirrored = slot === 'ss' ? B.L | B.S : slot === 'sb' ? B.R | B.S : input;
@@ -50,9 +53,9 @@ function run(S, frames, opponent = 0) {
   for (let t = 0; t < frames; t++) step(S, 0, opponent);
   return S;
 }
-const swap = run(signature('vip'), 16);
+const swap = run(signature('sku'), 16);
 assert(swap.f[0].x > swap.f[1].x && swap.f[0].f === -1);
-const trap = run(signature('kir', 170), 40);
+const trap = run(signature('hon', 170), 40);
 assert.equal(trap.f[1].hp, 100);
 run(trap, 35, B.L);
 assert(trap.f[1].hp < 100 && trap.f[1].y < FF.sim.GY);
@@ -61,9 +64,9 @@ step(mirror, 0, B.S);
 run(mirror, 70);
 assert.equal(mirror.f[0].hp, 100);
 assert(mirror.f[1].hp < 100);
-const pastry = run(signature('gas', 220), 90);
+const pastry = run(signature('bri', 220), 90);
 assert(pastry.f[1].hp < 90);
-for (const id of ['wiz', 'tit']) {
+for (const id of ['wiz', 'mag']) {
   const hazard = run(signature(id), 24);
   assert.equal(hazard.f[1].hp, 100);
   const dodge = FF.sim.snapshot(hazard);

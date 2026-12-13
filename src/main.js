@@ -172,8 +172,8 @@
     }
     for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
-    const closeSpecial = ['kir', 'pep', 'bot'].includes(CH[f.ch].id);
-    if (f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
+    const closeSpecial = ['hon', 'pep', 'bot'].includes(CH[f.ch].id);
+    if (CH[f.ch].mv.sb && f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
       return q([[away | B.S, 2], [0, 8]]);
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
@@ -326,7 +326,7 @@
     txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
-      ['FOUR FARTS EACH', 'FART ALONE OR WITH FORWARD, DOWN OR AWAY. AWAY + FART COSTS 30.'],
+      ['SPECIAL MOVES', 'FART ALONE, FORWARD OR DOWN + FART. CHECK THE MOVE LIST FOR AWAY.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
@@ -347,11 +347,11 @@
   // ---------- CHARACTER SELECT ----------
   let sel = null, tileActors = null, bigActors = null;
   const signatureTips = {
-    rex: 'BOUNCE A BEAN ACROSS THE FLOOR',
-    gas: 'HIT AGAIN ON THE RETURN TRIP',
-    vip: 'VANISH AND KICK FROM BEHIND',
-    kir: 'SLIDE BACK AND SET A CUSHION TRAP',
-    tit: 'ERUPT UNDER THEIR FEET',
+    pin: 'BOUNCE A BEAN ACROSS THE FLOOR',
+    bri: 'HIT AGAIN ON THE RETURN TRIP',
+    sku: 'VANISH AND KICK FROM BEHIND',
+    hon: 'SLIDE BACK AND SET A CUSHION TRAP',
+    mag: 'ERUPT UNDER THEIR FEET',
     wiz: 'DROP A TOILET FROM THE SKY',
     hip: 'LAUNCH THEM WITH A BURP BUBBLE',
     bee: 'SEND TWO BEES TO CHASE THEM',
@@ -359,6 +359,7 @@
     pep: 'LEAP BACK AND LEAVE HOT CHILIES',
   };
   function moveRows(mv) {
+    if (!mv.sb) return [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
     return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
       ['AWAY + FART', M[mv.sb].nm], ['SUPER', M[mv.sx].nm]];
   }
@@ -385,8 +386,8 @@
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
-  const TILE = { x0: 453, y0: 114, w: 117, h: 96, gap: 12 };
-  function tileRect(i) { return { x: TILE.x0 + (i % 3) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / 3) * (TILE.h + TILE.gap) }; }
+  const TILE = { x0: 430, y0: 114, w: 96, h: 96, gap: 12, cols: 4 };
+  function tileRect(i) { return { x: TILE.x0 + (i % TILE.cols) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / TILE.cols) * (TILE.h + TILE.gap) }; }
   function drawSelect() {
     backdrop(0.82);
     sel.t++;
@@ -397,11 +398,11 @@
       if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
-      const row = c - c % 3, count = Math.min(3, CH.length + 1 - row);
-      if (n.a === 'left' || n.a === 'right') c = row + (c % 3 + (n.a === 'left' ? count - 1 : 1)) % count;
+      const row = c - c % TILE.cols, count = Math.min(TILE.cols, CH.length + 1 - row);
+      if (n.a === 'left' || n.a === 'right') c = row + (c % TILE.cols + (n.a === 'left' ? count - 1 : 1)) % count;
       else if (n.a === 'up' || n.a === 'down') {
-        const cells = Math.ceil((CH.length + 1) / 3) * 3;
-        do { c = (c + cells + (n.a === 'up' ? -3 : 3)) % cells; } while (c > CH.length);
+        const cells = Math.ceil((CH.length + 1) / TILE.cols) * TILE.cols;
+        do { c = (c + cells + (n.a === 'up' ? -TILE.cols : TILE.cols)) % cells; } while (c > CH.length);
       }
       else if (n.a === 'ok') { selLock(s); continue; }
       if (c !== sel.cur[s]) { sel.cur[s] = c; AU().sfx('select'); }
@@ -425,7 +426,7 @@
     for (let i = 0; i < CH.length; i++) {
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (CH[i].id === 'wiz' ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
+      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (['wiz', 'bri', 'pin', 'mag'].includes(CH[i].id) ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
       ctx.restore();
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
@@ -455,7 +456,7 @@
       const mv = C.mv, rows = moveRows(mv);
       for (let k = 0; k < rows.length; k++) {
         txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left');
+        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
       if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
@@ -465,7 +466,7 @@
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     const pick = CH[sel.cur[selWho()]];
-    if (pick) {
+    if (pick && pick.mv.sb) {
       txt(ctx, M[pick.mv.sb].nm + ' / 30 GAS', 640, 627, 18, GAS, 'center');
       txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
     }
@@ -507,7 +508,7 @@
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       // speed afterimages go straight onto the screen so they stay see-through
       if (Math.abs(f.vx) > 10) for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
-      if (f.mv === 'vip_sb' && f.t >= 8 && f.t <= 14) hide = true;
+      if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
         const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
@@ -559,7 +560,7 @@
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
         const rows = moveRows(mv);
-        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
+        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
       }
       if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');

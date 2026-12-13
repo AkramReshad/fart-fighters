@@ -248,14 +248,52 @@
     }
     const t = p.t;
     switch (p.k) {
-      case 'bean':
+      case 'dough':
+        c.rotate(t * 0.15 * dir);
+        oval(0,0,48,48,'#cc7733'); oval(0,0,40,40,'#ffeeaa');
+        for (const x of [-20,0,20]) path('#bb6633',6,x-6,-12,x+6,12);
+        break;
+      case 'circus':
+        c.rotate(t * 0.24 * dir);
+        oval(0,0,28,28,'#ff3377');
+        for (let j = 0; j < 3; j++) {
+          c.rotate(Math.PI*2/3); c.beginPath(); c.moveTo(0,0); c.arc(0,0,26,0,1); fill(j ? gold : mint);
+        }
+        oval(0,0,7,7,cream); break;
+      case 'rock': case 'meteor':
+        if (p.k === 'meteor') c.scale(1.5, 1.5);
+        c.rotate(Math.atan2(p.vy, p.vx));
+        c.beginPath(); c.moveTo(0,-26); c.lineTo(-72,-19); c.lineTo(-43,-8);
+        c.lineTo(-90,3); c.lineTo(-47,12); c.lineTo(-64,23); c.lineTo(0,26); fill(hot);
+        oval(0,0,30,30,'#553344'); path(gold,6,-16,-20,-4,-6,-14,9,9,22);
+        path(hot,5,-4,-6,14,0,19,-14); break;
+      case 'car':
+        c.scale(dir,1); c.translate(0, 3*Math.sin(t*0.8));
+        oval(-7,-16,56,49,mint); box(-13,-61,10,54,'#ff2255');
+        box(-88,-19,174,64,'#ff2255'); box(-97,22,194,13,gold);
+        oval(79,-3,16,16,hot); oval(-42,-12,10,10,cream); oval(31,-6,11,11,cream);
+        for (const x of [-52,52]) {
+          oval(x,39,24,24,'#222244'); oval(x,39,12,12,mint);
+          path(cream,4,x,39,x+10*Math.cos(t),39+10*Math.sin(t));
+        }
+        break;
+      case 'stink':
+        c.globalAlpha = Math.min(.76, p.life / 15);
+        for (let j = 0; j < 14; j++) {
+          const a = j * 2.4 + t * .06;
+          oval(101*Math.cos(a), 82*Math.sin(a), 53, 48, j%2 ? '#882266' : '#332244');
+        }
+        oval(0,0,91,69,'#332244');
+        path('#eeff99',12,-54,-25,-12,-7); path('#eeff99',12,54,-25,12,-7);
+        path('#ff99cc',8,-42,20,-22,32,0,19,22,32,42,20); break;
+      case 'stampede': case 'bean':
         c.rotate(t * 0.24 * dir);
         c.beginPath(); c.moveTo(-22, 20);
         c.bezierCurveTo(-55,-22, 32,-45, 33,-3);
         c.bezierCurveTo(34,18, 12,3, 4,17);
         c.quadraticCurveTo(-9,34,-22,20); fill('#cc4422');
         path('#ffbb77',6,-20,-4,-12,-12,1,-16); oval(10,-6,5,6,cream); break;
-      case 'crescent':
+      case 'pastry': case 'crescent':
         c.rotate(t * 0.26);
         c.beginPath(); c.moveTo(-43,19);
         c.bezierCurveTo(-36,-52,36,-52,43,19);
@@ -338,7 +376,7 @@
     initSprites();
     const T = fx.tick;
     for (let n = 0; n < S.pr.length; n++) {
-      const p = S.pr[n], back = p.k === 'cloud';
+      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink';
       if ((layer === 0) !== back) continue;
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();

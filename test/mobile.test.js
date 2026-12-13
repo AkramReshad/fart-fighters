@@ -63,7 +63,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check((await st(p)).screen === 'select', 'tap VS CPU opens character select');
     await shot(p, tag + '_select');
     // lock in fighter 0, then BACK un-locks it (no other tap target for that), then fighter 1, then CPU opponent 2
-    const tile = (i) => [453 + (i % 3) * 129 + 58, 114 + Math.floor(i / 3) * 129 + 58];
+    const tile = (i) => [430 + (i % 4) * 108 + 48, 114 + Math.floor(i / 4) * 108 + 48];
     await tapGame(p, ...tile(0));
     check(await p.locator('#tc-pause').isVisible(), 'BACK button visible on select');
     await tapEl(p, '#tc-pause');
@@ -148,7 +148,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await Bp.waitForFunction(() => FF.game.screen === 'select', null, { timeout: 10000 });
     check(true, 'room ' + code + ' joined by keypad; both phones on character select');
     await A.waitForTimeout(800);
-    await tapGame(A, 453 + 58, 114 + 58); await tapGame(Bp, 453 + 129 * 2 + 58, 114 + 129 + 58);
+    await tapGame(A, 478, 162); await tapGame(Bp, 586, 270);
     await A.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 15000 });
     await Bp.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 15000 });
     const R = await Bp.evaluate(() => FF.touch.rects);

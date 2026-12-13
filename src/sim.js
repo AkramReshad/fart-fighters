@@ -23,20 +23,35 @@
       mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
       quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
     { id: 'wiz', name: 'GASDINI', title: 'Wizard of the Rear', sc: 1.39, walk: 4, jv: 22, pow: 1, def: 1.05,
-      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sx: 'wiz_sx' },
+      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sb: 'wiz_sb', sx: 'wiz_sx' },
       quote: ['Pull my staff.', 'I cast a smell on you.'] },
     { id: 'hip', name: 'HICCUP', title: 'The Two-Way Hippo', sc: 1.54, walk: 3.7, jv: 21, pow: 1.09, def: 0.93,
-      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sx: 'hip_sx' },
+      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sb: 'hip_sb', sx: 'hip_sx' },
       quote: ['Excuse me. Twice.', 'Never wash beans down with soda.'] },
     { id: 'bee', name: 'QUEEN B', title: 'Her Royal Highness', sc: 1.34, walk: 5.7, jv: 24, pow: 0.89, def: 1.1,
-      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sx: 'bee_sx' },
+      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sb: 'bee_sb', sx: 'bee_sx' },
       quote: ['That was just the worker bees.', 'You should smell the honey.'] },
     { id: 'bot', name: 'PU 3000', title: 'Bean Powered Automaton', sc: 1.47, walk: 4.2, jv: 21.5, pow: 1, def: 0.96,
-      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sx: 'bot_sx' },
+      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sb: 'bot_sb', sx: 'bot_sx' },
       quote: ['ERROR 404. FRESH AIR NOT FOUND.', 'Exhaust test complete.'] },
     { id: 'pep', name: 'EL FUEGO', title: 'The Hot Sauce Champ', sc: 1.49, walk: 4.6, jv: 23, pow: 1.06, def: 1,
-      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sx: 'pep_sx' },
+      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sb: 'pep_sb', sx: 'pep_sx' },
       quote: ['That was the mild sauce.', 'The belt stays with the pepper.'] },
+    { id: 'pin', name: 'PINTO', title: 'The Last Bean Standing', sc: 1.4, walk: 4.9, jv: 23, pow: 0.96, def: 1.03,
+      mv: { sn: 'pin_sn', ss: 'pin_ss', sd: 'pin_sd', sb: 'pin_sb', sx: 'pin_sx' },
+      quote: ['This town needs a crosswind.', 'One can. No regrets.'] },
+    { id: 'bri', name: 'BRIOCHE', title: 'Master of Puff Pastry', sc: 1.46, walk: 4.2, jv: 22, pow: 1.04, def: 0.97,
+      mv: { sn: 'bri_sn', ss: 'bri_ss', sd: 'bri_sd', sb: 'bri_sb', sx: 'bri_sx' },
+      quote: ['The secret ingredient is air.', 'I let that one rise overnight.'] },
+    { id: 'sku', name: 'SMUDGE', title: 'The Vanishing Skunk', sc: 1.35, walk: 5.6, jv: 24, pow: 0.91, def: 1.09,
+      mv: { sn: 'sku_sn', ss: 'sku_ss', sd: 'sku_sd', sb: 'sku_sb', sx: 'sku_sx' },
+      quote: ['You saw nothing. You smelt everything.', 'That stripe is a warning.'] },
+    { id: 'hon', name: 'HONKERS', title: 'The One Clown Circus', sc: 1.43, walk: 4.6, jv: 24, pow: 1, def: 1,
+      mv: { sn: 'hon_sn', ss: 'hon_ss', sd: 'hon_sd', sb: 'hon_sb', sx: 'hon_sx' },
+      quote: ['That was the quiet part.', 'Wait until you hear the encore.'] },
+    { id: 'mag', name: 'MAGMO', title: 'The Walking Volcano', sc: 1.58, walk: 3.5, jv: 20, pow: 1.15, def: 0.89,
+      mv: { sn: 'mag_sn', ss: 'mag_ss', sd: 'mag_sd', sb: 'mag_sb', sx: 'mag_sx' },
+      quote: ['I was dormant for a reason.', 'That was just a tremor.'] },
   ];
 
   // ---------- moves ----------
@@ -176,17 +191,17 @@
   M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
 
   // Away + fart. Each kit has an answer to a different spacing problem.
-  for (const c of CH) c.mv.sb = c.id + '_sb';
+
   function signature(nm, t, w, extra) {
     return { nm, cost: 30, sp: 1, dur: t + 26, ev: [{ t, k: 'fart', sz: 2, w }], ...extra };
   }
-  M.rex_sb = signature('BEAN BALL', 13, 'BOING!', {
+  M.pin_sb = signature('BEAN BALL', 13, 'BOING!', {
     turn: [1, 30], vel: [[13, -6, null]], spawn: [{ t: 13, k: 'bean', x: 40, y: 88, vx: 12, vy: 6 }]
   });
-  M.gas_sb = signature('CROISSANT', 16, 'HONK!', {
+  M.bri_sb = signature('CROISSANT', 16, 'HONK!', {
     turn: [2, 29], spawn: [{ t: 16, k: 'crescent', x: 40, y: 96, vx: 17, vy: -2 }]
   });
-  M.vip_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
+  M.sku_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
     dur: 43, inv: [7, 15], ghost: [7, 15],
     hit: [hb(19, 23, 8, 60, 100, 84, 12, 23, 9, { hs: 8 })],
     fn(S, f, o, t, i) {
@@ -198,11 +213,11 @@
       S.ev.push({ k: 'puff', x: f.x, y: GY - 120, sz: 3 });
     }
   });
-  M.kir_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
+  M.hon_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
     low: 1, vel: [[11, -11, null]], keep: 20,
     spawn: [{ t: 10, k: 'pad', x: 0, y: 12, vx: 0 }]
   });
-  M.tit_sb = signature('FAULT LINE', 22, 'KRAK!', {
+  M.mag_sb = signature('FAULT LINE', 22, 'KRAK!', {
     armor: [8, 21], fn(S, f, o, t, i) {
       if (t === 22) {
         S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
@@ -259,8 +274,61 @@
     }
   };
 
+  // The newcomers share some fighting stances, with their own ranges and finishers.
+  M.pin_sn = technique('vip_sn', 'QUICK DRAW', {
+    spawn: [12, 22].map((t, i) => ({ t, k: 'shot', x: 42, y: i ? 52 : 119, vx: i ? 18 : 13 })) });
+  M.pin_ss = technique('rex_ss', 'STAMPEDE', { vel: [[8, 18, null]], keep: 19 });
+  M.pin_sd = technique('kir_sd', 'BUCKAROO', { vel: [[8, 5, -19]], spawn: [{ t: 8, k: 'bean', x: 16, y: 36, vx: 7, vy: 2 }] });
+  M.bri_sn = technique('rex_sn', 'DOUGH ROLL', { spawn: [{ t: 20, k: 'dough', x: 40, y: 35, vx: 8 }] });
+  M.bri_ss = technique('tit_ss', 'OVEN MITT', { turn: null, base: 'rex_ss', vel: [[12, 15, null]], keep: 23 });
+  M.bri_sd = technique('rex_sd', 'YEAST RISE', { vel: [[6, 1, -22]], gm: 1.15 });
+  M.sku_sn = technique('tit_sn', 'MUSK PUFF', { cost: 20, spawn: [{ t: 24, k: 'cloud', x: 52, y: 76, vx: 3 }] });
+  M.sku_ss = technique('kir_ss', 'TAIL SLIDE', { vel: [[6, 17, null]], spawn: [{ t: 9, k: 'mist', x: -15, y: 64, vx: 0 }] });
+  M.sku_sd = technique('vip_sd', 'SCENT SPIN', { vel: [[6, -2, -14]] });
+  M.hon_sn = technique('rex_sn', 'JUGGLE PUFF', { spawn: [{ t: 20, k: 'circus', x: 38, y: 90, vx: 10, vy: -8 }] });
+  M.hon_ss = technique('vip_ss', 'BIG SHOE', { vel: [[6, 12, -8], [13, 17, 0], [24, 4, null]] });
+  M.hon_sd = technique('tit_sd', 'SEAT SPRING', { vel: [[6, 3, -19]], gm: 1.1,
+    land(S, f, o, i) {
+      for (const dir of [-1, 1]) addProj(S, i, 'circus', f.x, GY - 32, dir * 8, -12);
+      S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
+    }, ev: [{ t: 6, k: 'fart', sz: 2, down: 1, w: 'HONK!' }] });
+  M.mag_sn = technique('kir_sn', 'LAVA LOB', { spawn: [{ t: 14, k: 'rock', x: 38, y: 95, vx: 10, vy: -10 }] });
+  M.mag_ss = technique('tit_ss', 'BASALT BASH', { armor: [6, 28], vel: [[12, 10, null]], spawn: [{ t: 25, k: 'flame', x: -30, y: 40, vx: 0 }] });
+  M.mag_sd = technique('tit_sd', 'RIFT STOMP', { gm: 1.75, vel: [[6, 1, -16]],
+    spawn: [{ t: 21, k: 'rock', x: 36, y: 66, vx: 6, vy: -3 }] });
+
+  function finale(nm, w, fn, turn) {
+    return { nm, cost: 100, sup: 1, dur: 94, turn, ev: [{ t: 20, k: 'fart', sz: 5, w }], fn };
+  }
+  M.pin_sx = finale('BEAN STORM', 'YEE HAW!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 60 && t % 10 === 0)
+      addProj(S, i, 'stampede', f.x + f.f * 55, GY - 125, f.f * 14, t / 2 - 20);
+  }, [3, 70]);
+  M.bri_sx = finale('BAKERS DOZEN', 'BON APPETIT!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 56 && (t - 20) % 3 === 0)
+      addProj(S, i, 'pastry', f.x + f.f * 54, GY - 120, f.f * 15, ((t - 20) % 9 - 3) * 0.7);
+  }, [3, 70]);
+  M.sku_sx = finale('BLACKOUT', 'LIGHTS OUT!', (S, f, o, t, i) => {
+    if (t === 20) addProj(S, i, 'stink', o.x, GY - 120, 0, 0);
+  });
+  M.hon_sx = finale('CLOWN CAR', 'BEEP BEEP!', (S, f, o, t, i) => {
+    if (t === 20) addProj(S, i, 'car', f.x + f.f * 88, GY - 65, f.f * 19, 0);
+  });
+  M.mag_sx = finale('CALDERA', 'KABOOM!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 62 && (t - 20) % 14 === 0)
+      addProj(S, i, 'meteor', o.x, 152, 0, 2);
+  });
+
   // ---------- projectiles ----------
   const PK = {
+    dough: { w: 94, h: 94, life: 146, d: 11, st: 20, kb: 10, hits: 1, hs: 6, lv: 'l' },
+    circus: { w: 56, h: 56, life: 118, d: 9, st: 18, kb: 9, hits: 1, hs: 6, grav: 0.65 },
+    rock: { w: 60, h: 60, life: 92, d: 10, st: 17, kb: 8, hits: 1, hs: 6, grav: 0.68 },
+    stampede: { w: 66, h: 54, life: 98, d: 8, st: 19, kb: 4, hits: 1, hs: 4, sup: 1, grav: 0.55 },
+    pastry: { w: 56, h: 48, life: 86, d: 3, st: 14, kb: 2, hits: 1, hs: 2, sup: 1 },
+    stink: { w: 305, h: 250, life: 80, d: 6, st: 11, kb: 1, hits: 7, cdm: 10, hs: 3, sup: 1, nocl: 1 },
+    car: { w: 180, h: 126, life: 68, d: 35, st: 28, kb: 24, hits: 1, la: -16, hs: 14, sup: 1, eat: 1 },
+    meteor: { w: 92, h: 92, life: 48, d: 9, st: 19, kb: 3, hits: 1, hs: 6, sup: 1, grav: 1.6 },
     bean: { w: 58, h: 45, life: 115, d: 12, st: 20, kb: 10, hits: 1, hs: 7, grav: 0.55 },
     crescent: { w: 75, h: 58, life: 88, d: 7, st: 17, kb: 4, hits: 2, cdm: 24, hs: 5 },
     mist: { w: 120, h: 200, life: 32, d: 0, hits: 0, nocl: 1 },
@@ -398,7 +466,7 @@
     }
     if (bp & B.S) {
       const away = f.f > 0 ? B.L : B.R;
-      const id = (inp & B.D) ? C.mv.sd : (inp & away) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
+      const id = (inp & B.D) ? C.mv.sd : (C.mv.sb && (inp & away)) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
       if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
@@ -565,7 +633,13 @@
       } else {
         if (d.grav) p.vy += d.grav;
         p.x += p.vx; p.y += p.vy;
-        if (p.k === 'bean' && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if ((p.k === 'bean' || p.k === 'stampede' || p.k === 'circus') && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if ((p.k === 'rock' || p.k === 'meteor') && p.y >= GY - p.h / 2) {
+          p.life = 0;
+          S.ev.push({ k: 'slam', x: p.x, y: GY, sz: 1 });
+          if (p.k === 'rock') addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0);
+          continue;
+        }
         if (p.k === 'chili' && p.y >= GY - 26) {
           p.life = 0; addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0); continue;
         }

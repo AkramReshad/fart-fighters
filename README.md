@@ -1,7 +1,7 @@
 # Fart Fighters
 
 A dead-serious late-80s-arcade-style fighting game where every special move is a fart.
-Ten fighters, three stages, a CPU opponent with three difficulty levels, and online play between two devices with a room code. Plays with a keyboard, gamepad or touch.
+Fifteen fighters, three stages, a CPU opponent with three difficulty levels, and online play between two devices with a room code. Plays with a keyboard, gamepad or touch.
 
 ## Play
 
@@ -16,17 +16,17 @@ Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 | Super fart (full meter) | T | I or Space |
 | Pause | P or Enter | P or Enter |
 
-Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, forward + fart, down + fart and away + fart are four different moves. Hold away from your opponent and press Fart for a signature move (30 gas). Tap forward twice for a short dash. Gamepads work too.
+Both key sets control your fighter at the same time, so use whichever is comfortable. Rex Stone, Sir Gaston, Viper, Major Kira and Titan keep their original controls. Use Fart alone, either side + Fart, or Down + Fart. The other ten fighters use Forward + Fart for their side move and Away + Fart for a signature move (30 gas). Tap forward twice for a short dash. Gamepads work too.
 
 ## Signature moves
 
 | Fighter | Away + Fart | How to use it |
 |---|---|---|
-| Rex Stone | Bean Ball | Recoil as a bouncing bean skips down the stage. |
-| Sir Gaston | Croissant | Catch an opponent on the return trip for a second hit. |
-| Viper | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |
-| Major Kira | Whoopie Trap | Slide away and leave a cushion. It arms after 17 frames. |
-| Titan | Fault Line | Mark a spot beneath the opponent for a delayed eruption. |
+| Pinto | Bean Ball | Recoil as a bouncing bean skips down the stage. |
+| Brioche | Croissant | Catch an opponent on the return trip for a second hit. |
+| Smudge | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |
+| Honkers | Whoopie Trap | Slide away and leave a cushion. It arms after 17 frames. |
+| Magmo | Fault Line | Mark a spot beneath the opponent for a delayed eruption. |
 | Gasdini | Royal Flush | Drop a toilet through a portal. Block standing or dodge the marker. |
 | Hiccup | Bubble Lift | Burp a bubble that dips and rises, launching the opponent. |
 | Queen B | Honey Hunt | Send two bees after a moving target. |

@@ -133,20 +133,35 @@
       mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
       quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
     { id: 'wiz', name: 'GASDINI', title: 'Wizard of the Rear', sc: 1.39, walk: 4, jv: 22, pow: 1, def: 1.05,
-      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sx: 'wiz_sx' },
+      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sb: 'wiz_sb', sx: 'wiz_sx' },
       quote: ['Pull my staff.', 'I cast a smell on you.'] },
     { id: 'hip', name: 'HICCUP', title: 'The Two-Way Hippo', sc: 1.54, walk: 3.7, jv: 21, pow: 1.09, def: 0.93,
-      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sx: 'hip_sx' },
+      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sb: 'hip_sb', sx: 'hip_sx' },
       quote: ['Excuse me. Twice.', 'Never wash beans down with soda.'] },
     { id: 'bee', name: 'QUEEN B', title: 'Her Royal Highness', sc: 1.34, walk: 5.7, jv: 24, pow: 0.89, def: 1.1,
-      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sx: 'bee_sx' },
+      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sb: 'bee_sb', sx: 'bee_sx' },
       quote: ['That was just the worker bees.', 'You should smell the honey.'] },
     { id: 'bot', name: 'PU 3000', title: 'Bean Powered Automaton', sc: 1.47, walk: 4.2, jv: 21.5, pow: 1, def: 0.96,
-      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sx: 'bot_sx' },
+      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sb: 'bot_sb', sx: 'bot_sx' },
       quote: ['ERROR 404. FRESH AIR NOT FOUND.', 'Exhaust test complete.'] },
     { id: 'pep', name: 'EL FUEGO', title: 'The Hot Sauce Champ', sc: 1.49, walk: 4.6, jv: 23, pow: 1.06, def: 1,
-      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sx: 'pep_sx' },
+      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sb: 'pep_sb', sx: 'pep_sx' },
       quote: ['That was the mild sauce.', 'The belt stays with the pepper.'] },
+    { id: 'pin', name: 'PINTO', title: 'The Last Bean Standing', sc: 1.4, walk: 4.9, jv: 23, pow: 0.96, def: 1.03,
+      mv: { sn: 'pin_sn', ss: 'pin_ss', sd: 'pin_sd', sb: 'pin_sb', sx: 'pin_sx' },
+      quote: ['This town needs a crosswind.', 'One can. No regrets.'] },
+    { id: 'bri', name: 'BRIOCHE', title: 'Master of Puff Pastry', sc: 1.46, walk: 4.2, jv: 22, pow: 1.04, def: 0.97,
+      mv: { sn: 'bri_sn', ss: 'bri_ss', sd: 'bri_sd', sb: 'bri_sb', sx: 'bri_sx' },
+      quote: ['The secret ingredient is air.', 'I let that one rise overnight.'] },
+    { id: 'sku', name: 'SMUDGE', title: 'The Vanishing Skunk', sc: 1.35, walk: 5.6, jv: 24, pow: 0.91, def: 1.09,
+      mv: { sn: 'sku_sn', ss: 'sku_ss', sd: 'sku_sd', sb: 'sku_sb', sx: 'sku_sx' },
+      quote: ['You saw nothing. You smelt everything.', 'That stripe is a warning.'] },
+    { id: 'hon', name: 'HONKERS', title: 'The One Clown Circus', sc: 1.43, walk: 4.6, jv: 24, pow: 1, def: 1,
+      mv: { sn: 'hon_sn', ss: 'hon_ss', sd: 'hon_sd', sb: 'hon_sb', sx: 'hon_sx' },
+      quote: ['That was the quiet part.', 'Wait until you hear the encore.'] },
+    { id: 'mag', name: 'MAGMO', title: 'The Walking Volcano', sc: 1.58, walk: 3.5, jv: 20, pow: 1.15, def: 0.89,
+      mv: { sn: 'mag_sn', ss: 'mag_ss', sd: 'mag_sd', sb: 'mag_sb', sx: 'mag_sx' },
+      quote: ['I was dormant for a reason.', 'That was just a tremor.'] },
   ];
 
   // ---------- moves ----------
@@ -286,17 +301,17 @@
   M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
 
   // Away + fart. Each kit has an answer to a different spacing problem.
-  for (const c of CH) c.mv.sb = c.id + '_sb';
+
   function signature(nm, t, w, extra) {
     return { nm, cost: 30, sp: 1, dur: t + 26, ev: [{ t, k: 'fart', sz: 2, w }], ...extra };
   }
-  M.rex_sb = signature('BEAN BALL', 13, 'BOING!', {
+  M.pin_sb = signature('BEAN BALL', 13, 'BOING!', {
     turn: [1, 30], vel: [[13, -6, null]], spawn: [{ t: 13, k: 'bean', x: 40, y: 88, vx: 12, vy: 6 }]
   });
-  M.gas_sb = signature('CROISSANT', 16, 'HONK!', {
+  M.bri_sb = signature('CROISSANT', 16, 'HONK!', {
     turn: [2, 29], spawn: [{ t: 16, k: 'crescent', x: 40, y: 96, vx: 17, vy: -2 }]
   });
-  M.vip_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
+  M.sku_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
     dur: 43, inv: [7, 15], ghost: [7, 15],
     hit: [hb(19, 23, 8, 60, 100, 84, 12, 23, 9, { hs: 8 })],
     fn(S, f, o, t, i) {
@@ -308,11 +323,11 @@
       S.ev.push({ k: 'puff', x: f.x, y: GY - 120, sz: 3 });
     }
   });
-  M.kir_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
+  M.hon_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
     low: 1, vel: [[11, -11, null]], keep: 20,
     spawn: [{ t: 10, k: 'pad', x: 0, y: 12, vx: 0 }]
   });
-  M.tit_sb = signature('FAULT LINE', 22, 'KRAK!', {
+  M.mag_sb = signature('FAULT LINE', 22, 'KRAK!', {
     armor: [8, 21], fn(S, f, o, t, i) {
       if (t === 22) {
         S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
@@ -369,8 +384,61 @@
     }
   };
 
+  // The newcomers share some fighting stances, with their own ranges and finishers.
+  M.pin_sn = technique('vip_sn', 'QUICK DRAW', {
+    spawn: [12, 22].map((t, i) => ({ t, k: 'shot', x: 42, y: i ? 52 : 119, vx: i ? 18 : 13 })) });
+  M.pin_ss = technique('rex_ss', 'STAMPEDE', { vel: [[8, 18, null]], keep: 19 });
+  M.pin_sd = technique('kir_sd', 'BUCKAROO', { vel: [[8, 5, -19]], spawn: [{ t: 8, k: 'bean', x: 16, y: 36, vx: 7, vy: 2 }] });
+  M.bri_sn = technique('rex_sn', 'DOUGH ROLL', { spawn: [{ t: 20, k: 'dough', x: 40, y: 35, vx: 8 }] });
+  M.bri_ss = technique('tit_ss', 'OVEN MITT', { turn: null, base: 'rex_ss', vel: [[12, 15, null]], keep: 23 });
+  M.bri_sd = technique('rex_sd', 'YEAST RISE', { vel: [[6, 1, -22]], gm: 1.15 });
+  M.sku_sn = technique('tit_sn', 'MUSK PUFF', { cost: 20, spawn: [{ t: 24, k: 'cloud', x: 52, y: 76, vx: 3 }] });
+  M.sku_ss = technique('kir_ss', 'TAIL SLIDE', { vel: [[6, 17, null]], spawn: [{ t: 9, k: 'mist', x: -15, y: 64, vx: 0 }] });
+  M.sku_sd = technique('vip_sd', 'SCENT SPIN', { vel: [[6, -2, -14]] });
+  M.hon_sn = technique('rex_sn', 'JUGGLE PUFF', { spawn: [{ t: 20, k: 'circus', x: 38, y: 90, vx: 10, vy: -8 }] });
+  M.hon_ss = technique('vip_ss', 'BIG SHOE', { vel: [[6, 12, -8], [13, 17, 0], [24, 4, null]] });
+  M.hon_sd = technique('tit_sd', 'SEAT SPRING', { vel: [[6, 3, -19]], gm: 1.1,
+    land(S, f, o, i) {
+      for (const dir of [-1, 1]) addProj(S, i, 'circus', f.x, GY - 32, dir * 8, -12);
+      S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
+    }, ev: [{ t: 6, k: 'fart', sz: 2, down: 1, w: 'HONK!' }] });
+  M.mag_sn = technique('kir_sn', 'LAVA LOB', { spawn: [{ t: 14, k: 'rock', x: 38, y: 95, vx: 10, vy: -10 }] });
+  M.mag_ss = technique('tit_ss', 'BASALT BASH', { armor: [6, 28], vel: [[12, 10, null]], spawn: [{ t: 25, k: 'flame', x: -30, y: 40, vx: 0 }] });
+  M.mag_sd = technique('tit_sd', 'RIFT STOMP', { gm: 1.75, vel: [[6, 1, -16]],
+    spawn: [{ t: 21, k: 'rock', x: 36, y: 66, vx: 6, vy: -3 }] });
+
+  function finale(nm, w, fn, turn) {
+    return { nm, cost: 100, sup: 1, dur: 94, turn, ev: [{ t: 20, k: 'fart', sz: 5, w }], fn };
+  }
+  M.pin_sx = finale('BEAN STORM', 'YEE HAW!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 60 && t % 10 === 0)
+      addProj(S, i, 'stampede', f.x + f.f * 55, GY - 125, f.f * 14, t / 2 - 20);
+  }, [3, 70]);
+  M.bri_sx = finale('BAKERS DOZEN', 'BON APPETIT!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 56 && (t - 20) % 3 === 0)
+      addProj(S, i, 'pastry', f.x + f.f * 54, GY - 120, f.f * 15, ((t - 20) % 9 - 3) * 0.7);
+  }, [3, 70]);
+  M.sku_sx = finale('BLACKOUT', 'LIGHTS OUT!', (S, f, o, t, i) => {
+    if (t === 20) addProj(S, i, 'stink', o.x, GY - 120, 0, 0);
+  });
+  M.hon_sx = finale('CLOWN CAR', 'BEEP BEEP!', (S, f, o, t, i) => {
+    if (t === 20) addProj(S, i, 'car', f.x + f.f * 88, GY - 65, f.f * 19, 0);
+  });
+  M.mag_sx = finale('CALDERA', 'KABOOM!', (S, f, o, t, i) => {
+    if (t >= 20 && t <= 62 && (t - 20) % 14 === 0)
+      addProj(S, i, 'meteor', o.x, 152, 0, 2);
+  });
+
   // ---------- projectiles ----------
   const PK = {
+    dough: { w: 94, h: 94, life: 146, d: 11, st: 20, kb: 10, hits: 1, hs: 6, lv: 'l' },
+    circus: { w: 56, h: 56, life: 118, d: 9, st: 18, kb: 9, hits: 1, hs: 6, grav: 0.65 },
+    rock: { w: 60, h: 60, life: 92, d: 10, st: 17, kb: 8, hits: 1, hs: 6, grav: 0.68 },
+    stampede: { w: 66, h: 54, life: 98, d: 8, st: 19, kb: 4, hits: 1, hs: 4, sup: 1, grav: 0.55 },
+    pastry: { w: 56, h: 48, life: 86, d: 3, st: 14, kb: 2, hits: 1, hs: 2, sup: 1 },
+    stink: { w: 305, h: 250, life: 80, d: 6, st: 11, kb: 1, hits: 7, cdm: 10, hs: 3, sup: 1, nocl: 1 },
+    car: { w: 180, h: 126, life: 68, d: 35, st: 28, kb: 24, hits: 1, la: -16, hs: 14, sup: 1, eat: 1 },
+    meteor: { w: 92, h: 92, life: 48, d: 9, st: 19, kb: 3, hits: 1, hs: 6, sup: 1, grav: 1.6 },
     bean: { w: 58, h: 45, life: 115, d: 12, st: 20, kb: 10, hits: 1, hs: 7, grav: 0.55 },
     crescent: { w: 75, h: 58, life: 88, d: 7, st: 17, kb: 4, hits: 2, cdm: 24, hs: 5 },
     mist: { w: 120, h: 200, life: 32, d: 0, hits: 0, nocl: 1 },
@@ -508,7 +576,7 @@
     }
     if (bp & B.S) {
       const away = f.f > 0 ? B.L : B.R;
-      const id = (inp & B.D) ? C.mv.sd : (inp & away) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
+      const id = (inp & B.D) ? C.mv.sd : (C.mv.sb && (inp & away)) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
       if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
@@ -675,7 +743,13 @@
       } else {
         if (d.grav) p.vy += d.grav;
         p.x += p.vx; p.y += p.vy;
-        if (p.k === 'bean' && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if ((p.k === 'bean' || p.k === 'stampede' || p.k === 'circus') && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if ((p.k === 'rock' || p.k === 'meteor') && p.y >= GY - p.h / 2) {
+          p.life = 0;
+          S.ev.push({ k: 'slam', x: p.x, y: GY, sz: 1 });
+          if (p.k === 'rock') addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0);
+          continue;
+        }
         if (p.k === 'chili' && p.y >= GY - 26) {
           p.life = 0; addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0); continue;
         }
@@ -890,6 +964,18 @@
   LOOK.pep = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
     ribbons: [{ at: 'neck', n: 7, seg: 11, w0: 20, w1: 34, col: '#ee2222', tip: '#ffcc22' }] };
 
+  LOOK.pin = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', top: 'suit', coat: '#aa4422', ua: '#ffcc77', fa: '#ffcc77',
+    pants: '#336699', shin: '#773311', foot: '#994422', band: '#ffcc33', fist: '#663311', belt: '#ffcc33',
+    ribbons: [{ at: 'neck', n: 5, seg: 9, w0: 14, w1: 5, col: '#ee3311' }] };
+  LOOK.bri = { ...LOOK.gas, bd: MALE, hairStyle: 'bald', coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
+    pants: '#334455', acc: '#cc2233', belt: '#aa1122', band: '#ee3344', ribbons: [] };
+  LOOK.sku = { ...LOOK.vip, skin: '#333344', hairStyle: 'bald', coat: '#222233', ua: '#333344', fa: '#eeeeff',
+    acc: '#ff66bb', belt: '#ff66bb', band: '#ff66bb', pants: '#333344', ribbons: [] };
+  LOOK.hon = { ...LOOK.kir, skin: '#ffeeee', hairStyle: 'bald', bd: { ...FEM, foot: 28, fist: 10 }, top: 'suit',
+    coat: '#ff3377', pants: '#33bbcc', shin: '#ffcc22', foot: '#ff2233', fist: '#ffffee', belt: '#ffee22', ribbons: [] };
+  LOOK.mag = { ...LOOK.tit, skin: '#554466', hairStyle: 'bald', th: '#443355', pants: '#332244', shin: '#772233',
+    foot: '#442233', fist: '#ff6622', band: '#ffcc22', belt: '#ff4422', ribbons: [] };
+
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
@@ -976,11 +1062,11 @@
     }
   }
   // Recovery and windup timings track the active frames in sim.js.
-  A.rex_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
-  A.gas_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
-  A.vip_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
-  A.kir_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
-  A.tit_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
+  A.pin_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
+  A.bri_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
+  A.sku_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
+  A.hon_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
+  A.mag_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
   A.hip_sb = { k: [[0,'stance'],[10,'charge'],[15,'belch'],[25,'belch'],[41,'stance']] };
   A.bee_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootF'],[20,'tootC'],[23,'tootUp'],[40,'stance']] };
   A.bot_sb = { k: [[0,'stance'],[6,'block'],[19,'jab'],[32,'stance']] };
@@ -988,6 +1074,10 @@
   A.bee_sx = { k: [[0,'stance'],[15,'charge'],[20,'blast'],[39,'win1'],[60,'swing'],[94,'stance']] };
   A.bot_sx = { k: [[0,'stance'],[12,'jab'],[44,'charge'],[49,'blast'],[71,'blast'],[94,'stance']] };
   A.pep_sx = { k: [[0,'stance'],[15,'flex'],[21,'slam'],[32,'slam'],[54,'rocket'],[91,'stance']] };
+  A.pin_sx = A.bri_sx = { k: [[0,'stance'],[13,'tootC'],[20,'tootF'],[40,'tootUp'],[60,'tootF'],[75,'toot'],[94,'stance']] };
+  A.sku_sx = { k: [[0,'stance'],[13,'tuck'],[20,'blast'],[51,'spin'],[76,'flex'],[94,'stance']], spin: [22,60] };
+  A.hon_sx = { k: [[0,'stance'],[13,'charge'],[20,'swing'],[42,'win1'],[58,'win2'],[94,'stance']] };
+  A.mag_sx = { k: [[0,'stance'],[13,'charge'],[20,'rocket'],[58,'rocket'],[65,'slam'],[94,'stance']] };
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
@@ -1166,9 +1256,18 @@
     if (id === 'bot') {
       disc(c, cx, cy, 11, '#113355', 1, true);
       disc(c, cx, cy, 6, '#55ffff', 1, true);
-    } else if (id === 'kir') {
-      line(c, {x:cx-4,y:cy-2}, {x:cx,y:cy+2}, '#114455', 3);
-      line(c, {x:cx,y:cy+2}, {x:cx+4,y:cy-2}, '#114455', 3);
+    } else if (id === 'hon') {
+      disc(c, cx, cy, 5, '#ffcc22', 1, true);
+    } else if (id === 'pin') {
+      const badge = [];
+      for (let i=0;i<10;i++) {
+        const a = Math.PI*i/5 - Math.PI/2, r = i%2 ? 5 : 11;
+        badge.push({x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)});
+      }
+      poly(c,badge); fs(c,'#ffcc33');
+    } else if (id === 'mag') {
+      for (const sign of [-1,1]) line(c,{x:cx+sign*11,y:cy-9},{x:cx,y:cy+4},'#ff6622',4);
+      line(c,{x:cx,y:cy+4},{x:cx+3,y:cy+13},'#ffbb22',3);
     } else if (id === 'wiz') {
       disc(c, cx, cy, 8, '#ffcc33', 1, true);
       disc(c, cx, cy, 4.5, '#33ffee', 1, true);
@@ -1209,6 +1308,22 @@
     } else if (id === 'wiz') {
       band(c, kn, an, 0.06, 0.36, s0, '#552288', k, hi);
       band(c, kn, an, 0.12, 0.23, s0 + 1, '#ffcc33', k, hi);
+    }
+    if (id === 'pin') {
+      band(c, kn, an, .13, .30, s0 + 1, '#bb6633', k, hi);
+      disc(c, an.x - 9, an.y, 5, '#ffcc33', k, hi);
+    } else if (id === 'bri') {
+      for (const u of [.24,.54,.84]) band(c, hip, kn, u, u + .12, r0 * (1.08 - u*.27), '#667799', k, hi);
+    } else if (id === 'hon') {
+      for (const u of [.15,.46,.77]) band(c, kn, an, u, u + .15, s0 * (1.05 - u*.28), '#ff3377', k, hi);
+      if (!dark) for (const u of [.25,.60]) { const spot = lerpP(hip,kn,u); disc(c,spot.x,spot.y,4,'#ffdd33',k,hi); }
+    } else if (id === 'sku') {
+      along(c,hip,kn,.12,.92,2,shade('#eeeeff',k),4);
+      band(c,kn,an,.16,.3,s0,'#ff55bb',k,hi);
+    } else if (id === 'mag') {
+      const p = bonePoint(hip,kn,bd.TH);
+      for (const [a,b] of [[p(.16,6),p(.42,-4)],[p(.42,-4),p(.56,3)],[p(.56,3),p(.82,-6)]])
+        line(c,a,b,shade('#ff8822',k),4);
     }
     drawBoot(c, an, toe, bd.rSH[1] * 1.08, L.foot, k, hi);
   }
@@ -1284,7 +1399,41 @@
       const points = pts.map(([x, y]) => ({ x, y }));
       tone(c, (u, v) => poly(c, points, u, v), color, 1, 5, true);
     }
-    if (id === 'hip') {
+    if (id === 'pin') {
+      oval(0, 0, 18, 19, '#cc5533');
+      oval(11, 9, 11, 7, '#ff9966');
+      oval(6,-2,5,6,ice); oval(10,-1,2,3,OUT);
+      shape('#aa5522', [-20,-11],[-16,-31],[-7,-26],[10,-30],[18,-9]);
+      shape('#773311', [-34,-18],[-18,-14],[19,-15],[32,-22],[26,-8],[0,-6],[-25,-8]);
+      oval(1,-15,5,5,gold);
+      shape('#552211', [-2,5],[10,3],[25,8],[16,11],[10,7],[4,11],[-5,9]);
+    } else if (id === 'bri') {
+      shape(ice, [-16,-8],[-19,-33],[18,-33],[15,-7]);
+      for (const x of [-15, 14, 0]) oval(x, x ? -29 : -35, 12, 12, '#ffffff');
+      shape('#dd2233', [-15,-14],[16,-14],[15,-8],[-15,-8]);
+      oval(15,3,6,5,'#ff9977');
+      for (const x of [5,19]) oval(x,9,9,4,'#442211');
+    } else if (id === 'sku') {
+      for (const x of [-14,11]) { oval(x,-14,9,10,'#222233'); oval(x,-14,5,6,pink); }
+      oval(0,0,19,17,'#222233');
+      shape(ice, [-13,-17],[-7,-24],[7,-15],[10,-4],[0,-11]);
+      oval(12,7,13,8,ice); oval(23,3,5,4,OUT);
+      oval(7,-3,6,5,'#eeff55'); oval(10,-3,2,3,OUT);
+      shape('#ff55bb', [-18,11],[-3,16],[13,14],[6,23],[-12,21]);
+    } else if (id === 'hon') {
+      for (const [x,y] of [[-18,-3],[-18,-15],[-6,-20],[8,-18]]) oval(x,y,10,10,'#ff3388');
+      shape(gold, [-15,-23],[-10,-39],[2,-23]); oval(-10,-39,4,4,'#55ffff');
+      oval(6,-3,5,7,'#44ddff'); oval(8,-3,2,4,OUT);
+      oval(8,11,9,5,'#cc1144'); oval(19,2,8,8,'#ff2222');
+      oval(21,-1,2,2,ice);
+    } else if (id === 'mag') {
+      shape('#443355', [-25,-4],[-16,-25],[12,-26],[26,-6],[20,16],[-7,18]);
+      shape('#ff5511', [-16,-23],[-19,-37],[-8,-31],[0,-44],[5,-32],[17,-37],[12,-23]);
+      oval(-2,-23,17,5,gold);
+      shape('#ff5522', [-18,-23],[0,-21],[-8,-13],[-7,-4],[-14,-11]);
+      shape('#ffee44', [-6,-9],[11,-3],[23,-10],[16,1],[6,3]);
+      shape('#ff8822', [0,10],[5,6],[10,9],[16,5],[21,10],[17,14],[8,12]);
+    } else if (id === 'hip') {
       const open = expr === 's';
       oval(-12, -16, 7, 8, '#8877aa'); oval(10, -17, 6, 7, '#8877aa');
       oval(-11, -16, 3, 4, pink);
@@ -1336,32 +1485,21 @@
     return (t, n) => ({ x: a.x + dx * t - dy * n / length, y: a.y + dy * t + dx * n / length });
   }
   const torsoPoint = (J, bd) => bonePoint(J.hip, J.sh, bd.T);
-  const details = { rex: duelists, gas: duelists, vip: operatives, kir: operatives,
-    tit: heavies, hip: heavies, bee: royals, wiz: royals, bot: showmen, pep: showmen };
+  const details = { pin: duelists, bri: duelists, sku: operatives, hon: operatives,
+    mag: heavies, hip: heavies, bee: royals, wiz: royals, bot: showmen, pep: showmen };
   function detail(c, L, J, layer, tick) {
+    if (!details[L.id]) return;
     c.save();
-    if (details[L.id]) details[L.id](c, L, J, layer, tick);
+    details[L.id](c, L, J, layer, tick);
     c.restore();
   }
 
   function duelists(c, L, J, layer, tick) {
     const shape = (color, pts) => { poly(c, pts.map(p => Array.isArray(p) ? { x: p[0], y: p[1] } : p)); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
-    if (layer === 'head') {
-      if (L.id === 'rex') {
-        // A tied headband rides across the hairline, above the brow.
-        shape('#cc3322', [[-15,-11],[-10,-15],[3,-14],[10,-11],[8,-8],[-3,-10],[-13,-7]]);
-        line(c, {x:-12,y:-12}, {x:3,y:-12}, '#ff8855', 2);
-        shape('#ee5533', [[-15,-10],[-20,-12],[-23,-8],[-19,-6],[-16,-7]]);
-      } else {
-        // A small gold clasp pins the powdered hair above the ear.
-        shape('#ddaa33', [[-16,-9],[-11,-11],[-8,-7],[-11,-4],[-16,-5]]);
-        line(c, {x:-14,y:-8}, {x:-10,y:-7}, '#fff0aa', 2);
-      }
-      return;
-    }
+    if (layer === 'head') return;
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (L.id === 'rex') {
+      if (L.id === 'pin') {
         // Leather shoulder harness, with a metal keeper and torn sash ends.
         shape('#773322', [p(.99,-13),p(1.04,-7),p(.30,11),p(.27,5)]);
         line(c, p(.94,-10), p(.35,7), '#cc7755', 2);
@@ -1380,38 +1518,26 @@
     } else if (layer === 'front') {
       // Cuff bands follow the animated forearm rather than the torso.
       const p = bonePoint(J.fe, J.fh, L.bd.FA);
-      const color = L.id === 'rex' ? '#f0d4a2' : '#e4b53e';
+      const color = L.id === 'pin' ? '#f0d4a2' : '#e4b53e';
       shape(color, [p(.68,-7),p(.82,-7),p(.82,7),p(.68,7)]);
-      line(c, p(.73,-6), p(.73,6), L.id === 'rex' ? '#a77b54' : '#fff0aa', 2);
-      if (L.id === 'rex') line(c, p(.79,-6), p(.79,6), '#a77b54', 2);
+      line(c, p(.73,-6), p(.73,6), L.id === 'pin' ? '#a77b54' : '#fff0aa', 2);
+      if (L.id === 'pin') line(c, p(.79,-6), p(.79,6), '#a77b54', 2);
     }
   }
 
   function operatives(c, L, J, layer, tick) {
-    const vip = L.id === 'vip', bd = L.bd;
+    const skunk = L.id === 'sku', bd = L.bd;
     const shape = (pts, color) => { poly(c, pts); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
-    if (layer === 'head') {
-      if (vip) {
-        // A bright clasp holds her high ponytail in place.
-        shape([{x:-14,y:-13},{x:-6,y:-17},{x:-3,y:-11},{x:-12,y:-8}], '#b8f43c');
-        line(c, {x:-12,y:-12}, {x:-7,y:-14}, '#eeff99', 2);
-      } else {
-        // Tactical headband and its small metal fastener.
-        shape([{x:-15,y:-8},{x:-10,y:-12},{x:7,y:-13},{x:11,y:-9},{x:-5,y:-8}], '#56693a');
-        line(c, {x:-10,y:-10}, {x:7,y:-11}, '#aabb77', 2);
-        c.fillStyle = '#40d8e0'; c.fillRect(-9, -11, 4, 3);
-      }
-      return;
-    }
+    if (layer === 'head') return;
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (vip) {
+      if (skunk) {
         // Angular neon piping and a snake-shaped chest badge.
-        line(c, p(.83,-8), p(.46,3), '#b8f43c', 3);
-        line(c, p(.46,3), p(.25,-5), '#b8f43c', 3);
+        line(c, p(.83,-8), p(.46,3), '#ff77cc', 3);
+        line(c, p(.46,3), p(.25,-5), '#ff77cc', 3);
         shape([p(.80,6),p(.74,11),p(.65,7),p(.70,2)], '#20152e');
-        line(c, p(.76,7), p(.70,6), '#d9ff66', 2);
-        line(c, p(.10,-10), p(.10,10), '#e1ff77', 2);
+        line(c, p(.76,7), p(.70,6), '#ffbbbb', 2);
+        line(c, p(.10,-10), p(.10,10), '#ffeeff', 2);
       } else {
         // Diagonal harness with a turquoise insignia and field pouches.
         line(c, p(.90,-9), p(.20,9), '#292b22', 7);
@@ -1425,9 +1551,9 @@
       return;
     }
     if (layer === 'front') {
-      if (vip) {
-        band(c, J.fe, J.fh, .48, .60, bd.rFA[0]+.4, '#b8f43c', 1, true);
-        along(c, J.fe, J.fh, .64, .90, 0, '#d9ff66', 2);
+      if (skunk) {
+        band(c, J.fe, J.fh, .48, .60, bd.rFA[0]+.4, '#ff77cc', 1, true);
+        along(c, J.fe, J.fh, .64, .90, 0, '#ffbbbb', 2);
       } else {
         band(c, J.fe, J.fh, .42, .56, bd.rFA[0]+.5, '#403a2a', 1, true);
         const q = lerpP(J.fe, J.fh, .49);
@@ -1437,15 +1563,10 @@
   }
 
   function heavies(c, L, J, layer, tick) {
-    const titan = L.id === 'tit', gold = '#ffcc44';
+    const volcano = L.id === 'mag', gold = '#ffcc44';
     const shape = (points, color) => { poly(c, points); c.lineWidth = 2; fs(c, color); };
     if (layer === 'head') {
-      if (titan) {
-        // A narrow champion's circlet leaves the face and expression readable.
-        shape([{x:-13,y:-11},{x:-11,y:-16},{x:7,y:-17},{x:14,y:-12},{x:12,y:-9}], gold);
-        shape([{x:-1,y:-17},{x:4,y:-21},{x:9,y:-16},{x:4,y:-12}], '#bb3344');
-        c.fillStyle = '#ffee99'; c.fillRect(2, -18, 3, 3);
-      } else {
+      if (!volcano) {
         // Little ringmaster cap sits above the hippo's eyes and ears.
         shape([{x:-10,y:-19},{x:-8,y:-29},{x:5,y:-30},{x:9,y:-20}], '#225577');
         shape([{x:-14,y:-21},{x:12,y:-22},{x:14,y:-18},{x:-14,y:-17}], '#ff6644');
@@ -1455,7 +1576,7 @@
     }
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (titan) {
+      if (volcano) {
         // A diagonal leather harness with gold edging and an inset medallion.
         shape([p(1.04,-14),p(1.03,-5),p(0.23,19),p(0.2,10)], '#772233');
         line(c,p(1.02,-12),p(0.23,12),gold,2.5);
@@ -1472,7 +1593,7 @@
       }
     } else if (layer === 'front') {
       // Joint-relative trim follows the moving forearm and front shin.
-      if (titan) {
+      if (volcano) {
         band(c,J.fe,J.fh,0.56,0.88,11,'#773344',1,true);
         along(c,J.fe,J.fh,0.60,0.84,0,gold,3);
         const q=lerpP(J.fk,J.fa,0.32); disc(c,q.x,q.y,6,'#ffee88',1,true);
@@ -1646,7 +1767,7 @@
     const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
-    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
+    if (id === 'hip' || id === 'bot' || id === 'pep' || id === 'sku' || id === 'mag' || id === 'pin') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
     // hair behind the head
     if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
@@ -1714,7 +1835,7 @@
       c.beginPath(); c.ellipse(r * 0.5, -r * 0.82, r * 0.4, r * 0.3, -0.1, 0, 7); fs(c, L.acc);
       c.fillStyle = '#ffffff'; c.fillRect(r * 0.42, -r * 0.98, r * 0.22, r * 0.12);
     }
-    if (id === 'wiz' || id === 'bee') costume(c, id, expr);
+    if (id === 'wiz' || id === 'bee' || id === 'bri' || id === 'hon') costume(c, id, expr);
     detail(c, L, J, 'head', tick);
     c.restore();
   }
@@ -1814,6 +1935,15 @@
     c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
+    if (L.id === 'sku') {
+      // A plumed, striped tail sweeps up behind the hips.
+      c.save(); c.translate(J.hip.x, J.hip.y); c.rotate(0.09 * Math.sin((o.tick || 0) * 0.13));
+      for (const [width, col] of [[36, OUT], [31, '#333344'], [10, '#eeeeff']]) {
+        c.beginPath(); c.moveTo(-5, 0); c.bezierCurveTo(-75, 15, -30, -79, -79, -57);
+        c.strokeStyle = col; c.lineWidth = width; c.stroke();
+      }
+      c.restore();
+    }
     if (L.id === 'bee') {
       const flap = Math.sin(o.tick * 0.5) * 0.2;
       for (const angle of [0.3, 1.05]) {
@@ -2192,14 +2322,52 @@
     }
     const t = p.t;
     switch (p.k) {
-      case 'bean':
+      case 'dough':
+        c.rotate(t * 0.15 * dir);
+        oval(0,0,48,48,'#cc7733'); oval(0,0,40,40,'#ffeeaa');
+        for (const x of [-20,0,20]) path('#bb6633',6,x-6,-12,x+6,12);
+        break;
+      case 'circus':
+        c.rotate(t * 0.24 * dir);
+        oval(0,0,28,28,'#ff3377');
+        for (let j = 0; j < 3; j++) {
+          c.rotate(Math.PI*2/3); c.beginPath(); c.moveTo(0,0); c.arc(0,0,26,0,1); fill(j ? gold : mint);
+        }
+        oval(0,0,7,7,cream); break;
+      case 'rock': case 'meteor':
+        if (p.k === 'meteor') c.scale(1.5, 1.5);
+        c.rotate(Math.atan2(p.vy, p.vx));
+        c.beginPath(); c.moveTo(0,-26); c.lineTo(-72,-19); c.lineTo(-43,-8);
+        c.lineTo(-90,3); c.lineTo(-47,12); c.lineTo(-64,23); c.lineTo(0,26); fill(hot);
+        oval(0,0,30,30,'#553344'); path(gold,6,-16,-20,-4,-6,-14,9,9,22);
+        path(hot,5,-4,-6,14,0,19,-14); break;
+      case 'car':
+        c.scale(dir,1); c.translate(0, 3*Math.sin(t*0.8));
+        oval(-7,-16,56,49,mint); box(-13,-61,10,54,'#ff2255');
+        box(-88,-19,174,64,'#ff2255'); box(-97,22,194,13,gold);
+        oval(79,-3,16,16,hot); oval(-42,-12,10,10,cream); oval(31,-6,11,11,cream);
+        for (const x of [-52,52]) {
+          oval(x,39,24,24,'#222244'); oval(x,39,12,12,mint);
+          path(cream,4,x,39,x+10*Math.cos(t),39+10*Math.sin(t));
+        }
+        break;
+      case 'stink':
+        c.globalAlpha = Math.min(.76, p.life / 15);
+        for (let j = 0; j < 14; j++) {
+          const a = j * 2.4 + t * .06;
+          oval(101*Math.cos(a), 82*Math.sin(a), 53, 48, j%2 ? '#882266' : '#332244');
+        }
+        oval(0,0,91,69,'#332244');
+        path('#eeff99',12,-54,-25,-12,-7); path('#eeff99',12,54,-25,12,-7);
+        path('#ff99cc',8,-42,20,-22,32,0,19,22,32,42,20); break;
+      case 'stampede': case 'bean':
         c.rotate(t * 0.24 * dir);
         c.beginPath(); c.moveTo(-22, 20);
         c.bezierCurveTo(-55,-22, 32,-45, 33,-3);
         c.bezierCurveTo(34,18, 12,3, 4,17);
         c.quadraticCurveTo(-9,34,-22,20); fill('#cc4422');
         path('#ffbb77',6,-20,-4,-12,-12,1,-16); oval(10,-6,5,6,cream); break;
-      case 'crescent':
+      case 'pastry': case 'crescent':
         c.rotate(t * 0.26);
         c.beginPath(); c.moveTo(-43,19);
         c.bezierCurveTo(-36,-52,36,-52,43,19);
@@ -2282,7 +2450,7 @@
     initSprites();
     const T = fx.tick;
     for (let n = 0; n < S.pr.length; n++) {
-      const p = S.pr[n], back = p.k === 'cloud';
+      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink';
       if ((layer === 0) !== back) continue;
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();
@@ -5742,8 +5910,8 @@
     }
     for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
-    const closeSpecial = ['kir', 'pep', 'bot'].includes(CH[f.ch].id);
-    if (f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
+    const closeSpecial = ['hon', 'pep', 'bot'].includes(CH[f.ch].id);
+    if (CH[f.ch].mv.sb && f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
       return q([[away | B.S, 2], [0, 8]]);
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
@@ -5896,7 +6064,7 @@
     txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
-      ['FOUR FARTS EACH', 'FART ALONE OR WITH FORWARD, DOWN OR AWAY. AWAY + FART COSTS 30.'],
+      ['SPECIAL MOVES', 'FART ALONE, FORWARD OR DOWN + FART. CHECK THE MOVE LIST FOR AWAY.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
@@ -5917,11 +6085,11 @@
   // ---------- CHARACTER SELECT ----------
   let sel = null, tileActors = null, bigActors = null;
   const signatureTips = {
-    rex: 'BOUNCE A BEAN ACROSS THE FLOOR',
-    gas: 'HIT AGAIN ON THE RETURN TRIP',
-    vip: 'VANISH AND KICK FROM BEHIND',
-    kir: 'SLIDE BACK AND SET A CUSHION TRAP',
-    tit: 'ERUPT UNDER THEIR FEET',
+    pin: 'BOUNCE A BEAN ACROSS THE FLOOR',
+    bri: 'HIT AGAIN ON THE RETURN TRIP',
+    sku: 'VANISH AND KICK FROM BEHIND',
+    hon: 'SLIDE BACK AND SET A CUSHION TRAP',
+    mag: 'ERUPT UNDER THEIR FEET',
     wiz: 'DROP A TOILET FROM THE SKY',
     hip: 'LAUNCH THEM WITH A BURP BUBBLE',
     bee: 'SEND TWO BEES TO CHASE THEM',
@@ -5929,6 +6097,7 @@
     pep: 'LEAP BACK AND LEAVE HOT CHILIES',
   };
   function moveRows(mv) {
+    if (!mv.sb) return [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
     return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
       ['AWAY + FART', M[mv.sb].nm], ['SUPER', M[mv.sx].nm]];
   }
@@ -5955,8 +6124,8 @@
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
-  const TILE = { x0: 453, y0: 114, w: 117, h: 96, gap: 12 };
-  function tileRect(i) { return { x: TILE.x0 + (i % 3) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / 3) * (TILE.h + TILE.gap) }; }
+  const TILE = { x0: 430, y0: 114, w: 96, h: 96, gap: 12, cols: 4 };
+  function tileRect(i) { return { x: TILE.x0 + (i % TILE.cols) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / TILE.cols) * (TILE.h + TILE.gap) }; }
   function drawSelect() {
     backdrop(0.82);
     sel.t++;
@@ -5967,11 +6136,11 @@
       if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
-      const row = c - c % 3, count = Math.min(3, CH.length + 1 - row);
-      if (n.a === 'left' || n.a === 'right') c = row + (c % 3 + (n.a === 'left' ? count - 1 : 1)) % count;
+      const row = c - c % TILE.cols, count = Math.min(TILE.cols, CH.length + 1 - row);
+      if (n.a === 'left' || n.a === 'right') c = row + (c % TILE.cols + (n.a === 'left' ? count - 1 : 1)) % count;
       else if (n.a === 'up' || n.a === 'down') {
-        const cells = Math.ceil((CH.length + 1) / 3) * 3;
-        do { c = (c + cells + (n.a === 'up' ? -3 : 3)) % cells; } while (c > CH.length);
+        const cells = Math.ceil((CH.length + 1) / TILE.cols) * TILE.cols;
+        do { c = (c + cells + (n.a === 'up' ? -TILE.cols : TILE.cols)) % cells; } while (c > CH.length);
       }
       else if (n.a === 'ok') { selLock(s); continue; }
       if (c !== sel.cur[s]) { sel.cur[s] = c; AU().sfx('select'); }
@@ -5995,7 +6164,7 @@
     for (let i = 0; i < CH.length; i++) {
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (CH[i].id === 'wiz' ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
+      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (['wiz', 'bri', 'pin', 'mag'].includes(CH[i].id) ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
       ctx.restore();
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
@@ -6025,7 +6194,7 @@
       const mv = C.mv, rows = moveRows(mv);
       for (let k = 0; k < rows.length; k++) {
         txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left');
+        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
       if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
@@ -6035,7 +6204,7 @@
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     const pick = CH[sel.cur[selWho()]];
-    if (pick) {
+    if (pick && pick.mv.sb) {
       txt(ctx, M[pick.mv.sb].nm + ' / 30 GAS', 640, 627, 18, GAS, 'center');
       txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
     }
@@ -6077,7 +6246,7 @@
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       // speed afterimages go straight onto the screen so they stay see-through
       if (Math.abs(f.vx) > 10) for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
-      if (f.mv === 'vip_sb' && f.t >= 8 && f.t <= 14) hide = true;
+      if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
         const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
@@ -6129,7 +6298,7 @@
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
         const rows = moveRows(mv);
-        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
+        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
       }
       if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');

@@ -48,6 +48,18 @@
   LOOK.pep = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
     ribbons: [{ at: 'neck', n: 7, seg: 11, w0: 20, w1: 34, col: '#ee2222', tip: '#ffcc22' }] };
 
+  LOOK.pin = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', top: 'suit', coat: '#aa4422', ua: '#ffcc77', fa: '#ffcc77',
+    pants: '#336699', shin: '#773311', foot: '#994422', band: '#ffcc33', fist: '#663311', belt: '#ffcc33',
+    ribbons: [{ at: 'neck', n: 5, seg: 9, w0: 14, w1: 5, col: '#ee3311' }] };
+  LOOK.bri = { ...LOOK.gas, bd: MALE, hairStyle: 'bald', coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
+    pants: '#334455', acc: '#cc2233', belt: '#aa1122', band: '#ee3344', ribbons: [] };
+  LOOK.sku = { ...LOOK.vip, skin: '#333344', hairStyle: 'bald', coat: '#222233', ua: '#333344', fa: '#eeeeff',
+    acc: '#ff66bb', belt: '#ff66bb', band: '#ff66bb', pants: '#333344', ribbons: [] };
+  LOOK.hon = { ...LOOK.kir, skin: '#ffeeee', hairStyle: 'bald', bd: { ...FEM, foot: 28, fist: 10 }, top: 'suit',
+    coat: '#ff3377', pants: '#33bbcc', shin: '#ffcc22', foot: '#ff2233', fist: '#ffffee', belt: '#ffee22', ribbons: [] };
+  LOOK.mag = { ...LOOK.tit, skin: '#554466', hairStyle: 'bald', th: '#443355', pants: '#332244', shin: '#772233',
+    foot: '#442233', fist: '#ff6622', band: '#ffcc22', belt: '#ff4422', ribbons: [] };
+
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
@@ -134,11 +146,11 @@
     }
   }
   // Recovery and windup timings track the active frames in sim.js.
-  A.rex_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
-  A.gas_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
-  A.vip_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
-  A.kir_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
-  A.tit_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
+  A.pin_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
+  A.bri_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
+  A.sku_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
+  A.hon_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
+  A.mag_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
   A.hip_sb = { k: [[0,'stance'],[10,'charge'],[15,'belch'],[25,'belch'],[41,'stance']] };
   A.bee_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootF'],[20,'tootC'],[23,'tootUp'],[40,'stance']] };
   A.bot_sb = { k: [[0,'stance'],[6,'block'],[19,'jab'],[32,'stance']] };
@@ -146,6 +158,10 @@
   A.bee_sx = { k: [[0,'stance'],[15,'charge'],[20,'blast'],[39,'win1'],[60,'swing'],[94,'stance']] };
   A.bot_sx = { k: [[0,'stance'],[12,'jab'],[44,'charge'],[49,'blast'],[71,'blast'],[94,'stance']] };
   A.pep_sx = { k: [[0,'stance'],[15,'flex'],[21,'slam'],[32,'slam'],[54,'rocket'],[91,'stance']] };
+  A.pin_sx = A.bri_sx = { k: [[0,'stance'],[13,'tootC'],[20,'tootF'],[40,'tootUp'],[60,'tootF'],[75,'toot'],[94,'stance']] };
+  A.sku_sx = { k: [[0,'stance'],[13,'tuck'],[20,'blast'],[51,'spin'],[76,'flex'],[94,'stance']], spin: [22,60] };
+  A.hon_sx = { k: [[0,'stance'],[13,'charge'],[20,'swing'],[42,'win1'],[58,'win2'],[94,'stance']] };
+  A.mag_sx = { k: [[0,'stance'],[13,'charge'],[20,'rocket'],[58,'rocket'],[65,'slam'],[94,'stance']] };
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
@@ -324,9 +340,18 @@
     if (id === 'bot') {
       disc(c, cx, cy, 11, '#113355', 1, true);
       disc(c, cx, cy, 6, '#55ffff', 1, true);
-    } else if (id === 'kir') {
-      line(c, {x:cx-4,y:cy-2}, {x:cx,y:cy+2}, '#114455', 3);
-      line(c, {x:cx,y:cy+2}, {x:cx+4,y:cy-2}, '#114455', 3);
+    } else if (id === 'hon') {
+      disc(c, cx, cy, 5, '#ffcc22', 1, true);
+    } else if (id === 'pin') {
+      const badge = [];
+      for (let i=0;i<10;i++) {
+        const a = Math.PI*i/5 - Math.PI/2, r = i%2 ? 5 : 11;
+        badge.push({x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)});
+      }
+      poly(c,badge); fs(c,'#ffcc33');
+    } else if (id === 'mag') {
+      for (const sign of [-1,1]) line(c,{x:cx+sign*11,y:cy-9},{x:cx,y:cy+4},'#ff6622',4);
+      line(c,{x:cx,y:cy+4},{x:cx+3,y:cy+13},'#ffbb22',3);
     } else if (id === 'wiz') {
       disc(c, cx, cy, 8, '#ffcc33', 1, true);
       disc(c, cx, cy, 4.5, '#33ffee', 1, true);
@@ -367,6 +392,22 @@
     } else if (id === 'wiz') {
       band(c, kn, an, 0.06, 0.36, s0, '#552288', k, hi);
       band(c, kn, an, 0.12, 0.23, s0 + 1, '#ffcc33', k, hi);
+    }
+    if (id === 'pin') {
+      band(c, kn, an, .13, .30, s0 + 1, '#bb6633', k, hi);
+      disc(c, an.x - 9, an.y, 5, '#ffcc33', k, hi);
+    } else if (id === 'bri') {
+      for (const u of [.24,.54,.84]) band(c, hip, kn, u, u + .12, r0 * (1.08 - u*.27), '#667799', k, hi);
+    } else if (id === 'hon') {
+      for (const u of [.15,.46,.77]) band(c, kn, an, u, u + .15, s0 * (1.05 - u*.28), '#ff3377', k, hi);
+      if (!dark) for (const u of [.25,.60]) { const spot = lerpP(hip,kn,u); disc(c,spot.x,spot.y,4,'#ffdd33',k,hi); }
+    } else if (id === 'sku') {
+      along(c,hip,kn,.12,.92,2,shade('#eeeeff',k),4);
+      band(c,kn,an,.16,.3,s0,'#ff55bb',k,hi);
+    } else if (id === 'mag') {
+      const p = bonePoint(hip,kn,bd.TH);
+      for (const [a,b] of [[p(.16,6),p(.42,-4)],[p(.42,-4),p(.56,3)],[p(.56,3),p(.82,-6)]])
+        line(c,a,b,shade('#ff8822',k),4);
     }
     drawBoot(c, an, toe, bd.rSH[1] * 1.08, L.foot, k, hi);
   }
@@ -442,7 +483,41 @@
       const points = pts.map(([x, y]) => ({ x, y }));
       tone(c, (u, v) => poly(c, points, u, v), color, 1, 5, true);
     }
-    if (id === 'hip') {
+    if (id === 'pin') {
+      oval(0, 0, 18, 19, '#cc5533');
+      oval(11, 9, 11, 7, '#ff9966');
+      oval(6,-2,5,6,ice); oval(10,-1,2,3,OUT);
+      shape('#aa5522', [-20,-11],[-16,-31],[-7,-26],[10,-30],[18,-9]);
+      shape('#773311', [-34,-18],[-18,-14],[19,-15],[32,-22],[26,-8],[0,-6],[-25,-8]);
+      oval(1,-15,5,5,gold);
+      shape('#552211', [-2,5],[10,3],[25,8],[16,11],[10,7],[4,11],[-5,9]);
+    } else if (id === 'bri') {
+      shape(ice, [-16,-8],[-19,-33],[18,-33],[15,-7]);
+      for (const x of [-15, 14, 0]) oval(x, x ? -29 : -35, 12, 12, '#ffffff');
+      shape('#dd2233', [-15,-14],[16,-14],[15,-8],[-15,-8]);
+      oval(15,3,6,5,'#ff9977');
+      for (const x of [5,19]) oval(x,9,9,4,'#442211');
+    } else if (id === 'sku') {
+      for (const x of [-14,11]) { oval(x,-14,9,10,'#222233'); oval(x,-14,5,6,pink); }
+      oval(0,0,19,17,'#222233');
+      shape(ice, [-13,-17],[-7,-24],[7,-15],[10,-4],[0,-11]);
+      oval(12,7,13,8,ice); oval(23,3,5,4,OUT);
+      oval(7,-3,6,5,'#eeff55'); oval(10,-3,2,3,OUT);
+      shape('#ff55bb', [-18,11],[-3,16],[13,14],[6,23],[-12,21]);
+    } else if (id === 'hon') {
+      for (const [x,y] of [[-18,-3],[-18,-15],[-6,-20],[8,-18]]) oval(x,y,10,10,'#ff3388');
+      shape(gold, [-15,-23],[-10,-39],[2,-23]); oval(-10,-39,4,4,'#55ffff');
+      oval(6,-3,5,7,'#44ddff'); oval(8,-3,2,4,OUT);
+      oval(8,11,9,5,'#cc1144'); oval(19,2,8,8,'#ff2222');
+      oval(21,-1,2,2,ice);
+    } else if (id === 'mag') {
+      shape('#443355', [-25,-4],[-16,-25],[12,-26],[26,-6],[20,16],[-7,18]);
+      shape('#ff5511', [-16,-23],[-19,-37],[-8,-31],[0,-44],[5,-32],[17,-37],[12,-23]);
+      oval(-2,-23,17,5,gold);
+      shape('#ff5522', [-18,-23],[0,-21],[-8,-13],[-7,-4],[-14,-11]);
+      shape('#ffee44', [-6,-9],[11,-3],[23,-10],[16,1],[6,3]);
+      shape('#ff8822', [0,10],[5,6],[10,9],[16,5],[21,10],[17,14],[8,12]);
+    } else if (id === 'hip') {
       const open = expr === 's';
       oval(-12, -16, 7, 8, '#8877aa'); oval(10, -17, 6, 7, '#8877aa');
       oval(-11, -16, 3, 4, pink);
@@ -494,32 +569,21 @@
     return (t, n) => ({ x: a.x + dx * t - dy * n / length, y: a.y + dy * t + dx * n / length });
   }
   const torsoPoint = (J, bd) => bonePoint(J.hip, J.sh, bd.T);
-  const details = { rex: duelists, gas: duelists, vip: operatives, kir: operatives,
-    tit: heavies, hip: heavies, bee: royals, wiz: royals, bot: showmen, pep: showmen };
+  const details = { pin: duelists, bri: duelists, sku: operatives, hon: operatives,
+    mag: heavies, hip: heavies, bee: royals, wiz: royals, bot: showmen, pep: showmen };
   function detail(c, L, J, layer, tick) {
+    if (!details[L.id]) return;
     c.save();
-    if (details[L.id]) details[L.id](c, L, J, layer, tick);
+    details[L.id](c, L, J, layer, tick);
     c.restore();
   }
 
   function duelists(c, L, J, layer, tick) {
     const shape = (color, pts) => { poly(c, pts.map(p => Array.isArray(p) ? { x: p[0], y: p[1] } : p)); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
-    if (layer === 'head') {
-      if (L.id === 'rex') {
-        // A tied headband rides across the hairline, above the brow.
-        shape('#cc3322', [[-15,-11],[-10,-15],[3,-14],[10,-11],[8,-8],[-3,-10],[-13,-7]]);
-        line(c, {x:-12,y:-12}, {x:3,y:-12}, '#ff8855', 2);
-        shape('#ee5533', [[-15,-10],[-20,-12],[-23,-8],[-19,-6],[-16,-7]]);
-      } else {
-        // A small gold clasp pins the powdered hair above the ear.
-        shape('#ddaa33', [[-16,-9],[-11,-11],[-8,-7],[-11,-4],[-16,-5]]);
-        line(c, {x:-14,y:-8}, {x:-10,y:-7}, '#fff0aa', 2);
-      }
-      return;
-    }
+    if (layer === 'head') return;
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (L.id === 'rex') {
+      if (L.id === 'pin') {
         // Leather shoulder harness, with a metal keeper and torn sash ends.
         shape('#773322', [p(.99,-13),p(1.04,-7),p(.30,11),p(.27,5)]);
         line(c, p(.94,-10), p(.35,7), '#cc7755', 2);
@@ -538,38 +602,26 @@
     } else if (layer === 'front') {
       // Cuff bands follow the animated forearm rather than the torso.
       const p = bonePoint(J.fe, J.fh, L.bd.FA);
-      const color = L.id === 'rex' ? '#f0d4a2' : '#e4b53e';
+      const color = L.id === 'pin' ? '#f0d4a2' : '#e4b53e';
       shape(color, [p(.68,-7),p(.82,-7),p(.82,7),p(.68,7)]);
-      line(c, p(.73,-6), p(.73,6), L.id === 'rex' ? '#a77b54' : '#fff0aa', 2);
-      if (L.id === 'rex') line(c, p(.79,-6), p(.79,6), '#a77b54', 2);
+      line(c, p(.73,-6), p(.73,6), L.id === 'pin' ? '#a77b54' : '#fff0aa', 2);
+      if (L.id === 'pin') line(c, p(.79,-6), p(.79,6), '#a77b54', 2);
     }
   }
 
   function operatives(c, L, J, layer, tick) {
-    const vip = L.id === 'vip', bd = L.bd;
+    const skunk = L.id === 'sku', bd = L.bd;
     const shape = (pts, color) => { poly(c, pts); c.fillStyle = color; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); };
-    if (layer === 'head') {
-      if (vip) {
-        // A bright clasp holds her high ponytail in place.
-        shape([{x:-14,y:-13},{x:-6,y:-17},{x:-3,y:-11},{x:-12,y:-8}], '#b8f43c');
-        line(c, {x:-12,y:-12}, {x:-7,y:-14}, '#eeff99', 2);
-      } else {
-        // Tactical headband and its small metal fastener.
-        shape([{x:-15,y:-8},{x:-10,y:-12},{x:7,y:-13},{x:11,y:-9},{x:-5,y:-8}], '#56693a');
-        line(c, {x:-10,y:-10}, {x:7,y:-11}, '#aabb77', 2);
-        c.fillStyle = '#40d8e0'; c.fillRect(-9, -11, 4, 3);
-      }
-      return;
-    }
+    if (layer === 'head') return;
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (vip) {
+      if (skunk) {
         // Angular neon piping and a snake-shaped chest badge.
-        line(c, p(.83,-8), p(.46,3), '#b8f43c', 3);
-        line(c, p(.46,3), p(.25,-5), '#b8f43c', 3);
+        line(c, p(.83,-8), p(.46,3), '#ff77cc', 3);
+        line(c, p(.46,3), p(.25,-5), '#ff77cc', 3);
         shape([p(.80,6),p(.74,11),p(.65,7),p(.70,2)], '#20152e');
-        line(c, p(.76,7), p(.70,6), '#d9ff66', 2);
-        line(c, p(.10,-10), p(.10,10), '#e1ff77', 2);
+        line(c, p(.76,7), p(.70,6), '#ffbbbb', 2);
+        line(c, p(.10,-10), p(.10,10), '#ffeeff', 2);
       } else {
         // Diagonal harness with a turquoise insignia and field pouches.
         line(c, p(.90,-9), p(.20,9), '#292b22', 7);
@@ -583,9 +635,9 @@
       return;
     }
     if (layer === 'front') {
-      if (vip) {
-        band(c, J.fe, J.fh, .48, .60, bd.rFA[0]+.4, '#b8f43c', 1, true);
-        along(c, J.fe, J.fh, .64, .90, 0, '#d9ff66', 2);
+      if (skunk) {
+        band(c, J.fe, J.fh, .48, .60, bd.rFA[0]+.4, '#ff77cc', 1, true);
+        along(c, J.fe, J.fh, .64, .90, 0, '#ffbbbb', 2);
       } else {
         band(c, J.fe, J.fh, .42, .56, bd.rFA[0]+.5, '#403a2a', 1, true);
         const q = lerpP(J.fe, J.fh, .49);
@@ -595,15 +647,10 @@
   }
 
   function heavies(c, L, J, layer, tick) {
-    const titan = L.id === 'tit', gold = '#ffcc44';
+    const volcano = L.id === 'mag', gold = '#ffcc44';
     const shape = (points, color) => { poly(c, points); c.lineWidth = 2; fs(c, color); };
     if (layer === 'head') {
-      if (titan) {
-        // A narrow champion's circlet leaves the face and expression readable.
-        shape([{x:-13,y:-11},{x:-11,y:-16},{x:7,y:-17},{x:14,y:-12},{x:12,y:-9}], gold);
-        shape([{x:-1,y:-17},{x:4,y:-21},{x:9,y:-16},{x:4,y:-12}], '#bb3344');
-        c.fillStyle = '#ffee99'; c.fillRect(2, -18, 3, 3);
-      } else {
+      if (!volcano) {
         // Little ringmaster cap sits above the hippo's eyes and ears.
         shape([{x:-10,y:-19},{x:-8,y:-29},{x:5,y:-30},{x:9,y:-20}], '#225577');
         shape([{x:-14,y:-21},{x:12,y:-22},{x:14,y:-18},{x:-14,y:-17}], '#ff6644');
@@ -613,7 +660,7 @@
     }
     if (layer === 'body') {
       const p = torsoPoint(J, L.bd);
-      if (titan) {
+      if (volcano) {
         // A diagonal leather harness with gold edging and an inset medallion.
         shape([p(1.04,-14),p(1.03,-5),p(0.23,19),p(0.2,10)], '#772233');
         line(c,p(1.02,-12),p(0.23,12),gold,2.5);
@@ -630,7 +677,7 @@
       }
     } else if (layer === 'front') {
       // Joint-relative trim follows the moving forearm and front shin.
-      if (titan) {
+      if (volcano) {
         band(c,J.fe,J.fh,0.56,0.88,11,'#773344',1,true);
         along(c,J.fe,J.fh,0.60,0.84,0,gold,3);
         const q=lerpP(J.fk,J.fa,0.32); disc(c,q.x,q.y,6,'#ffee88',1,true);
@@ -804,7 +851,7 @@
     const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
-    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
+    if (id === 'hip' || id === 'bot' || id === 'pep' || id === 'sku' || id === 'mag' || id === 'pin') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
     // hair behind the head
     if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
@@ -872,7 +919,7 @@
       c.beginPath(); c.ellipse(r * 0.5, -r * 0.82, r * 0.4, r * 0.3, -0.1, 0, 7); fs(c, L.acc);
       c.fillStyle = '#ffffff'; c.fillRect(r * 0.42, -r * 0.98, r * 0.22, r * 0.12);
     }
-    if (id === 'wiz' || id === 'bee') costume(c, id, expr);
+    if (id === 'wiz' || id === 'bee' || id === 'bri' || id === 'hon') costume(c, id, expr);
     detail(c, L, J, 'head', tick);
     c.restore();
   }
@@ -972,6 +1019,15 @@
     c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
+    if (L.id === 'sku') {
+      // A plumed, striped tail sweeps up behind the hips.
+      c.save(); c.translate(J.hip.x, J.hip.y); c.rotate(0.09 * Math.sin((o.tick || 0) * 0.13));
+      for (const [width, col] of [[36, OUT], [31, '#333344'], [10, '#eeeeff']]) {
+        c.beginPath(); c.moveTo(-5, 0); c.bezierCurveTo(-75, 15, -30, -79, -79, -57);
+        c.strokeStyle = col; c.lineWidth = width; c.stroke();
+      }
+      c.restore();
+    }
     if (L.id === 'bee') {
       const flap = Math.sin(o.tick * 0.5) * 0.2;
       for (const angle of [0.3, 1.05]) {
