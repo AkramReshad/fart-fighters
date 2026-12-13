@@ -166,20 +166,117 @@
     spawn: [12, 17, 22].map(t => ({ t, k: 'shot', x: 40, y: 96, vx: 14, vy: (17 - t) * 0.4 })) });
   M.bee_ss = technique('vip_ss', 'BUZZ BY', { vel: [[6, 17, -5], [10, 17, 0], [24, 6, null]] });
   M.bee_sd = technique('vip_sd', 'HIVE LIFT', { gm: 0.87 });
-  M.bee_sx = technique('kir_sx', 'ROYAL SWARM', { gm: 0.95 });
 
   M.bot_sn = technique('rex_sn', 'FLOOR BUFFER', { spawn: [{ t: 20, k: 'quake', x: 48, y: 16, vx: 15 }] });
   M.bot_ss = technique('kir_ss', 'SKID MARK', { keep: 27 });
   M.bot_sd = technique('kir_sd', 'COOLANT LEAK', { spawn: [{ t: 8, k: 'cloud', x: 0, y: 52, vx: 0 }] });
-  M.bot_sx = technique('rex_sx', 'OVERLOAD', { armor: [8, 22] });
 
   M.pep_sn = technique('kir_sn', 'HOT SALSA', { spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 10, vy: -7 }] });
   M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { armor: [7, 14], cost: 30 });
   M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
-  M.pep_sx = technique('tit_sx', 'FIVE ALARM', { vel: [[30, 7, null]], keep: 48 });
+
+  // Away + fart. Each kit has an answer to a different spacing problem.
+  for (const c of CH) c.mv.sb = c.id + '_sb';
+  function signature(nm, t, w, extra) {
+    return { nm, cost: 30, sp: 1, dur: t + 26, ev: [{ t, k: 'fart', sz: 2, w }], ...extra };
+  }
+  M.rex_sb = signature('BEAN BALL', 13, 'BOING!', {
+    turn: [1, 30], vel: [[13, -6, null]], spawn: [{ t: 13, k: 'bean', x: 40, y: 88, vx: 12, vy: 6 }]
+  });
+  M.gas_sb = signature('CROISSANT', 16, 'HONK!', {
+    turn: [2, 29], spawn: [{ t: 16, k: 'crescent', x: 40, y: 96, vx: 17, vy: -2 }]
+  });
+  M.vip_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
+    dur: 43, inv: [7, 15], ghost: [7, 15],
+    hit: [hb(19, 23, 8, 60, 100, 84, 12, 23, 9, { hs: 8 })],
+    fn(S, f, o, t, i) {
+      if (t === 7) addProj(S, i, 'mist', f.x, GY - 100, 0, 0);
+      if (t !== 14) return;
+      const behind = o.x + f.f * 110;
+      f.x = behind < XL || behind > XR ? o.x - f.f * 110 : behind;
+      f.f = f.x > o.x ? -1 : 1;
+      S.ev.push({ k: 'puff', x: f.x, y: GY - 120, sz: 3 });
+    }
+  });
+  M.kir_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
+    low: 1, vel: [[11, -11, null]], keep: 20,
+    spawn: [{ t: 10, k: 'pad', x: 0, y: 12, vx: 0 }]
+  });
+  M.tit_sb = signature('FAULT LINE', 22, 'KRAK!', {
+    armor: [8, 21], fn(S, f, o, t, i) {
+      if (t === 22) {
+        S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
+        addProj(S, i, 'vent', o.x, GY, 0, 0);
+      }
+    }
+  });
+  M.wiz_sb = spell('ROYAL FLUSH', 30, 18, [['portal', 0, 0]]);
+  M.wiz_sb.fn = function (S, f, o, t, i) {
+    if (t === 18) addProj(S, i, 'throne', o.x, 184, 0, 0);
+  };
+  M.hip_sb = signature('BUBBLE LIFT', 15, 'PLOP!', {
+    vel: [[15, 5, null]], spawn: [{ t: 15, k: 'bubble', x: 42, y: 154, vx: 7, vy: 6 }],
+    ev: [{ t: 15, k: 'burp', sz: 2, w: 'GLURP!' }, { t: 15, k: 'fart', sz: 1, w: 'PIP!' }]
+  });
+  M.bee_sb = signature('HONEY HUNT', 14, 'BZZZT!', {
+    turn: [1, 34], spawn: [14, 22].map((t, n) => ({ t, k: 'drone', x: 42, y: 88, vx: 5, vy: n ? 6 : -9 }))
+  });
+  M.bot_sb = signature('RETURN CODE', 6, 'BEEP!', {
+    spawn: [{ t: 6, k: 'mirror', x: 46, y: 92, vx: 0 }]
+  });
+  M.pep_sb = signature('HOT RETREAT', 9, 'AY AY AY!', {
+    vel: [[9, -10, -12]], dur: 46,
+    spawn: [9, 16, 23].map(t => ({ t, k: 'chili', x: 23, y: 55, vx: 7, vy: 2 }))
+  });
+
+  // Three distinct finishers: converging swarm, magnetic crush and a traveling eruption.
+  M.bee_sx = { nm: 'HIVE MIND', cost: 100, sup: 1, dur: 94,
+    ev: [{ t: 18, k: 'fart', sz: 4, w: 'BUZZ OFF!' }],
+    fn(S, f, o, t, i) {
+      if (t < 18 || t > 60 || (t - 18) % 7) return;
+      const n = (t - 18) / 7, side = n % 2 ? -1 : 1;
+      addProj(S, i, 'swarm', o.x + side * 285, 130 + (n % 3) * 95, -side * 10, 8);
+    }
+  };
+  M.bot_sx = { nm: 'TRASH COMPACTOR', cost: 100, sup: 1, dur: 94, armor: [12, 44],
+    ev: [{ t: 12, k: 'fart', sz: 2, w: 'WHIRRR!' }, { t: 49, k: 'fart', sz: 5, w: 'EJECT!' }],
+    fn(S, f, o, t, i) {
+      if (t === 12) addProj(S, i, 'vacuum', f.x + f.f * 70, GY - 128, f.f, 0);
+      if (t >= 12 && t < 49 && !o.inv && Math.abs(f.x - o.x) > 105)
+        o.x += (f.x > o.x ? 1 : -1) * 13;
+      if (t === 40) addProj(S, i, 'scrap', f.x + f.f * 60, GY - 120, f.f * 12, 0);
+    }
+  };
+  M.pep_sx = { nm: 'RING OF FIRE', cost: 100, sup: 1, dur: 91,
+    ev: [{ t: 21, k: 'fart', sz: 5, w: 'MUY CALIENTE!' }],
+    fn(S, f, o, t, i) {
+      if (t < 21 || t > 61 || (t - 21) % 5) return;
+      const dx = 62 + (t - 21) * 17;
+      for (const dir of [-1, 1]) {
+        const x = f.x + dx * dir;
+        if (x >= XL - 50 && x <= XR + 50) addProj(S, i, 'inferno', x, GY, dir, 0);
+      }
+    }
+  };
 
   // ---------- projectiles ----------
   const PK = {
+    bean: { w: 58, h: 45, life: 115, d: 12, st: 20, kb: 10, hits: 1, hs: 7, grav: 0.55 },
+    crescent: { w: 75, h: 58, life: 88, d: 7, st: 17, kb: 4, hits: 2, cdm: 24, hs: 5 },
+    mist: { w: 120, h: 200, life: 32, d: 0, hits: 0, nocl: 1 },
+    pad: { w: 100, h: 35, life: 205, d: 12, st: 18, kb: 5, hits: 1, la: -17, hs: 9, nocl: 1, lv: 'l' },
+    vent: { w: 125, h: 0, life: 52, d: 15, st: 22, kb: 6, hits: 1, la: -16, hs: 8, nocl: 1 },
+    portal: { w: 52, h: 86, life: 23, d: 0, hits: 0, nocl: 1 },
+    throne: { w: 108, h: 108, life: 65, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
+    bubble: { w: 94, h: 94, life: 116, d: 10, st: 18, kb: 3, hits: 1, la: -21, hs: 8, grav: -0.16 },
+    drone: { w: 49, h: 36, life: 101, d: 6, st: 16, kb: 4, hits: 1, hs: 4 },
+    mirror: { w: 36, h: 264, life: 47, d: 8, st: 14, kb: 17, hits: 1, hs: 6, nocl: 1 },
+    chili: { w: 43, h: 55, life: 50, d: 5, st: 12, kb: 4, hits: 1, grav: 0.85, hs: 4 },
+    flame: { w: 86, h: 120, life: 46, d: 5, st: 14, kb: 6, hits: 1, hs: 4, nocl: 1 },
+    swarm: { w: 65, h: 54, life: 80, d: 6, st: 17, kb: 2, hits: 1, hs: 4, sup: 1 },
+    vacuum: { w: 0, h: 0, life: 37, d: 0, hits: 0, nocl: 1 },
+    scrap: { w: 200, h: 224, life: 42, d: 34, st: 28, kb: 28, hits: 1, la: -14, hs: 14, sup: 1, eat: 1 },
+    inferno: { w: 148, h: 0, life: 22, d: 6, st: 18, kb: 15, hits: 1, hs: 5, sup: 1, nocl: 1 },
     ball: { w: 56, h: 56, life: 120, d: 10, st: 22, kb: 9, hits: 1, hs: 7 },
     wave: { w: 46, h: 124, life: 84, d: 8, st: 20, kb: 8, hits: 1, hs: 6 },
     shot: { w: 30, h: 30, life: 70, d: 5, st: 15, kb: 5, hits: 1, hs: 4 },
@@ -300,7 +397,8 @@
       startMove(S, f, 'dud', i); return true;
     }
     if (bp & B.S) {
-      const id = (inp & B.D) ? C.mv.sd : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
+      const away = f.f > 0 ? B.L : B.R;
+      const id = (inp & B.D) ? C.mv.sd : (inp & away) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
       if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
@@ -425,6 +523,38 @@
     for (let n = 0; n < pr.length; n++) {
       const p = pr[n], d = PK[p.k], own = S.f[p.o], def = S.f[1 - p.o];
       p.t++; p.life--; if (p.cd > 0) p.cd--;
+      if (p.k === 'scrap' && p.t <= 9) {
+        if (own.mv !== 'bot_sx') p.life = 0;
+        continue;
+      }
+      if (p.k === 'crescent') {
+        if (p.t === 33) p.vy = 3;
+        if (p.t >= 33) p.vx = (own.x - p.x) / Math.max(1, 70 - p.t);
+        if (p.t >= 70) { p.life = 0; continue; }
+      } else if (p.k === 'drone' || p.k === 'swarm') {
+        const speed = p.k === 'swarm' ? 15 : 10;
+        const aim = delta => Math.max(-speed, Math.min(speed, delta * 0.12));
+        p.vx += (aim(def.x - p.x) - p.vx) * 0.15;
+        p.vy += (aim(def.y - 118 - p.y) - p.vy) * 0.15;
+      } else if (p.k === 'mirror') {
+        for (const q of pr) {
+          if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
+          if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
+          q.vx *= -1; q.o = p.o; q.cd = 0;
+          S.ev.push({ k: 'armor', x: q.x, y: q.y });
+        }
+      } else if (p.k === 'pad' && p.t < 17) {
+        continue; // Let the planter slide clear before the cushion arms.
+      } else if (p.k === 'throne' && p.t > 19) {
+        p.vy += 1.35;
+      } else if (p.k === 'vent' || p.k === 'inferno') {
+        const age = p.t - (p.k === 'vent' ? 31 : 4);
+        if (age <= 0) continue;
+        p.h = Math.min(320, age * 42, p.life * 40);
+        p.y = GY - p.h / 2;
+      } else if (p.k === 'vacuum' && own.mv !== 'bot_sx') {
+        p.life = 0; continue;
+      }
       if (p.k === 'beam') {
         if (own.st !== 'atk') { p.life = 0; continue; }
         const origin = M[own.mv].origin, sc = CH[own.ch].sc;
@@ -435,6 +565,13 @@
       } else {
         if (d.grav) p.vy += d.grav;
         p.x += p.vx; p.y += p.vy;
+        if (p.k === 'bean' && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if (p.k === 'chili' && p.y >= GY - 26) {
+          p.life = 0; addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0); continue;
+        }
+        if (p.k === 'throne' && p.y >= GY - 54) {
+          p.life = 0; S.ev.push({ k: 'slam', x: p.x, y: GY, sz: 2 }); continue;
+        }
         if (p.k === 'nade' && p.y >= GY - 14) { explode(S, p); continue; }
         if (p.k === 'bomb' && p.y >= GY - 20) { p.life = 0; addProj(S, p.o, 'boom', p.x, GY - 100, 0, 0); S.ev.push({ k: 'boom', x: p.x, y: GY - 30 }); continue; }
         if (p.x < -380 || p.x > W + 380) { p.life = 0; continue; }
@@ -445,7 +582,7 @@
           const dir = p.vx > 0 ? 1 : p.vx < 0 ? -1 : (def.x >= p.x ? 1 : -1);
           const last = p.hits === 1;
           const h = { d: d.d, st: d.st, kb: d.kb, la: (d.hits > 1 && !last) ? 0 : (d.la || 0), kd: (d.hits > 1 && !last) ? 0 : (d.kd || 0),
-            hs: d.hs, lv: 'm', sp: 1, sup: d.sup, soft: d.soft };
+            hs: d.hs, lv: d.lv || 'm', sp: 1, sup: d.sup, soft: d.soft };
           if (p.k === 'beam' && last) { h.kd = 1; h.la = -10; h.kb = 14; }
           const cx = Math.max(box[0], Math.min(def.x, box[0] + box[2]));
           const r = hitF(S, p.o, h, { dir: dir, x: cx, y: def.y - 95 * CH[def.ch].sc, proj: 1 });
@@ -460,6 +597,7 @@
     // projectile clashes
     for (let a = 0; a < pr.length; a++) for (let b = a + 1; b < pr.length; b++) {
       const p = pr[a], q = pr[b];
+      if ((p.k === 'scrap' && p.t <= 9) || (q.k === 'scrap' && q.t <= 9)) continue;
       if (p.o === q.o || p.life <= 0 || q.life <= 0) continue;
       const dp = PK[p.k], dq = PK[q.k];
       if ((dp.nocl && !dp.eat) || (dq.nocl && !dq.eat)) continue;

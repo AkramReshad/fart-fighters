@@ -4,13 +4,14 @@ const { B, CH, M, newMatch, step } = globalThis.FF.sim;
 
 assert.equal(new Set(CH.map(c => c.id)).size, CH.length);
 for (const [ch, fighter] of CH.entries()) {
-  for (const [slot, input] of Object.entries({ sn: B.S, ss: B.R | B.S, sd: B.D | B.S, sx: B.X })) {
+  for (const [slot, input] of Object.entries({ sn: B.S, ss: B.R | B.S, sb: B.L | B.S, sd: B.D | B.S, sx: B.X })) {
     for (const side of [0, 1]) {
       const S = newMatch(side ? 0 : ch, side ? ch : 0, 0);
       const f = S.f[side], id = fighter.mv[slot], move = M[id];
       S.phase = 'fight';
       f.mt = 100;
-      step(S, side ? 0 : input, side ? input : 0);
+      const mirrored = slot === 'ss' ? B.L | B.S : slot === 'sb' ? B.R | B.S : input;
+      step(S, side ? 0 : input, side ? mirrored : 0);
       assert.equal(f.mv, id);
       assert.equal(f.mt, 100 - move.cost);
       let fired = false;
@@ -35,3 +36,47 @@ for (const [ch, fighter] of CH.entries()) {
   }
 }
 console.log('All roster moves passed in both directions.');
+
+// Check interactions, including the delayed effects that outlive their caster's pose.
+function signature(id, distance = 360, input = B.L | B.S) {
+  const S = newMatch(CH.findIndex(c => c.id === id), 0, 0);
+  S.phase = 'fight';
+  S.f[0].x = 350; S.f[1].x = 350 + distance;
+  S.f[0].mt = 100;
+  step(S, input, 0);
+  return S;
+}
+function run(S, frames, opponent = 0) {
+  for (let t = 0; t < frames; t++) step(S, 0, opponent);
+  return S;
+}
+const swap = run(signature('vip'), 16);
+assert(swap.f[0].x > swap.f[1].x && swap.f[0].f === -1);
+const trap = run(signature('kir', 170), 40);
+assert.equal(trap.f[1].hp, 100);
+run(trap, 35, B.L);
+assert(trap.f[1].hp < 100 && trap.f[1].y < FF.sim.GY);
+const mirror = signature('bot', 310);
+step(mirror, 0, B.S);
+run(mirror, 70);
+assert.equal(mirror.f[0].hp, 100);
+assert(mirror.f[1].hp < 100);
+const pastry = run(signature('gas', 220), 90);
+assert(pastry.f[1].hp < 90);
+for (const id of ['wiz', 'tit']) {
+  const hazard = run(signature(id), 24);
+  assert.equal(hazard.f[1].hp, 100);
+  const dodge = FF.sim.snapshot(hazard);
+  run(hazard, 55);
+  run(dodge, 55, B.L);
+  assert(hazard.f[1].hp < 100, id);
+  assert.equal(dodge.f[1].hp, 100, id);
+}
+for (const id of ['bee', 'bot', 'pep']) {
+  const superMove = signature(id, 360, B.X);
+  const copy = FF.sim.snapshot(superMove);
+  run(superMove, 230); run(copy, 230);
+  assert(superMove.f[1].hp < 80 && superMove.f[1].hp > 55, id);
+  assert.deepEqual(FF.sim.snapshot(superMove), FF.sim.snapshot(copy));
+}
+console.log('Traps, reflection, cross-up, return hits, dodging and supers passed.');

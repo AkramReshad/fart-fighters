@@ -254,20 +254,117 @@
     spawn: [12, 17, 22].map(t => ({ t, k: 'shot', x: 40, y: 96, vx: 14, vy: (17 - t) * 0.4 })) });
   M.bee_ss = technique('vip_ss', 'BUZZ BY', { vel: [[6, 17, -5], [10, 17, 0], [24, 6, null]] });
   M.bee_sd = technique('vip_sd', 'HIVE LIFT', { gm: 0.87 });
-  M.bee_sx = technique('kir_sx', 'ROYAL SWARM', { gm: 0.95 });
 
   M.bot_sn = technique('rex_sn', 'FLOOR BUFFER', { spawn: [{ t: 20, k: 'quake', x: 48, y: 16, vx: 15 }] });
   M.bot_ss = technique('kir_ss', 'SKID MARK', { keep: 27 });
   M.bot_sd = technique('kir_sd', 'COOLANT LEAK', { spawn: [{ t: 8, k: 'cloud', x: 0, y: 52, vx: 0 }] });
-  M.bot_sx = technique('rex_sx', 'OVERLOAD', { armor: [8, 22] });
 
   M.pep_sn = technique('kir_sn', 'HOT SALSA', { spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 10, vy: -7 }] });
   M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { armor: [7, 14], cost: 30 });
   M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
-  M.pep_sx = technique('tit_sx', 'FIVE ALARM', { vel: [[30, 7, null]], keep: 48 });
+
+  // Away + fart. Each kit has an answer to a different spacing problem.
+  for (const c of CH) c.mv.sb = c.id + '_sb';
+  function signature(nm, t, w, extra) {
+    return { nm, cost: 30, sp: 1, dur: t + 26, ev: [{ t, k: 'fart', sz: 2, w }], ...extra };
+  }
+  M.rex_sb = signature('BEAN BALL', 13, 'BOING!', {
+    turn: [1, 30], vel: [[13, -6, null]], spawn: [{ t: 13, k: 'bean', x: 40, y: 88, vx: 12, vy: 6 }]
+  });
+  M.gas_sb = signature('CROISSANT', 16, 'HONK!', {
+    turn: [2, 29], spawn: [{ t: 16, k: 'crescent', x: 40, y: 96, vx: 17, vy: -2 }]
+  });
+  M.vip_sb = signature('SMOKE SWAP', 7, 'PSSST!', {
+    dur: 43, inv: [7, 15], ghost: [7, 15],
+    hit: [hb(19, 23, 8, 60, 100, 84, 12, 23, 9, { hs: 8 })],
+    fn(S, f, o, t, i) {
+      if (t === 7) addProj(S, i, 'mist', f.x, GY - 100, 0, 0);
+      if (t !== 14) return;
+      const behind = o.x + f.f * 110;
+      f.x = behind < XL || behind > XR ? o.x - f.f * 110 : behind;
+      f.f = f.x > o.x ? -1 : 1;
+      S.ev.push({ k: 'puff', x: f.x, y: GY - 120, sz: 3 });
+    }
+  });
+  M.kir_sb = signature('WHOOPIE TRAP', 10, 'CHK!', {
+    low: 1, vel: [[11, -11, null]], keep: 20,
+    spawn: [{ t: 10, k: 'pad', x: 0, y: 12, vx: 0 }]
+  });
+  M.tit_sb = signature('FAULT LINE', 22, 'KRAK!', {
+    armor: [8, 21], fn(S, f, o, t, i) {
+      if (t === 22) {
+        S.ev.push({ k: 'slam', x: f.x, y: GY, sz: 2 });
+        addProj(S, i, 'vent', o.x, GY, 0, 0);
+      }
+    }
+  });
+  M.wiz_sb = spell('ROYAL FLUSH', 30, 18, [['portal', 0, 0]]);
+  M.wiz_sb.fn = function (S, f, o, t, i) {
+    if (t === 18) addProj(S, i, 'throne', o.x, 184, 0, 0);
+  };
+  M.hip_sb = signature('BUBBLE LIFT', 15, 'PLOP!', {
+    vel: [[15, 5, null]], spawn: [{ t: 15, k: 'bubble', x: 42, y: 154, vx: 7, vy: 6 }],
+    ev: [{ t: 15, k: 'burp', sz: 2, w: 'GLURP!' }, { t: 15, k: 'fart', sz: 1, w: 'PIP!' }]
+  });
+  M.bee_sb = signature('HONEY HUNT', 14, 'BZZZT!', {
+    turn: [1, 34], spawn: [14, 22].map((t, n) => ({ t, k: 'drone', x: 42, y: 88, vx: 5, vy: n ? 6 : -9 }))
+  });
+  M.bot_sb = signature('RETURN CODE', 6, 'BEEP!', {
+    spawn: [{ t: 6, k: 'mirror', x: 46, y: 92, vx: 0 }]
+  });
+  M.pep_sb = signature('HOT RETREAT', 9, 'AY AY AY!', {
+    vel: [[9, -10, -12]], dur: 46,
+    spawn: [9, 16, 23].map(t => ({ t, k: 'chili', x: 23, y: 55, vx: 7, vy: 2 }))
+  });
+
+  // Three distinct finishers: converging swarm, magnetic crush and a traveling eruption.
+  M.bee_sx = { nm: 'HIVE MIND', cost: 100, sup: 1, dur: 94,
+    ev: [{ t: 18, k: 'fart', sz: 4, w: 'BUZZ OFF!' }],
+    fn(S, f, o, t, i) {
+      if (t < 18 || t > 60 || (t - 18) % 7) return;
+      const n = (t - 18) / 7, side = n % 2 ? -1 : 1;
+      addProj(S, i, 'swarm', o.x + side * 285, 130 + (n % 3) * 95, -side * 10, 8);
+    }
+  };
+  M.bot_sx = { nm: 'TRASH COMPACTOR', cost: 100, sup: 1, dur: 94, armor: [12, 44],
+    ev: [{ t: 12, k: 'fart', sz: 2, w: 'WHIRRR!' }, { t: 49, k: 'fart', sz: 5, w: 'EJECT!' }],
+    fn(S, f, o, t, i) {
+      if (t === 12) addProj(S, i, 'vacuum', f.x + f.f * 70, GY - 128, f.f, 0);
+      if (t >= 12 && t < 49 && !o.inv && Math.abs(f.x - o.x) > 105)
+        o.x += (f.x > o.x ? 1 : -1) * 13;
+      if (t === 40) addProj(S, i, 'scrap', f.x + f.f * 60, GY - 120, f.f * 12, 0);
+    }
+  };
+  M.pep_sx = { nm: 'RING OF FIRE', cost: 100, sup: 1, dur: 91,
+    ev: [{ t: 21, k: 'fart', sz: 5, w: 'MUY CALIENTE!' }],
+    fn(S, f, o, t, i) {
+      if (t < 21 || t > 61 || (t - 21) % 5) return;
+      const dx = 62 + (t - 21) * 17;
+      for (const dir of [-1, 1]) {
+        const x = f.x + dx * dir;
+        if (x >= XL - 50 && x <= XR + 50) addProj(S, i, 'inferno', x, GY, dir, 0);
+      }
+    }
+  };
 
   // ---------- projectiles ----------
   const PK = {
+    bean: { w: 58, h: 45, life: 115, d: 12, st: 20, kb: 10, hits: 1, hs: 7, grav: 0.55 },
+    crescent: { w: 75, h: 58, life: 88, d: 7, st: 17, kb: 4, hits: 2, cdm: 24, hs: 5 },
+    mist: { w: 120, h: 200, life: 32, d: 0, hits: 0, nocl: 1 },
+    pad: { w: 100, h: 35, life: 205, d: 12, st: 18, kb: 5, hits: 1, la: -17, hs: 9, nocl: 1, lv: 'l' },
+    vent: { w: 125, h: 0, life: 52, d: 15, st: 22, kb: 6, hits: 1, la: -16, hs: 8, nocl: 1 },
+    portal: { w: 52, h: 86, life: 23, d: 0, hits: 0, nocl: 1 },
+    throne: { w: 108, h: 108, life: 65, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
+    bubble: { w: 94, h: 94, life: 116, d: 10, st: 18, kb: 3, hits: 1, la: -21, hs: 8, grav: -0.16 },
+    drone: { w: 49, h: 36, life: 101, d: 6, st: 16, kb: 4, hits: 1, hs: 4 },
+    mirror: { w: 36, h: 264, life: 47, d: 8, st: 14, kb: 17, hits: 1, hs: 6, nocl: 1 },
+    chili: { w: 43, h: 55, life: 50, d: 5, st: 12, kb: 4, hits: 1, grav: 0.85, hs: 4 },
+    flame: { w: 86, h: 120, life: 46, d: 5, st: 14, kb: 6, hits: 1, hs: 4, nocl: 1 },
+    swarm: { w: 65, h: 54, life: 80, d: 6, st: 17, kb: 2, hits: 1, hs: 4, sup: 1 },
+    vacuum: { w: 0, h: 0, life: 37, d: 0, hits: 0, nocl: 1 },
+    scrap: { w: 200, h: 224, life: 42, d: 34, st: 28, kb: 28, hits: 1, la: -14, hs: 14, sup: 1, eat: 1 },
+    inferno: { w: 148, h: 0, life: 22, d: 6, st: 18, kb: 15, hits: 1, hs: 5, sup: 1, nocl: 1 },
     ball: { w: 56, h: 56, life: 120, d: 10, st: 22, kb: 9, hits: 1, hs: 7 },
     wave: { w: 46, h: 124, life: 84, d: 8, st: 20, kb: 8, hits: 1, hs: 6 },
     shot: { w: 30, h: 30, life: 70, d: 5, st: 15, kb: 5, hits: 1, hs: 4 },
@@ -388,7 +485,8 @@
       startMove(S, f, 'dud', i); return true;
     }
     if (bp & B.S) {
-      const id = (inp & B.D) ? C.mv.sd : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
+      const away = f.f > 0 ? B.L : B.R;
+      const id = (inp & B.D) ? C.mv.sd : (inp & away) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
       if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
@@ -513,6 +611,38 @@
     for (let n = 0; n < pr.length; n++) {
       const p = pr[n], d = PK[p.k], own = S.f[p.o], def = S.f[1 - p.o];
       p.t++; p.life--; if (p.cd > 0) p.cd--;
+      if (p.k === 'scrap' && p.t <= 9) {
+        if (own.mv !== 'bot_sx') p.life = 0;
+        continue;
+      }
+      if (p.k === 'crescent') {
+        if (p.t === 33) p.vy = 3;
+        if (p.t >= 33) p.vx = (own.x - p.x) / Math.max(1, 70 - p.t);
+        if (p.t >= 70) { p.life = 0; continue; }
+      } else if (p.k === 'drone' || p.k === 'swarm') {
+        const speed = p.k === 'swarm' ? 15 : 10;
+        const aim = delta => Math.max(-speed, Math.min(speed, delta * 0.12));
+        p.vx += (aim(def.x - p.x) - p.vx) * 0.15;
+        p.vy += (aim(def.y - 118 - p.y) - p.vy) * 0.15;
+      } else if (p.k === 'mirror') {
+        for (const q of pr) {
+          if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
+          if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
+          q.vx *= -1; q.o = p.o; q.cd = 0;
+          S.ev.push({ k: 'armor', x: q.x, y: q.y });
+        }
+      } else if (p.k === 'pad' && p.t < 17) {
+        continue; // Let the planter slide clear before the cushion arms.
+      } else if (p.k === 'throne' && p.t > 19) {
+        p.vy += 1.35;
+      } else if (p.k === 'vent' || p.k === 'inferno') {
+        const age = p.t - (p.k === 'vent' ? 31 : 4);
+        if (age <= 0) continue;
+        p.h = Math.min(320, age * 42, p.life * 40);
+        p.y = GY - p.h / 2;
+      } else if (p.k === 'vacuum' && own.mv !== 'bot_sx') {
+        p.life = 0; continue;
+      }
       if (p.k === 'beam') {
         if (own.st !== 'atk') { p.life = 0; continue; }
         const origin = M[own.mv].origin, sc = CH[own.ch].sc;
@@ -523,6 +653,13 @@
       } else {
         if (d.grav) p.vy += d.grav;
         p.x += p.vx; p.y += p.vy;
+        if (p.k === 'bean' && p.y >= GY - 24) { p.y = GY - 24; p.vy = -13; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 1 }); }
+        if (p.k === 'chili' && p.y >= GY - 26) {
+          p.life = 0; addProj(S, p.o, 'flame', p.x, GY - 60, 0, 0); continue;
+        }
+        if (p.k === 'throne' && p.y >= GY - 54) {
+          p.life = 0; S.ev.push({ k: 'slam', x: p.x, y: GY, sz: 2 }); continue;
+        }
         if (p.k === 'nade' && p.y >= GY - 14) { explode(S, p); continue; }
         if (p.k === 'bomb' && p.y >= GY - 20) { p.life = 0; addProj(S, p.o, 'boom', p.x, GY - 100, 0, 0); S.ev.push({ k: 'boom', x: p.x, y: GY - 30 }); continue; }
         if (p.x < -380 || p.x > W + 380) { p.life = 0; continue; }
@@ -533,7 +670,7 @@
           const dir = p.vx > 0 ? 1 : p.vx < 0 ? -1 : (def.x >= p.x ? 1 : -1);
           const last = p.hits === 1;
           const h = { d: d.d, st: d.st, kb: d.kb, la: (d.hits > 1 && !last) ? 0 : (d.la || 0), kd: (d.hits > 1 && !last) ? 0 : (d.kd || 0),
-            hs: d.hs, lv: 'm', sp: 1, sup: d.sup, soft: d.soft };
+            hs: d.hs, lv: d.lv || 'm', sp: 1, sup: d.sup, soft: d.soft };
           if (p.k === 'beam' && last) { h.kd = 1; h.la = -10; h.kb = 14; }
           const cx = Math.max(box[0], Math.min(def.x, box[0] + box[2]));
           const r = hitF(S, p.o, h, { dir: dir, x: cx, y: def.y - 95 * CH[def.ch].sc, proj: 1 });
@@ -548,6 +685,7 @@
     // projectile clashes
     for (let a = 0; a < pr.length; a++) for (let b = a + 1; b < pr.length; b++) {
       const p = pr[a], q = pr[b];
+      if ((p.k === 'scrap' && p.t <= 9) || (q.k === 'scrap' && q.t <= 9)) continue;
       if (p.o === q.o || p.life <= 0 || q.life <= 0) continue;
       const dp = PK[p.k], dq = PK[q.k];
       if ((dp.nocl && !dp.eat) || (dq.nocl && !dq.eat)) continue;
@@ -815,6 +953,19 @@
       A[id] = { k: [[0, 'stance'], [t - 8, 'charge'], [t - 3, pose], [t + (m.sup ? 53 : 13), pose], [m.dur, 'stance']] };
     }
   }
+  // Recovery and windup timings track the active frames in sim.js.
+  A.rex_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
+  A.gas_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
+  A.vip_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
+  A.kir_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
+  A.tit_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
+  A.hip_sb = { k: [[0,'stance'],[10,'charge'],[15,'belch'],[25,'belch'],[41,'stance']] };
+  A.bee_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootF'],[20,'tootC'],[23,'tootUp'],[40,'stance']] };
+  A.bot_sb = { k: [[0,'stance'],[6,'block'],[19,'jab'],[32,'stance']] };
+  A.pep_sb = { k: [[0,'stance'],[8,'crouch'],[13,'tuck'],[23,'flyKick'],[35,'land'],[46,'stance']] };
+  A.bee_sx = { k: [[0,'stance'],[15,'charge'],[20,'blast'],[39,'win1'],[60,'swing'],[94,'stance']] };
+  A.bot_sx = { k: [[0,'stance'],[12,'jab'],[44,'charge'],[49,'blast'],[71,'blast'],[94,'stance']] };
+  A.pep_sx = { k: [[0,'stance'],[15,'flex'],[21,'slam'],[32,'slam'],[54,'rocket'],[91,'stance']] };
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
@@ -1992,6 +2143,119 @@
   }
 
   // ---------- projectiles ----------
+  // Signature move sprites. Telegraph delayed hits before their hitboxes open.
+  function signatureSprite(c, p, dir) {
+    const ink = '#220f33', cream = '#fff6cc', gold = '#ffbb22', mint = '#88ffdd', hot = '#ff4422';
+    c.translate(p.x, p.y);
+    c.strokeStyle = ink; c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round';
+    function fill(color) { c.fillStyle = color; c.fill(); c.stroke(); }
+    function oval(x, y, w, h, color, angle = 0) {
+      c.beginPath(); c.ellipse(x, y, w, h, angle, 0, 7); fill(color);
+    }
+    function box(x, y, w, h, color) {
+      c.fillStyle = color; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h);
+    }
+    function path(color, width, ...pts) {
+      c.beginPath();
+      for (let j = 0; j < pts.length; j += 2) c.lineTo(pts[j], pts[j + 1]);
+      c.save(); c.strokeStyle = color; c.lineWidth = width; c.stroke(); c.restore();
+    }
+    function warning(y) {
+      c.save(); c.translate(0, y);
+      const col = p.t % 8 < 4 ? '#ff4444' : '#ffee44';
+      oval(0, -6, 62, 10, '#551133');
+      path(col, 6, -55,-6, 55,-6);
+      path(col, 9, 0,-76, 0,-46); oval(0, -29, 6, 6, col);
+      c.restore();
+    }
+    const t = p.t;
+    switch (p.k) {
+      case 'bean':
+        c.rotate(t * 0.24 * dir);
+        c.beginPath(); c.moveTo(-22, 20);
+        c.bezierCurveTo(-55,-22, 32,-45, 33,-3);
+        c.bezierCurveTo(34,18, 12,3, 4,17);
+        c.quadraticCurveTo(-9,34,-22,20); fill('#cc4422');
+        path('#ffbb77',6,-20,-4,-12,-12,1,-16); oval(10,-6,5,6,cream); break;
+      case 'crescent':
+        c.rotate(t * 0.26);
+        c.beginPath(); c.moveTo(-43,19);
+        c.bezierCurveTo(-36,-52,36,-52,43,19);
+        c.quadraticCurveTo(0,-10,-43,19); fill('#ee8822');
+        for (const x of [-16,0,16]) oval(x, Math.abs(x)*0.4-16, 11, 17, gold, x*0.031);
+        path(cream,4,-6,-24,1,-27,6,-23); break;
+      case 'mist':
+        c.globalAlpha = p.life / 32;
+        for (let j = 0; j < 8; j++) oval(47*Math.sin(j*2+t*.1), 84-j*23, 35+t, 29+t, j%2 ? '#9933cc' : '#442266');
+        path('#ccff33',7,-28,-56,-10,-50); path('#ccff33',7,28,-56,10,-50); break;
+      case 'pad':
+        oval(0,1,50,14,'#ee3377'); box(35,-10,18,10,'#ff99bb');
+        path('#ffbbdd',4,-34,-3,-18,-8,-6,-8);
+        oval(12,-8,7,7,t < 17 ? '#772244' : t%12 < 6 ? '#ffffaa' : hot); break;
+      case 'vent': case 'inferno': case 'flame': {
+        if (!p.h) { warning(0); break; }
+        const stone = p.k === 'vent';
+        c.translate(0, p.h/2); c.scale(p.w/120, p.h/200);
+        for (let j = -1; j <= 1; j++) {
+          const x = j*36, y = -190 + Math.abs(j)*55 + 12*Math.sin(t+j);
+          c.beginPath(); c.moveTo(x-29,0); c.lineTo(x-20,y*.57); c.lineTo(x-30,y*.51);
+          c.lineTo(x+12,y); c.lineTo(x+26,y*.48); c.lineTo(x+37,y*.61); c.lineTo(x+25,0);
+          fill(stone ? '#779933' : hot);
+          path(stone ? '#eeff88' : '#ffee33', 14, x,-10,x-6,y*.36,x+6,y*.69);
+          if (stone) box(x-10,y+5,24,20,'#995533');
+        }
+        break;
+      }
+      case 'portal':
+        c.globalAlpha = Math.min(1,p.life/8);
+        for (let j = 0; j < 3; j++) { c.strokeStyle = j%2 ? mint : '#cc66ff'; c.beginPath(); c.ellipse(0,0,12+j*6,25+j*14,t*.13,0,7); c.stroke(); }
+        break;
+      case 'throne':
+        if (p.y < GY - 200) warning(GY-p.y);
+        c.scale(dir,1); c.rotate(0.09*Math.sin(t*.5));
+        box(-46,-54,36,55,'#bbbbff'); box(-52,-57,48,12,cream);
+        box(-41,-38,15,9,gold); box(-24,21,48,31,'#bbaadd');
+        c.beginPath(); c.moveTo(-42,-6); c.quadraticCurveTo(1,75,55,-6); fill('#eeeeff');
+        oval(5,-7,53,13,cream); oval(6,-8,38,7,'#44dddd');
+        path('#ffffff',6,-25,4,-16,13); break;
+      case 'bubble':
+        c.strokeStyle = '#66eeff'; oval(0,0,48,48,'rgba(51,187,255,.34)');
+        c.strokeStyle = '#ff99ee'; c.beginPath(); c.arc(0,0,42,.4,2.2); c.stroke();
+        path('#ffffff',7,-34,-14,-28,-23,-16,-30);
+        oval(12,6,12,9,'#99ff66'); oval(-6,-7,8,7,'#99ff66'); break;
+      case 'swarm': case 'drone': {
+        c.scale(dir,1); if (p.k === 'swarm') c.scale(1.36,1.36);
+        const flap = 0.6*Math.sin(t*1.3);
+        oval(-10,-17,9,17,mint,-.6+flap); oval(2,-15,8,14,cream,.3+flap);
+        path(ink,6,-32,4,-16,0); oval(0,0,23,15,gold);
+        path(ink,7,-9,-12,-9,12); path(ink,5,2,-14,2,14);
+        oval(14,-4,7,8,cream); path(ink,5,17,-7,17,-3); path(ink,4,7,-14,22,-9); break;
+      }
+      case 'mirror':
+        c.globalAlpha = Math.min(1,p.life/9);
+        oval(0,0,19,132,'#225588');
+        path(mint,6,0,-123,-8,-65,8,-27,-8,18,8,58,0,123);
+        for (const y of [-82,0,82]) oval(0,y,12,12,t%8<4 ? cream : '#44ccff'); break;
+      case 'chili':
+        c.rotate(t*.22); path('#66dd22',8,-3,-16,0,-29,10,-29);
+        c.beginPath(); c.moveTo(-13,-17); c.quadraticCurveTo(29,-29, -9,28); c.quadraticCurveTo(-1,13,-13,-17); fill(hot);
+        path(cream,4,0,-12,2,-3); break;
+      case 'vacuum':
+        c.scale(dir,1);
+        for (let j = 0; j < 7; j++) {
+          const x = (j*88+620-t*16)%620;
+          c.globalAlpha = 1-x/700; c.strokeStyle = j%2 ? mint : '#7799ff';
+          c.beginPath(); c.ellipse(x,0,20+x*.07,45+x*.25,0,0,7); c.stroke();
+        }
+        break;
+      case 'scrap':
+        c.scale(Math.min(1,t/9),Math.min(1,t/9)); c.rotate(dir*t*.19);
+        for (let j=0;j<8;j++) { c.rotate(Math.PI/4); box(-20,-113,40,62,'#6699bb'); }
+        oval(0,0,86,86,'#224477'); oval(0,0,62,62,mint);
+        path(ink,12, -19,-28,19,-28,-19,28,19,28); break;
+    }
+  }
+
   function drawProjectiles(c, S, layer) {
     initSprites();
     const T = fx.tick;
@@ -2001,6 +2265,7 @@
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();
       switch (p.k) {
+        default: signatureSprite(c, p, dir); break;
         case 'ball': case 'fog': {
           const R = p.w * (p.k === 'fog' ? 0.62 : 0.6), big = p.k === 'fog';
           for (let k = 0; k < (big ? 8 : 6); k++) {
@@ -5271,12 +5536,16 @@
     let threat = false, low = false, proj = false;
     if (o.st === 'atk') { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
     for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
+    if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (threat && r() < react) {
       if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
       return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
     }
     for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
+    const closeSpecial = ['kir', 'pep', 'bot'].includes(CH[f.ch].id);
+    if (f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
+      return q([[away | B.S, 2], [0, 8]]);
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
       if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);
@@ -5428,7 +5697,7 @@
     txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
-      ['THREE FARTS EACH', 'FART ALONE, SIDE + FART, OR DOWN + FART.'],
+      ['FOUR FARTS EACH', 'FART ALONE OR WITH FORWARD, DOWN OR AWAY. AWAY + FART COSTS 30.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
@@ -5448,6 +5717,22 @@
 
   // ---------- CHARACTER SELECT ----------
   let sel = null, tileActors = null, bigActors = null;
+  const signatureTips = {
+    rex: 'BOUNCE A BEAN ACROSS THE FLOOR',
+    gas: 'HIT AGAIN ON THE RETURN TRIP',
+    vip: 'VANISH AND KICK FROM BEHIND',
+    kir: 'SLIDE BACK AND SET A CUSHION TRAP',
+    tit: 'ERUPT UNDER THEIR FEET',
+    wiz: 'DROP A TOILET FROM THE SKY',
+    hip: 'LAUNCH THEM WITH A BURP BUBBLE',
+    bee: 'SEND TWO BEES TO CHASE THEM',
+    bot: 'BOUNCE SHOTS BACK AT THEM',
+    pep: 'LEAP BACK AND LEAVE HOT CHILIES',
+  };
+  function moveRows(mv) {
+    return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
+      ['AWAY + FART', M[mv.sb].nm], ['SUPER', M[mv.sx].nm]];
+  }
   function openSelect() {
     sel = { cur: [0, 2], lock: [false, false], pick: [-1, -1], t: 0, sent: false };
     if (mode === 'cpu') sel.cur[1] = CH.length;
@@ -5538,10 +5823,10 @@
       const C = CH[c];
       big(ctx, C.name, cx, 549, 2, BONE);
       txt(ctx, C.title, cx, 573, 18, GAS, 'center');
-      const mv = C.mv, rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
-      for (let k = 0; k < 4; k++) {
-        txt(ctx, rows[k][0], cx - 36, 600 + k * 24, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 600 + k * 24, 18, k === 3 ? GOLD : BONE, 'left');
+      const mv = C.mv, rows = moveRows(mv);
+      for (let k = 0; k < rows.length; k++) {
+        txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
+        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
       if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
@@ -5550,6 +5835,11 @@
     hint(hints.join('    '));
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
+    const pick = CH[sel.cur[selWho()]];
+    if (pick) {
+      txt(ctx, M[pick.mv.sb].nm + ' / 30 GAS', 640, 627, 18, GAS, 'center');
+      txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
+    }
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
       if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
@@ -5588,6 +5878,7 @@
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       // speed afterimages go straight onto the screen so they stay see-through
       if (Math.abs(f.vx) > 10) for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
+      if (f.mv === 'vip_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
         const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
@@ -5638,8 +5929,8 @@
       for (let s = 0; s < 2; s++) {
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
-        const rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
-        for (let k = 0; k < 4; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 3 ? GOLD : BONE, 'left'); }
+        const rows = moveRows(mv);
+        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
       }
       if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');

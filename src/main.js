@@ -165,12 +165,16 @@
     let threat = false, low = false, proj = false;
     if (o.st === 'atk') { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
     for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
+    if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (threat && r() < react) {
       if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
       return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
     }
     for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
+    const closeSpecial = ['kir', 'pep', 'bot'].includes(CH[f.ch].id);
+    if (f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
+      return q([[away | B.S, 2], [0, 8]]);
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
       if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);
@@ -322,7 +326,7 @@
     txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
-      ['THREE FARTS EACH', 'FART ALONE, SIDE + FART, OR DOWN + FART.'],
+      ['FOUR FARTS EACH', 'FART ALONE OR WITH FORWARD, DOWN OR AWAY. AWAY + FART COSTS 30.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
@@ -342,6 +346,22 @@
 
   // ---------- CHARACTER SELECT ----------
   let sel = null, tileActors = null, bigActors = null;
+  const signatureTips = {
+    rex: 'BOUNCE A BEAN ACROSS THE FLOOR',
+    gas: 'HIT AGAIN ON THE RETURN TRIP',
+    vip: 'VANISH AND KICK FROM BEHIND',
+    kir: 'SLIDE BACK AND SET A CUSHION TRAP',
+    tit: 'ERUPT UNDER THEIR FEET',
+    wiz: 'DROP A TOILET FROM THE SKY',
+    hip: 'LAUNCH THEM WITH A BURP BUBBLE',
+    bee: 'SEND TWO BEES TO CHASE THEM',
+    bot: 'BOUNCE SHOTS BACK AT THEM',
+    pep: 'LEAP BACK AND LEAVE HOT CHILIES',
+  };
+  function moveRows(mv) {
+    return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
+      ['AWAY + FART', M[mv.sb].nm], ['SUPER', M[mv.sx].nm]];
+  }
   function openSelect() {
     sel = { cur: [0, 2], lock: [false, false], pick: [-1, -1], t: 0, sent: false };
     if (mode === 'cpu') sel.cur[1] = CH.length;
@@ -432,10 +452,10 @@
       const C = CH[c];
       big(ctx, C.name, cx, 549, 2, BONE);
       txt(ctx, C.title, cx, 573, 18, GAS, 'center');
-      const mv = C.mv, rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
-      for (let k = 0; k < 4; k++) {
-        txt(ctx, rows[k][0], cx - 36, 600 + k * 24, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 600 + k * 24, 18, k === 3 ? GOLD : BONE, 'left');
+      const mv = C.mv, rows = moveRows(mv);
+      for (let k = 0; k < rows.length; k++) {
+        txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
+        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
       if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
@@ -444,6 +464,11 @@
     hint(hints.join('    '));
     if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
+    const pick = CH[sel.cur[selWho()]];
+    if (pick) {
+      txt(ctx, M[pick.mv.sb].nm + ' / 30 GAS', 640, 627, 18, GAS, 'center');
+      txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
+    }
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
       if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
@@ -482,6 +507,7 @@
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       // speed afterimages go straight onto the screen so they stay see-through
       if (Math.abs(f.vx) > 10) for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
+      if (f.mv === 'vip_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
         const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
@@ -532,8 +558,8 @@
       for (let s = 0; s < 2; s++) {
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
-        const rows = [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
-        for (let k = 0; k < 4; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 3 ? GOLD : BONE, 'left'); }
+        const rows = moveRows(mv);
+        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === 4 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
       }
       if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');

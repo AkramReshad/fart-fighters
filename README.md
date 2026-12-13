@@ -16,7 +16,24 @@ Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 | Super fart (full meter) | T | I or Space |
 | Pause | P or Enter | P or Enter |
 
-Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, side + fart and down + fart are three different moves. Tap forward twice for a short dash. Gamepads work too.
+Both key sets control your fighter at the same time, so use whichever is comfortable. Fart alone, forward + fart, down + fart and away + fart are four different moves. Hold away from your opponent and press Fart for a signature move (30 gas). Tap forward twice for a short dash. Gamepads work too.
+
+## Signature moves
+
+| Fighter | Away + Fart | How to use it |
+|---|---|---|
+| Rex Stone | Bean Ball | Recoil as a bouncing bean skips down the stage. |
+| Sir Gaston | Croissant | Catch an opponent on the return trip for a second hit. |
+| Viper | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |
+| Major Kira | Whoopie Trap | Slide away and leave a cushion. It arms after 17 frames. |
+| Titan | Fault Line | Mark a spot beneath the opponent for a delayed eruption. |
+| Gasdini | Royal Flush | Drop a toilet through a portal. Block standing or dodge the marker. |
+| Hiccup | Bubble Lift | Burp a bubble that dips and rises, launching the opponent. |
+| Queen B | Honey Hunt | Send two bees after a moving target. |
+| PU 3000 | Return Code | Reflect incoming shots or repel a close attacker. |
+| El Fuego | Hot Retreat | Leap back and leave three burning chilies in your wake. |
+
+At full meter, Queen B calls a swarm from both sides, PU 3000 sucks fighters into a scrap press, and El Fuego sends flames across the floor in both directions.
 
 ## Phones and tablets
 

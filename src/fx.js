@@ -221,6 +221,119 @@
   }
 
   // ---------- projectiles ----------
+  // Signature move sprites. Telegraph delayed hits before their hitboxes open.
+  function signatureSprite(c, p, dir) {
+    const ink = '#220f33', cream = '#fff6cc', gold = '#ffbb22', mint = '#88ffdd', hot = '#ff4422';
+    c.translate(p.x, p.y);
+    c.strokeStyle = ink; c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round';
+    function fill(color) { c.fillStyle = color; c.fill(); c.stroke(); }
+    function oval(x, y, w, h, color, angle = 0) {
+      c.beginPath(); c.ellipse(x, y, w, h, angle, 0, 7); fill(color);
+    }
+    function box(x, y, w, h, color) {
+      c.fillStyle = color; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h);
+    }
+    function path(color, width, ...pts) {
+      c.beginPath();
+      for (let j = 0; j < pts.length; j += 2) c.lineTo(pts[j], pts[j + 1]);
+      c.save(); c.strokeStyle = color; c.lineWidth = width; c.stroke(); c.restore();
+    }
+    function warning(y) {
+      c.save(); c.translate(0, y);
+      const col = p.t % 8 < 4 ? '#ff4444' : '#ffee44';
+      oval(0, -6, 62, 10, '#551133');
+      path(col, 6, -55,-6, 55,-6);
+      path(col, 9, 0,-76, 0,-46); oval(0, -29, 6, 6, col);
+      c.restore();
+    }
+    const t = p.t;
+    switch (p.k) {
+      case 'bean':
+        c.rotate(t * 0.24 * dir);
+        c.beginPath(); c.moveTo(-22, 20);
+        c.bezierCurveTo(-55,-22, 32,-45, 33,-3);
+        c.bezierCurveTo(34,18, 12,3, 4,17);
+        c.quadraticCurveTo(-9,34,-22,20); fill('#cc4422');
+        path('#ffbb77',6,-20,-4,-12,-12,1,-16); oval(10,-6,5,6,cream); break;
+      case 'crescent':
+        c.rotate(t * 0.26);
+        c.beginPath(); c.moveTo(-43,19);
+        c.bezierCurveTo(-36,-52,36,-52,43,19);
+        c.quadraticCurveTo(0,-10,-43,19); fill('#ee8822');
+        for (const x of [-16,0,16]) oval(x, Math.abs(x)*0.4-16, 11, 17, gold, x*0.031);
+        path(cream,4,-6,-24,1,-27,6,-23); break;
+      case 'mist':
+        c.globalAlpha = p.life / 32;
+        for (let j = 0; j < 8; j++) oval(47*Math.sin(j*2+t*.1), 84-j*23, 35+t, 29+t, j%2 ? '#9933cc' : '#442266');
+        path('#ccff33',7,-28,-56,-10,-50); path('#ccff33',7,28,-56,10,-50); break;
+      case 'pad':
+        oval(0,1,50,14,'#ee3377'); box(35,-10,18,10,'#ff99bb');
+        path('#ffbbdd',4,-34,-3,-18,-8,-6,-8);
+        oval(12,-8,7,7,t < 17 ? '#772244' : t%12 < 6 ? '#ffffaa' : hot); break;
+      case 'vent': case 'inferno': case 'flame': {
+        if (!p.h) { warning(0); break; }
+        const stone = p.k === 'vent';
+        c.translate(0, p.h/2); c.scale(p.w/120, p.h/200);
+        for (let j = -1; j <= 1; j++) {
+          const x = j*36, y = -190 + Math.abs(j)*55 + 12*Math.sin(t+j);
+          c.beginPath(); c.moveTo(x-29,0); c.lineTo(x-20,y*.57); c.lineTo(x-30,y*.51);
+          c.lineTo(x+12,y); c.lineTo(x+26,y*.48); c.lineTo(x+37,y*.61); c.lineTo(x+25,0);
+          fill(stone ? '#779933' : hot);
+          path(stone ? '#eeff88' : '#ffee33', 14, x,-10,x-6,y*.36,x+6,y*.69);
+          if (stone) box(x-10,y+5,24,20,'#995533');
+        }
+        break;
+      }
+      case 'portal':
+        c.globalAlpha = Math.min(1,p.life/8);
+        for (let j = 0; j < 3; j++) { c.strokeStyle = j%2 ? mint : '#cc66ff'; c.beginPath(); c.ellipse(0,0,12+j*6,25+j*14,t*.13,0,7); c.stroke(); }
+        break;
+      case 'throne':
+        if (p.y < GY - 200) warning(GY-p.y);
+        c.scale(dir,1); c.rotate(0.09*Math.sin(t*.5));
+        box(-46,-54,36,55,'#bbbbff'); box(-52,-57,48,12,cream);
+        box(-41,-38,15,9,gold); box(-24,21,48,31,'#bbaadd');
+        c.beginPath(); c.moveTo(-42,-6); c.quadraticCurveTo(1,75,55,-6); fill('#eeeeff');
+        oval(5,-7,53,13,cream); oval(6,-8,38,7,'#44dddd');
+        path('#ffffff',6,-25,4,-16,13); break;
+      case 'bubble':
+        c.strokeStyle = '#66eeff'; oval(0,0,48,48,'rgba(51,187,255,.34)');
+        c.strokeStyle = '#ff99ee'; c.beginPath(); c.arc(0,0,42,.4,2.2); c.stroke();
+        path('#ffffff',7,-34,-14,-28,-23,-16,-30);
+        oval(12,6,12,9,'#99ff66'); oval(-6,-7,8,7,'#99ff66'); break;
+      case 'swarm': case 'drone': {
+        c.scale(dir,1); if (p.k === 'swarm') c.scale(1.36,1.36);
+        const flap = 0.6*Math.sin(t*1.3);
+        oval(-10,-17,9,17,mint,-.6+flap); oval(2,-15,8,14,cream,.3+flap);
+        path(ink,6,-32,4,-16,0); oval(0,0,23,15,gold);
+        path(ink,7,-9,-12,-9,12); path(ink,5,2,-14,2,14);
+        oval(14,-4,7,8,cream); path(ink,5,17,-7,17,-3); path(ink,4,7,-14,22,-9); break;
+      }
+      case 'mirror':
+        c.globalAlpha = Math.min(1,p.life/9);
+        oval(0,0,19,132,'#225588');
+        path(mint,6,0,-123,-8,-65,8,-27,-8,18,8,58,0,123);
+        for (const y of [-82,0,82]) oval(0,y,12,12,t%8<4 ? cream : '#44ccff'); break;
+      case 'chili':
+        c.rotate(t*.22); path('#66dd22',8,-3,-16,0,-29,10,-29);
+        c.beginPath(); c.moveTo(-13,-17); c.quadraticCurveTo(29,-29, -9,28); c.quadraticCurveTo(-1,13,-13,-17); fill(hot);
+        path(cream,4,0,-12,2,-3); break;
+      case 'vacuum':
+        c.scale(dir,1);
+        for (let j = 0; j < 7; j++) {
+          const x = (j*88+620-t*16)%620;
+          c.globalAlpha = 1-x/700; c.strokeStyle = j%2 ? mint : '#7799ff';
+          c.beginPath(); c.ellipse(x,0,20+x*.07,45+x*.25,0,0,7); c.stroke();
+        }
+        break;
+      case 'scrap':
+        c.scale(Math.min(1,t/9),Math.min(1,t/9)); c.rotate(dir*t*.19);
+        for (let j=0;j<8;j++) { c.rotate(Math.PI/4); box(-20,-113,40,62,'#6699bb'); }
+        oval(0,0,86,86,'#224477'); oval(0,0,62,62,mint);
+        path(ink,12, -19,-28,19,-28,-19,28,19,28); break;
+    }
+  }
+
   function drawProjectiles(c, S, layer) {
     initSprites();
     const T = fx.tick;
@@ -230,6 +343,7 @@
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();
       switch (p.k) {
+        default: signatureSprite(c, p, dir); break;
         case 'ball': case 'fog': {
           const R = p.w * (p.k === 'fog' ? 0.62 : 0.6), big = p.k === 'fog';
           for (let k = 0; k < (big ? 8 : 6); k++) {

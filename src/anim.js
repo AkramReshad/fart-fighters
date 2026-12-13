@@ -133,6 +133,19 @@
       A[id] = { k: [[0, 'stance'], [t - 8, 'charge'], [t - 3, pose], [t + (m.sup ? 53 : 13), pose], [m.dur, 'stance']] };
     }
   }
+  // Recovery and windup timings track the active frames in sim.js.
+  A.rex_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootUp'],[24,'tootF'],[39,'stance']] };
+  A.gas_sb = { k: [[0,'stance'],[11,'tootC'],[16,'tootF'],[27,'tootUp'],[42,'stance']] };
+  A.vip_sb = { k: [[0,'stance'],[6,'tuck'],[14,'dash'],[19,'kick'],[24,'kick'],[43,'stance']] };
+  A.kir_sb = { k: [[0,'stance'],[8,'sit'],[12,'slide'],[25,'crouch'],[36,'stance']] };
+  A.tit_sb = { k: [[0,'stance'],[15,'rocket'],[22,'slam'],[34,'slam'],[48,'stance']] };
+  A.hip_sb = { k: [[0,'stance'],[10,'charge'],[15,'belch'],[25,'belch'],[41,'stance']] };
+  A.bee_sb = { k: [[0,'stance'],[9,'tootC'],[14,'tootF'],[20,'tootC'],[23,'tootUp'],[40,'stance']] };
+  A.bot_sb = { k: [[0,'stance'],[6,'block'],[19,'jab'],[32,'stance']] };
+  A.pep_sb = { k: [[0,'stance'],[8,'crouch'],[13,'tuck'],[23,'flyKick'],[35,'land'],[46,'stance']] };
+  A.bee_sx = { k: [[0,'stance'],[15,'charge'],[20,'blast'],[39,'win1'],[60,'swing'],[94,'stance']] };
+  A.bot_sx = { k: [[0,'stance'],[12,'jab'],[44,'charge'],[49,'blast'],[71,'blast'],[94,'stance']] };
+  A.pep_sx = { k: [[0,'stance'],[15,'flex'],[21,'slam'],[32,'slam'],[54,'rocket'],[91,'stance']] };
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
