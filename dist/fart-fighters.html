@@ -132,6 +132,21 @@
     { id: 'tit', name: 'TITAN', title: 'The Rumbling Mountain', sc: 1.7, walk: 3.4, jv: 21, pow: 1.25, def: 0.85,
       mv: { sn: 'tit_sn', ss: 'tit_ss', sd: 'tit_sd', sx: 'tit_sx' },
       quote: ['THAT ONE HAD SOME WEIGHT TO IT.', 'The mountain has spoken.'] },
+    { id: 'wiz', name: 'GASDINI', title: 'Wizard of the Rear', sc: 1.39, walk: 4, jv: 22, pow: 1, def: 1.05,
+      mv: { sn: 'wiz_sn', ss: 'wiz_ss', sd: 'wiz_sd', sx: 'wiz_sx' },
+      quote: ['Pull my staff.', 'I cast a smell on you.'] },
+    { id: 'hip', name: 'HICCUP', title: 'The Two-Way Hippo', sc: 1.54, walk: 3.7, jv: 21, pow: 1.09, def: 0.93,
+      mv: { sn: 'hip_sn', ss: 'hip_ss', sd: 'hip_sd', sx: 'hip_sx' },
+      quote: ['Excuse me. Twice.', 'Never wash beans down with soda.'] },
+    { id: 'bee', name: 'QUEEN B', title: 'Her Royal Highness', sc: 1.34, walk: 5.7, jv: 24, pow: 0.89, def: 1.1,
+      mv: { sn: 'bee_sn', ss: 'bee_ss', sd: 'bee_sd', sx: 'bee_sx' },
+      quote: ['That was just the worker bees.', 'You should smell the honey.'] },
+    { id: 'bot', name: 'PU 3000', title: 'Bean Powered Automaton', sc: 1.47, walk: 4.2, jv: 21.5, pow: 1, def: 0.96,
+      mv: { sn: 'bot_sn', ss: 'bot_ss', sd: 'bot_sd', sx: 'bot_sx' },
+      quote: ['ERROR 404. FRESH AIR NOT FOUND.', 'Exhaust test complete.'] },
+    { id: 'pep', name: 'EL FUEGO', title: 'The Hot Sauce Champ', sc: 1.49, walk: 4.6, jv: 23, pow: 1.06, def: 1,
+      mv: { sn: 'pep_sn', ss: 'pep_ss', sd: 'pep_sd', sx: 'pep_sx' },
+      quote: ['That was the mild sauce.', 'The belt stays with the pepper.'] },
   ];
 
   // ---------- moves ----------
@@ -229,6 +244,49 @@
     } };
   M.tit_sx = { dur: 134, cost: 100, sup: 1, nm: 'THE BIG ONE', armor: [0, 72], spawn: [{ t: 54, k: 'nuke', x: 0, y: 60, vx: 0 }],
     ev: [{ t: 54, k: 'fart', sz: 6, w: 'KA-BOOOOOOM!!!' }] };
+
+  // Gasdini aims the cheeks on his staff. Positions are in local sprite units.
+  const tip = { x: 62, y: 137 };
+  function spell(nm, cost, t, shots) {
+    return { nm, cost, sp: cost < 100, sup: cost === 100, dur: t + 32,
+      spawn: shots.map(([k, vx, vy]) => ({ t, k, vx, vy, ...tip })),
+      ev: [{ t, k: 'fart', sz: cost === 100 ? 5 : 2, w: cost === 100 ? 'ABRA-KA-POOT!' : 'POOF!' }] };
+  }
+  M.wiz_sn = spell('MAGIC TOOT', 25, 16, [['ball', 10, 1]]);
+  M.wiz_ss = spell('FORKED WIND', 30, 19, [['shot', 15, 0], ['shot', 11, 3], ['shot', 9, -3]]);
+  M.wiz_sd = spell('HEX CLOUD', 25, 14, [['nade', 4, -3]]);
+  M.wiz_sx = spell('SMELL STORM', 100, 28, [['beam', 0, 0]]);
+  M.wiz_sx.dur = 106;
+  M.wiz_sx.origin = tip;
+
+  // Reuse the timing and poses of established fighting techniques.
+  function technique(base, nm, changes) {
+    return { ...M[base], base, nm, ...changes };
+  }
+  M.hip_sn = { dur: 51, cost: 25, sp: 1, nm: 'BOTH ENDS',
+    spawn: [{ t: 17, k: 'ball', x: 43, y: 157, vx: 10, vy: 1.6 }, { t: 17, k: 'cloud', x: -46, y: 70, vx: -0.5 }],
+    ev: [{ t: 17, k: 'fart', sz: 2, w: 'PRRRT!' }, { t: 17, k: 'burp', sz: 2, w: 'BUUURP!' }] };
+  M.hip_ss = technique('tit_ss', 'RIVER RUSH', { vel: [[12, 13, null]] });
+  M.hip_sd = technique('tit_sd', 'MUD SPLASH', { vel: [[6, 5, -15]] });
+  M.hip_sx = { dur: 108, cost: 100, sup: 1, nm: 'DOUBLE TROUBLE', armor: [0, 28], origin: { x: 40, y: 157 },
+    spawn: [{ t: 28, k: 'beam', x: 40, y: 157, vx: 0 }, { t: 28, k: 'fog', x: -46, y: 70, vx: -5 }],
+    ev: [{ t: 28, k: 'fart', sz: 4, w: 'BRAAAP!' }, { t: 28, k: 'burp', sz: 4, w: 'BUUUURP!' }] };
+
+  M.bee_sn = technique('vip_sn', 'STING TRIO', { cost: 30,
+    spawn: [12, 17, 22].map(t => ({ t, k: 'shot', x: 40, y: 96, vx: 14, vy: (17 - t) * 0.4 })) });
+  M.bee_ss = technique('vip_ss', 'BUZZ BY', { vel: [[6, 17, -5], [10, 17, 0], [24, 6, null]] });
+  M.bee_sd = technique('vip_sd', 'HIVE LIFT', { gm: 0.87 });
+  M.bee_sx = technique('kir_sx', 'ROYAL SWARM', { gm: 0.95 });
+
+  M.bot_sn = technique('rex_sn', 'FLOOR BUFFER', { spawn: [{ t: 20, k: 'quake', x: 48, y: 16, vx: 15 }] });
+  M.bot_ss = technique('kir_ss', 'SKID MARK', { keep: 27 });
+  M.bot_sd = technique('kir_sd', 'COOLANT LEAK', { spawn: [{ t: 8, k: 'cloud', x: 0, y: 52, vx: 0 }] });
+  M.bot_sx = technique('rex_sx', 'OVERLOAD', { armor: [8, 22] });
+
+  M.pep_sn = technique('kir_sn', 'HOT SALSA', { spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 10, vy: -7 }] });
+  M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { armor: [7, 14], cost: 30 });
+  M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
+  M.pep_sx = technique('tit_sx', 'FIVE ALARM', { vel: [[30, 7, null]], keep: 48 });
 
   // ---------- projectiles ----------
   const PK = {
@@ -479,7 +537,9 @@
       p.t++; p.life--; if (p.cd > 0) p.cd--;
       if (p.k === 'beam') {
         if (own.st !== 'atk') { p.life = 0; continue; }
-        p.x = own.x + own.f * (40 + p.w / 2); p.y = own.y - 92 * CH[own.ch].sc; p.vx = own.f;
+        const origin = M[own.mv].origin, sc = CH[own.ch].sc;
+        p.x = own.x + own.f * ((origin ? origin.x * sc : 40) + p.w / 2);
+        p.y = own.y - (origin ? origin.y : 92) * sc; p.vx = own.f;
       } else if (p.k === 'nuke') {
         const r = Math.min(p.t * 17, 540); p.w = r * 2; p.h = r * 1.5;
       } else {
@@ -683,6 +743,15 @@
       ribbons: [{ at: 'shoulder', n: 6, seg: 13, w0: 30, w1: 38, col: '#7c1622' }] },
   };
 
+  LOOK.wiz = { ...LOOK.gas, bd: MALE, coat: '#552299', pants: '#442288', ua: '#7733cc', fa: '#7733cc', hairStyle: 'bald',
+    ribbons: [{ at: 'shoulder', n: 7, seg: 12, w0: 20, w1: 44, col: '#6622aa', tip: '#ffcc33' }] };
+  LOOK.hip = { ...LOOK.tit, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
+  LOOK.bee = { ...LOOK.vip, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
+  LOOK.bot = { ...LOOK.rex, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
+    shin: '#55bbdd', foot: '#ff9900', acc: '#44ffff', belt: '#44ffff', band: '#44ffff', ribbons: [] };
+  LOOK.pep = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
+    ribbons: [{ at: 'neck', n: 7, seg: 11, w0: 20, w1: 34, col: '#ee2222', tip: '#ffcc22' }] };
+
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
@@ -758,6 +827,16 @@
     tit_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'tuck'], [20, 'sit'], [175, 'sit'], [178, 'sit'], [192, 'crouch'], [200, 'stance']] },
     tit_sx: { k: [[0, 'stance'], [10, 'charge'], [52, 'charge'], [56, 'blast'], [100, 'blast'], [134, 'stance']] },
   };
+  P.cast = [6, -6, 10, 42, -24, 122, 42, 62, -18, 36];
+  P.belch = [12, -14, -42, 68, -65, 55, 50, 74, -34, 60];
+  for (const id in M) {
+    const m = M[id];
+    if (m.base) A[id] = A[m.base];
+    if (id.startsWith('wiz_') || id === 'hip_sn' || id === 'hip_sx') {
+      const t = m.spawn[0].t, pose = id.startsWith('wiz_') ? 'cast' : 'belch';
+      A[id] = { k: [[0, 'stance'], [t - 8, 'charge'], [t - 3, pose], [t + (m.sup ? 53 : 13), pose], [m.dur, 'stance']] };
+    }
+  }
   const TURN = {};
   for (const id in M) if (M[id].turn) TURN[id] = M[id].turn;
   TURN.dud = [2, 16];
@@ -1018,6 +1097,70 @@
 
   const FACE_M = [[-0.98, -0.05], [-0.9, -0.6], [-0.5, -0.98], [0.1, -1.06], [0.62, -0.9], [0.9, -0.55], [0.99, -0.3], [0.93, -0.12], [1.26, 0.2], [0.99, 0.32], [1.03, 0.5], [0.93, 0.62], [1.0, 0.88], [0.72, 1.1], [0.2, 1.12], [-0.3, 0.78], [-0.72, 0.5]];
   const FACE_F = [[-0.98, -0.05], [-0.9, -0.6], [-0.5, -0.98], [0.1, -1.05], [0.6, -0.88], [0.88, -0.5], [0.93, -0.2], [0.9, -0.05], [1.13, 0.2], [0.94, 0.3], [0.99, 0.46], [0.88, 0.58], [0.87, 0.8], [0.6, 0.99], [0.15, 0.99], [-0.3, 0.7], [-0.72, 0.45]];
+  // Head details use the same shaded contours as the body.
+  function costume(c, id, expr) {
+    const gold = '#ffcc33', ice = '#ddffff', pink = '#ff8899';
+    function oval(x, y, w, h, color) {
+      tone(c, (u, v) => { c.beginPath(); c.ellipse(x + u, y + v, w, h, 0, 0, 7); }, color, 1, h * 0.6, true);
+    }
+    function shape(color, ...pts) {
+      const points = pts.map(([x, y]) => ({ x, y }));
+      tone(c, (u, v) => poly(c, points, u, v), color, 1, 5, true);
+    }
+    if (id === 'hip') {
+      const open = expr === 's';
+      oval(-12, -16, 7, 8, '#8877aa'); oval(10, -17, 6, 7, '#8877aa');
+      oval(-11, -16, 3, 4, pink);
+      oval(0, -2, 21, 20, '#9988bb');
+      for (const x of [17, 4]) {
+        oval(x, -10, 5, 6, ice);
+        c.fillStyle = OUT; c.fillRect(x + 1, -12, 4, 6);
+      }
+      oval(16, 14, 20, open ? 16 : 9, '#887799');
+      if (open) { oval(20, 14, 17, 12, '#661133'); oval(21, 21, 10, 4, pink); }
+      for (const x of [9, 28]) oval(x, open ? 9 : 14, 4, 6, '#ffffdd');
+      oval(18, open ? -1 : 5, 22, 11, '#cc99bb');
+      for (const x of [16, 31]) oval(x, open ? -4 : 2, 3, 3, '#552244');
+    } else if (id === 'wiz') {
+      shape(ice, [-13,3], [4,8], [16,6], [16,23], [10,19], [4,39], [-2,28], [-10,32]);
+      oval(8, 4, 7, 5, '#ffaa88');
+      shape('#7733cc', [-20,-10], [-13,-30], [-31,-32], [-9,-44], [17,-9]);
+      shape(gold, [-18,-20], [12,-19], [18,-10], [-21,-10]);
+      oval(0,-10,29,6,'#8844dd'); oval(3,-16,5,6,'#33ffee');
+      oval(-30,-32,5,5,gold);
+    } else if (id === 'bee') {
+      for (const x of [-17, 16]) {
+        line(c, { x: 0, y: -10 }, { x, y: -29 }, OUT, 4);
+        oval(x,-29,4,4,gold);
+      }
+      shape(gold, [-12,-13], [-14,-26], [-5,-20], [0,-32], [5,-20], [14,-26], [12,-13]);
+      oval(0,-18,4,4,'#ff3377');
+    } else if (id === 'bot') {
+      line(c, { x: -8, y: -8 }, { x: -13, y: -27 }, OUT, 4);
+      oval(-13,-27,5,5,'#ff4422');
+      shape('#55bbdd', [-18,-12], [-10,-20], [14,-20], [21,-11], [19,12], [10,19], [-14,14]);
+      oval(6,-4,17,10,OUT); oval(-15,1,6,9,gold);
+      c.fillStyle = expr === 's' ? '#ff4433' : '#44ffff';
+      c.fillRect(-5,-6,24,5);
+      for (let x = 1; x < 16; x += 5) { c.fillStyle = OUT; c.fillRect(x,8,3,6); }
+    } else if (id === 'pep') {
+      shape('#ff3322', [-16,7], [-26,-5], [-28,-26], [-39,-33], [-19,-29], [0,-20], [15,-15], [21,5], [14,18], [0,17]);
+      shape('#55dd33', [-17,-16], [-4,-21], [-7,-34], [2,-36], [3,-23], [17,-17], [8,-10], [0,-16]);
+      shape(gold, [-12,-8], [8,-4], [18,-10], [19,0], [8,6], [-7,1]);
+      oval(4,-1,5,3,ice); oval(16,-2,3,3,ice);
+      oval(10,10,7,expr === 's' ? 6 : 3,OUT);
+    }
+  }
+
+  function staff(c, hand, tip) {
+    const end = { x: hand.x - (tip.x - hand.x) * 1.8, y: hand.y - (tip.y - hand.y) * 1.8 };
+    line(c, end, tip, OUT, 10); line(c, end, tip, '#bb6633', 5);
+    disc(c, end.x, end.y, 6, '#ffcc33', 1, true);
+    const collar = lerpP(hand, tip, 0.68);
+    disc(c, collar.x, collar.y, 10, '#ffcc33', 1, true);
+    for (const side of [-1, 1]) disc(c, tip.x + side * 8, tip.y, 12, '#ff9988', 1, true);
+  }
+
   function drawHead(c, L, bd, J, expr, tick) {
     const r = bd.hr, hs = L.hairStyle, id = L.id;
     const P2 = (a) => a.map(function (q) { return { x: q[0] * r, y: q[1] * r }; });
@@ -1025,6 +1168,7 @@
     const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
+    if (id === 'hip' || id === 'bot' || id === 'pep') { costume(c, id, expr); c.restore(); return; }
     // hair behind the head
     if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
@@ -1092,6 +1236,7 @@
       c.beginPath(); c.ellipse(r * 0.5, -r * 0.82, r * 0.4, r * 0.3, -0.1, 0, 7); fs(c, L.acc);
       c.fillStyle = '#ffffff'; c.fillRect(r * 0.42, -r * 0.98, r * 0.22, r * 0.12);
     }
+    if (id === 'wiz' || id === 'bee') costume(c, id, expr);
     c.restore();
   }
 
@@ -1190,6 +1335,14 @@
     c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
+    if (L.id === 'bee') {
+      const flap = Math.sin(o.tick * 0.5) * 0.2;
+      for (const angle of [0.3, 1.05]) {
+        c.save(); c.translate(J.sh.x - 7, J.sh.y); c.rotate(angle + flap);
+        tone(c, (x, y) => { c.beginPath(); c.ellipse(x - 30, y, 35, 12, 0, 0, 7); }, '#aaffff', 1, 9, true);
+        line(c, { x: -4, y: 0 }, { x: -51, y: 0 }, '#448899', 2); c.restore();
+      }
+    }
     if (o.blade) drawBlade(c, J, o.blade, o.tick || 0, o.bladeAlpha === undefined ? 1 : o.bladeAlpha);
     drawArm(c, L, bd, J.sh, J.be, J.bh, true);
     drawLeg(c, L, bd, J.hip, J.bk, J.ba, J.bt, true);
@@ -1197,6 +1350,12 @@
     if (L.id === 'rex') tone(c, function (ox, oy) { c.beginPath(); c.ellipse(J.sh.x + ox, J.sh.y - 4 + oy, 13, 7.5, 0.2, 0, 7); }, L.acc, 1, 6, true);
     drawHead(c, L, bd, J, ps.expr, o.tick || 0);
     drawLeg(c, L, bd, J.hip, J.fk, J.fa, J.ft, false);
+    if (L.id === 'wiz') {
+      const tip = { x: J.fh.x + 25, y: J.fh.y - 36 };
+      staff(c, J.fh, tip);
+      A2.butt = { x: wx(tip.x), y: wy(tip.y) };
+      A2.buttDir = { x: Math.sign(sx), y: 0 };
+    }
     drawArm(c, L, bd, J.sh, J.fe, J.fh, false);
     c.restore();
   }
@@ -1425,16 +1584,20 @@
   function onEvent(e, S, actors) {
     const au = AU();
     switch (e.k) {
+      case 'burp':
       case 'fart': {
         const A = actors[e.i], sz = e.sz;
         let x, y, dx, dy;
-        if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
+        if (e.k === 'burp') {
+          const f = S.f[e.i];
+          dx = f.f; dy = 0.15; x = A.head.x + dx * 31 * CH[f.ch].sc; y = A.head.y + 14;
+        } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
         gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
         if (sz >= 3) { ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6); fx.shake = Math.max(fx.shake, sz * 2.2); }
         if (e.down) dust(x, GY, 8, 5);
         word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
-        au.fart(sz, { jet: e.jet });
+        au.fart(sz, { jet: e.jet, burp: e.k === 'burp' });
         break;
       }
       case 'hit': {
@@ -1495,11 +1658,11 @@
       fx.ghp[i] += (f.hp - fx.ghp[i]) * (f.hp < fx.ghp[i] ? 0.045 : 1);
       if (S.stop > 0 && S.sf < 0) continue;
       if (f.st === 'atk') {
-        const tr = TRAIL[f.mv];
+        const move = M[f.mv].base || f.mv, tr = TRAIL[move];
         if (tr && f.t >= tr[0] && f.t <= tr[1] && A.butt) {
-          const big = f.mv === 'tit_sx' || f.mv === 'rex_sx';
+          const big = move === 'tit_sx' || move === 'rex_sx';
           gas(A.butt.x, A.butt.y, A.buttDir.x, A.buttDir.y + 0.2, tr[2], { sp: big ? 2 : 5, r: big ? 12 : 16, life: 26 });
-          if (f.mv === 'kir_sd' || f.mv === 'rex_sd' || f.mv === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
+          if (move === 'kir_sd' || move === 'rex_sd' || move === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
         }
         if (M[f.mv].blade && f.t >= M[f.mv].blade[0] && f.t <= M[f.mv].blade[1] && fx.tick % 2 === 0 && A.butt) {
           const L = M[f.mv].big ? 250 : 120, sc = CH[f.ch].sc;
@@ -3547,6 +3710,15 @@
     try {
       opts = opts || {};
       const t = now();
+      if (opts.burp) {
+        // Falling pitch through a throat resonance, with a short rattling onset.
+        const dur = sz >= 4 ? 0.8 : 0.42;
+        const throat = filt('bandpass', 510, 2, env(out(opts, 0.75, 0.03, dur + 0.2), t, 0.02, 0.85, dur));
+        tone('sawtooth', 155, 49, t, dur, throat);
+        tone('square', 78, 26, t, dur, throat);
+        noise(t, 0.08, throat);
+        return;
+      }
       if (opts.jet) return jetFart(t, opts);
       sz = clamp(Math.round(typeof sz === 'number' && isFinite(sz) ? sz : 2), 0, 6);
       if (sz === 6) return nuke(t, opts);
@@ -5147,7 +5319,7 @@
   let sel = null, tileActors = null, bigActors = null;
   function openSelect() {
     sel = { cur: [0, 2], lock: [false, false], pick: [-1, -1], t: 0, sent: false };
-    if (mode === 'cpu') sel.cur[1] = 5;
+    if (mode === 'cpu') sel.cur[1] = CH.length;
     if (!tileActors) { tileActors = CH.map(function (c, i) { return anim.makeActor(i); }); bigActors = [CH.map(function (c, i) { return anim.makeActor(i); }), CH.map(function (c, i) { return anim.makeActor(i); })]; }
     net.remotePick = -1;
     go('select'); AU().music('menu');
@@ -5156,7 +5328,7 @@
     if (mode === 'online') return net.local;
     return sel.lock[0] ? 1 : 0;
   }
-  function resolve(c) { return c === 5 ? (Math.random() * 5) | 0 : c; }
+  function resolve(c) { return c === CH.length ? (Math.random() * CH.length) | 0 : c; }
   function selLock(s) {
     if (sel.lock[s]) return;
     sel.pick[s] = resolve(sel.cur[s]); sel.cur[s] = sel.pick[s]; sel.lock[s] = true; AU().sfx('confirm');
@@ -5168,7 +5340,7 @@
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
-  const TILE = { x0: 453, y0: 114, w: 117, h: 117, gap: 12 };
+  const TILE = { x0: 453, y0: 114, w: 117, h: 96, gap: 12 };
   function tileRect(i) { return { x: TILE.x0 + (i % 3) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / 3) * (TILE.h + TILE.gap) }; }
   function drawSelect() {
     backdrop(0.82);
@@ -5180,8 +5352,12 @@
       if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
-      if (n.a === 'left') c = c % 3 === 0 ? c + 2 : c - 1; else if (n.a === 'right') c = c % 3 === 2 ? c - 2 : c + 1;
-      else if (n.a === 'up' || n.a === 'down') c = (c + 3) % 6;
+      const row = c - c % 3, count = Math.min(3, CH.length + 1 - row);
+      if (n.a === 'left' || n.a === 'right') c = row + (c % 3 + (n.a === 'left' ? count - 1 : 1)) % count;
+      else if (n.a === 'up' || n.a === 'down') {
+        const cells = Math.ceil((CH.length + 1) / 3) * 3;
+        do { c = (c + cells + (n.a === 'up' ? -3 : 3)) % cells; } while (c > CH.length);
+      }
       else if (n.a === 'ok') { selLock(s); continue; }
       if (c !== sel.cur[s]) { sel.cur[s] = c; AU().sfx('select'); }
     }
@@ -5192,24 +5368,24 @@
     if (mode === 'online') shown[1 - net.local] = net.remotePick >= 0;
     big(ctx, 'CHOOSE YOUR FIGHTER', 640, 78, 2, 'gold');
     // tile backgrounds
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i <= CH.length; i++) {
       const r = tileRect(i);
       ctx.fillStyle = INK; ctx.fillRect(r.x - 3, r.y - 3, TILE.w + 6, TILE.h + 6);
       ctx.fillStyle = '#332255'; ctx.fillRect(r.x, r.y, TILE.w, TILE.h); ctx.fillStyle = '#221133'; ctx.fillRect(r.x, r.y + 60, TILE.w, TILE.h - 60);
       (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) shadow(s ? 1055 : 225, 498, 84);
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) shadow(s ? 1055 : 225, 498, 84);
     // all the fighters, on the sprite layer
     beginSprites();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < CH.length; i++) {
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + TILE.h + [142, 160, 118, 124, 196][i], 1.0, 1, 'idle');
+      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (CH[i].id === 'wiz' ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
       ctx.restore();
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== 5) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
     endSprites();
-    { const r = tileRect(5); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 102, 4, 'gas'); }
+    { const r = tileRect(CH.length); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 87, 4, 'gas'); }
     // cursors
     for (let s = 1; s >= 0; s--) {
       if (!shown[s]) continue;
@@ -5227,7 +5403,7 @@
       const cx = s ? 1055 : 225, c = sel.cur[s];
       txt(ctx, tags[s], cx, 138, 26, cols[s], 'center');
       if (!shown[s]) { txt(ctx, mode === 'online' ? 'CHOOSING…' : 'WAITING…', cx, 400, 26, DIM, 'center'); continue; }
-      if (c === 5) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
+      if (c === CH.length) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
       const C = CH[c];
       big(ctx, C.name, cx, 549, 2, BONE);
       txt(ctx, C.title, cx, 573, 18, GAS, 'center');
@@ -5241,8 +5417,8 @@
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '));
-    if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 411, 26, GAS, 'center');
-    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 411, 26, GAS, 'center');
+    if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
+    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
       if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
@@ -5399,11 +5575,11 @@
       const d = ev.data; if (!d) return;
       if (net.ls && net.ls.onMessage(d)) return;
       const other = 1 - net.local;
-      if (d.t === 'pick' && sel) { const c = d.c | 0; if (c >= 0 && c < 5) { net.remotePick = c; sel.cur[other] = c; sel.pick[other] = c; sel.lock[other] = true; AU().sfx('confirm'); } }
+      if (d.t === 'pick' && sel) { const c = d.c | 0; if (c >= 0 && c < CH.length) { net.remotePick = c; sel.cur[other] = c; sel.pick[other] = c; sel.lock[other] = true; AU().sfx('confirm'); } }
       else if (d.t === 'unpick' && sel) { sel.lock[other] = false; }
       else if (d.t === 'ping') { net.conn.send({ t: 'pong', ts: d.ts }); }
       else if (d.t === 'pong') { const r = performance.now() - d.ts; if (r >= 0 && r < 5000) net.rtt = net.rtt ? net.rtt * 0.7 + r * 0.3 : r; }
-      else if (d.t === 'start' && net.local === 1) { const c = d.c || [0, 0]; if (net.ls) net.ls.stop(); net.delay = Math.max(2, Math.min(15, d.d | 0)) || 3; startFight((c[0] | 0) % 5, (c[1] | 0) % 5, d.stage | 0); }
+      else if (d.t === 'start' && net.local === 1) { const c = d.c || [0, 0]; if (net.ls) net.ls.stop(); net.delay = Math.max(2, Math.min(15, d.d | 0)) || 3; startFight((c[0] | 0) % CH.length, (c[1] | 0) % CH.length, d.stage | 0); }
       else if (d.t === 'rematch') { net.rematch[other] = true; tryRematch(); }
       else if (d.t === 'reselect') { if (net.ls) { net.ls.stop(); net.ls = null; } openSelect(); toast('OPPONENT WANTS NEW FIGHTERS'); }
       else if (d.t === 'bye') { leaveNet('Your opponent left the room.'); S = null; paused = false; go('online'); AU().music('menu'); }
