@@ -3,3 +3,7 @@ test/shots/
 test/stages/*.png
 *.log
 test/shots-*/
+
+/public/
+.vercel/
+.env*

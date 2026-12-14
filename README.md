@@ -43,8 +43,18 @@ Held sideways, the game fills the whole screen (wide phones see extra scenery at
 ## Online
 
 One player picks **Online → Create a room** and shares the 4-letter code; the other picks **Join a room** and types it.
-The two browsers connect directly (WebRTC via PeerJS); there is no game server.
+PeerJS handles room codes. WebRTC carries game inputs directly when possible, or via TURN if available. A failed join releases the slot so the host can keep the room open. Use the same build on both devices. GitHub Pages uses public STUN and attempts the shared PeerJS TURN servers. Those servers may be unavailable, and STUN alone cannot relay traffic.
 In the claude.ai artifact build, where WebRTC is blocked, the two players meet in the artifact's live room instead (`src/net-room.js`): both need the artifact open on claude.ai and signed in, so share it with your opponent first.
+
+## Dedicated relay and connection logs on Vercel
+
+1. Create a [Cloudflare Realtime TURN key](https://developers.cloudflare.com/realtime/turn/generate-credentials/). Check the provider's usage limits and pricing before enabling it.
+2. [Import this repository into Vercel](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FAkramReshad%2Ffart-fighters) at the repository root. Keep the build and output settings from `vercel.json`. Set **TURN_KEY_ID** and **TURN_KEY_API_TOKEN** as sensitive production environment variables. Never put them in HTML or Git.
+3. Deploy, then have both players open the Vercel URL. A static copy on GitHub Pages cannot run the function. The Vercel build requests temporary credentials from `/api/turn` at room creation and join, including a TLS/TCP route on port 443. If the function is unavailable or unconfigured, the game falls back to its public configuration.
+4. In Vercel Runtime Logs, filter for `multiplayer`. Look for `turn_issued` (credentials returned), `relayed` (TURN actually used), `direct`, or `connected` (no route stats). `shared_turn` means no dedicated keys, `turn_unavailable` means the credential request failed, and `no_candidates` means the browser found no local routes. Client events are diagnostic hints, not authoritative usage data. The game sends only role and status, never the code, SDP, credentials or game inputs. Hosting services may record standard HTTP metadata.
+5. The credential endpoint is public for anonymous players. It checks request origin and throttles per warm function instance. Configure provider usage alerts and Vercel Firewall rate limiting on POST /api/turn before sharing widely. Origin checks cannot authenticate clients.
+
+For a relay-only check, open both deployed pages and set `FF.net.config = { relayOnly: true }` in each browser console **before** opening a room. Verify `relayed` for both clients. Reload to restore automatic routing. Run `node test/net/turn.test.js` locally for endpoint, fallback and failed-join tests without provider credentials.
 
 ## Build
 

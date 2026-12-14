@@ -619,7 +619,8 @@
   // ---------- ONLINE lobby ----------
   let onlineSel = 0;
   function netHandler(ev) {
-    if (ev.t === 'code') { net.code = ev.code; net.state = 'hosting'; }
+    if (ev.t === 'retry') { net.err = 'JOIN FAILED. YOUR CODE IS STILL ACTIVE. ASK THEM TO RETRY.'; }
+    else if (ev.t === 'code') { net.code = ev.code; net.state = 'hosting'; }
     else if (ev.t === 'open') { net.state = 'ready'; net.err = ''; net.rtt = 0; AU().sfx('confirm'); toast('OPPONENT CONNECTED!'); openSelect(); }
     else if (ev.t === 'error') { const m = ev.message || 'Connection problem.'; leaveNet(m); if (screen !== 'online') { go('online'); } net.state = 'menu'; }
     else if (ev.t === 'close') { if (net.conn) { leaveNet('Your opponent left the room.'); S = null; paused = false; go('online'); AU().music('menu'); } }
@@ -688,6 +689,7 @@
         txt(ctx, copied ? 'COPIED!' : 'COPY INVITE LINK', 640, 519, 26, copied ? GOLD : BONE, 'center');
         hotspot(450, 480, 381, 51, function () { try { navigator.clipboard.writeText(link).then(function () { net.copied = tick; }, function () {}); } catch (e) {} });
       }
+      if (net.err) txt(ctx, net.err, 640, 570, 18, GOLD, 'center');
       big(ctx, 'WAITING FOR OPPONENT' + '.'.repeat(1 + (Math.floor(tick / 25) % 3)), 640, 630, 2, 'gas');
       escLeaves();
     } else if (net.state === 'join') {

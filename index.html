@@ -4906,7 +4906,7 @@
   const PREFIX = 'fartfighters-v1-';
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
   const CODE_LEN = 4;
-  const JOIN_TIMEOUT = 12000;
+  const JOIN_TIMEOUT = 25000;
   const PING_MS = 1000, SILENCE_MS = 15000; // heartbeat: no data for 15 s after open => 'close'
 
   const MSG = {
@@ -4919,7 +4919,9 @@
     lostServer: 'Lost the connection to the matchmaking server. Check your internet.',
     timeout: "Couldn't connect to that room. Check the code and try again.",
     noCodes: "Couldn't make a room code. Try again.",
-    p2p: "Couldn't connect to your friend's computer. Try again, or try another network.",
+    needsRelay: 'Direct connection failed. No dedicated relay configured. Try another network.',
+    noRoute: 'No WebRTC route available. Try another network or browser, then rejoin.',
+    p2p: 'Room found, but the game connection failed. Retry the same code or switch networks.',
     noTransport: "Online play isn't available here.",
   };
 
@@ -4939,7 +4941,6 @@
   function peerOptions(o) {
     const p = {};
     ['host', 'port', 'path', 'secure', 'config', 'key', 'debug', 'pingInterval'].forEach(function (k) { if (o[k] !== undefined) p[k] = o[k]; });
-    // Default (nothing given): PeerJS public cloud broker; PeerJS's default ICE config (Google STUN + PeerJS TURN).
     return p;
   }
 
@@ -4953,6 +4954,10 @@
       if (conn.open || conn.closed) return;
       if (conn._onOpen) conn._onOpen();
       conn.open = true; lastRx = Date.now();
+      if (conn.transport === 'peerjs') {
+        clearTimeout(conn._handshake);
+        route(conn, conn._dc.peerConnection);
+      }
       hb = setInterval(function () {
         if (conn.closed) return;
         conn._raw({ __ff: 'ping' });
@@ -4997,34 +5002,131 @@
     }
   }
 
-  function wireData(conn, dc) {
+  // Keep custom/self-hosted PeerJS configs intact. When using the public
+  // broker, supplement its UDP relay URLs with TURN over TCP.
+  function sharedServers() {
+    const servers = G.peerjs && G.peerjs.util.defaultConfig.iceServers;
+    // PeerJS relay DNS has been intermittent. Include independent STUN
+    // discovery, which can help direct connections but cannot relay traffic.
+    return [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.cloudflare.com:443'] }].concat((servers || []).map(function (s) {
+      const urls = [].concat(s.urls);
+      return { ...s, urls: urls.concat(urls.filter(u => /^turn:[^?]+$/.test(u)).map(u => u + '?transport=tcp')) };
+    }));
+  }
+  function post(conn, event, signal) {
+    return G.fetch(FF.turnEndpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+      body: JSON.stringify({ event, role: conn.isHost ? 'host' : 'guest' }),
+      cache: 'no-store', referrerPolicy: 'no-referrer'
+    });
+  }
+  function report(conn, event) {
+    conn.status = event;
+    // Never log raw WebRTC errors, addresses, invite codes, or game messages.
+    if (G.console && G.console.info) G.console.info('[multiplayer]', conn.isHost ? 'host' : 'guest', event);
+    if (FF.turnEndpoint) post(conn, event).catch(() => {});
+  }
+  async function prepare(conn, o) {
+    if (o.config) { conn.dedicated = o.config.iceServers?.some(s => [].concat(s.urls).some(u => /^turns?:/.test(u))); return; }
+    conn.dedicated = false;
+    let iceServers = sharedServers();
+    if (FF.turnEndpoint) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 4000);
+      try {
+        const response = await post(conn, 'credentials', ctl.signal);
+        if (response.status === 200) {
+          const body = await response.json();
+          // Exclude port 53, blocked by some browsers. Prefer encrypted 443.
+          const extra = body.iceServers.map(s => ({ ...s, urls: [].concat(s.urls)
+            .filter(u => /^(stun|turn|turns):[^\s]+$/.test(u) && !/:53(\?|$)/.test(u))
+            .sort((a,b) => Number(b.startsWith('turns:') && b.includes(':443')) - Number(a.startsWith('turns:') && a.includes(':443'))) }))
+            .filter(s => s.urls.length);
+          if (extra.some(s => s.urls.some(u => /^turns?:/.test(u)) && s.username && s.credential)) {
+            iceServers = extra;
+            conn.dedicated = true;
+          }
+        }
+      } catch { /* a credential outage must not prevent direct or shared TURN play */ }
+      finally { clearTimeout(timer); }
+    }
+    if (iceServers.length) o.config = { iceServers, iceTransportPolicy: o.relayOnly ? 'relay' : 'all' };
+  }
+  async function route(conn, pc) {
+    let result = 'connected';
+    try {
+      const stats = await pc.getStats();
+      let pair;
+      stats.forEach(s => {
+        if (s.type === 'transport' && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+        if (!pair && s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+      });
+      if (pair) {
+        const a = stats.get(pair.localCandidateId), b = stats.get(pair.remoteCandidateId);
+        if (a && b) result = a.candidateType === 'relay' || b.candidateType === 'relay' ? 'relayed' : 'direct';
+      }
+    } catch { /* older browsers may not report the selected pair */ }
+    if (conn.open && !conn.closed) report(conn, result);
+  }
+
+  function wireData(conn, dc, timeout) {
     conn._dc = dc;
-    conn._raw = function (obj) { try { if (dc.open) dc.send(obj); } catch (e) { /* ignore */ } };
-    // host confirms with 'hi' so a rejected extra guest never sees 'open'
-    dc.on('open', function () { if (conn.isHost) { conn._raw({ __ff: 'hi' }); conn._opened(); } });
-    dc.on('data', function (d) { if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } } conn._rx(d); });
-    dc.on('close', function () { conn._lost(); });
-    dc.on('error', function () { if (conn.open) conn._lost(); });
-    dc.on('iceStateChanged', function (s) { if (s === 'failed' || s === 'closed') conn._lost(); });
+    const current = () => !conn.closed && conn._dc === dc;
+    const pc = dc.peerConnection;
+    let count = 0, complete = false;
+    if (pc && pc.addEventListener) {
+      pc.addEventListener('icecandidate', e => { if (e.candidate) count++; else complete = true; });
+    }
+    // A failed or abandoned join must not destroy the host's invitation.
+    function fail(reason) {
+      if (!current()) return;
+      clearTimeout(conn._handshake);
+      if (conn.open) { conn._lost(); return; }
+      conn._dc = null;
+      if (complete && !count) reason = 'no_candidates';
+      report(conn, reason);
+      if (conn.isHost) {
+        try { dc.close(); } catch {}
+        conn._emit({ t: 'retry' });
+      } else conn._error(reason === 'no_candidates' ? MSG.noRoute : conn.dedicated ? MSG.p2p : MSG.needsRelay);
+    }
+    conn._failed = fail;
+    conn._handshake = setTimeout(() => fail('timeout'), timeout);
+    conn._raw = function (obj) { try { if (current() && dc.open) dc.send(obj); } catch {} };
+    dc.on('open', function () {
+      if (!current()) return;
+      if (conn.isHost) { conn._raw({ __ff: 'hi' }); conn._opened(); }
+    });
+    dc.on('data', function (d) {
+      if (!current()) return;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return; } }
+      if (!conn.open && (!d || conn.isHost || !['hi', 'full'].includes(d.__ff))) return;
+      conn._rx(d);
+    });
+    dc.on('close', () => fail('channel_closed'));
+    dc.on('error', () => fail('channel_closed'));
+    dc.on('iceStateChanged', s => { if (s === 'failed' || s === 'closed') fail('ice_failed'); });
   }
 
   function peerHost(handler, o) {
     const conn = makeConn(handler, true); conn.transport = 'peerjs';
-    let peer = null, tries = 0, reconnects = 0;
-    conn._teardown = function () { try { peer && peer.destroy(); } catch (e) { /* ignore */ } };
+    let peer = null, tries = 0, reconnects = 0, timer;
+    conn._teardown = function () { clearTimeout(timer); clearTimeout(conn._handshake); try { peer && peer.destroy(); } catch (e) { /* ignore */ } };
     function attempt() {
       if (conn.closed) return;
       tries++;
       const code = tries === 1 && o.code && validCode(normCode(o.code)) ? normCode(o.code) : makeCode(); // opts.code: preferred code
       try { peer = new G.Peer(PREFIX + code, peerOptions(o)); } catch (e) { conn._error(MSG.browser); return; }
       const me = peer;
-      me.on('open', function () { if (me !== peer || conn.closed) return; reconnects = 0; if (conn.code !== code) { conn.code = code; conn._emit({ t: 'code', code: code }); } });
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!conn.closed && !conn.code) { report(conn, 'signaling_failed'); conn._error(MSG.network); } }, JOIN_TIMEOUT);
+      me.on('open', function () { if (me !== peer || conn.closed) return; clearTimeout(timer); reconnects = 0; if (conn.code !== code) { conn.code = code; conn._emit({ t: 'code', code: code }); } });
       me.on('connection', function (dc) {
         if (me !== peer || conn.closed || conn._dc) { // only one guest
           dc.on('open', function () { try { dc.send({ __ff: 'full' }); } catch (e) { /* ignore */ } later(function () { try { dc.close(); } catch (e) { /* ignore */ } }, 500); });
           return;
         }
-        wireData(conn, dc);
+        wireData(conn, dc, o.timeout || JOIN_TIMEOUT);
       });
       me.on('disconnected', function () {
         if (me !== peer || conn.closed || conn.open) return; // after the guest connected the broker is no longer needed
@@ -5036,35 +5138,43 @@
         const type = err && err.type;
         if (type === 'unavailable-id' && tries < 8) { try { me.destroy(); } catch (e) { /* ignore */ } later(attempt, 50); return; }
         if (type === 'peer-unavailable') return; // not relevant for the host
+        // Data-channel close/ICE events are scoped to a particular guest.
+        // A stale peer-level error must not evict a fresh join.
+        if (type === 'webrtc' && !conn.open) return;
         if (conn.open) { if (type !== 'network' && type !== 'server-error' && type !== 'disconnected' && type !== 'socket-error' && type !== 'socket-closed') conn._lost(); return; }
         if (type === 'disconnected' && reconnects < 3) return;
         conn._error(peerErrMsg(type, true));
       });
     }
-    later(attempt);
+    prepare(conn, o).then(attempt);
     return conn;
   }
 
   function peerJoin(code, handler, o) {
     const conn = makeConn(handler, false); conn.transport = 'peerjs'; conn.code = code;
     let peer = null, timer = null;
-    conn._teardown = function () { if (timer) clearTimeout(timer); try { peer && peer.destroy(); } catch (e) { /* ignore */ } };
-    later(function () {
+    conn._teardown = function () { clearTimeout(conn._handshake); if (timer) clearTimeout(timer); try { peer && peer.destroy(); } catch (e) { /* ignore */ } };
+    prepare(conn, o).then(function () {
       if (conn.closed) return;
       try { peer = new G.Peer(peerOptions(o)); } catch (e) { conn._error(MSG.browser); return; }
-      timer = setTimeout(function () { if (!conn.open) conn._error(MSG.timeout); }, o.timeout || JOIN_TIMEOUT);
+      timer = setTimeout(function () { if (!conn.open) { report(conn, 'signaling_failed'); conn._error(MSG.network); } }, o.timeout || JOIN_TIMEOUT);
       conn._onOpen = function () { if (timer) clearTimeout(timer); timer = null; };
       peer.on('open', function () {
         if (conn.closed) return;
-        const dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+        clearTimeout(timer);
+        let dc;
+        try { dc = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' }); }
+        catch { conn._error(MSG.browser); return; }
         if (!dc) { conn._error(MSG.p2p); return; }
-        wireData(conn, dc);
+        wireData(conn, dc, o.timeout || JOIN_TIMEOUT);
       });
       peer.on('disconnected', function () { if (!conn.open && !conn.closed) conn._error(MSG.lostServer); });
       peer.on('error', function (err) {
         if (conn.closed) return;
         const type = err && err.type;
         if (conn.open) { if (type === 'webrtc' || type === 'peer-unavailable') conn._lost(); return; }
+        if (type === 'webrtc' && conn._dc) { conn._failed('ice_failed'); return; }
+        if (type !== 'peer-unavailable') report(conn, 'signaling_failed');
         conn._error(peerErrMsg(type, false));
       });
     });
@@ -6357,7 +6467,8 @@
   // ---------- ONLINE lobby ----------
   let onlineSel = 0;
   function netHandler(ev) {
-    if (ev.t === 'code') { net.code = ev.code; net.state = 'hosting'; }
+    if (ev.t === 'retry') { net.err = 'JOIN FAILED. YOUR CODE IS STILL ACTIVE. ASK THEM TO RETRY.'; }
+    else if (ev.t === 'code') { net.code = ev.code; net.state = 'hosting'; }
     else if (ev.t === 'open') { net.state = 'ready'; net.err = ''; net.rtt = 0; AU().sfx('confirm'); toast('OPPONENT CONNECTED!'); openSelect(); }
     else if (ev.t === 'error') { const m = ev.message || 'Connection problem.'; leaveNet(m); if (screen !== 'online') { go('online'); } net.state = 'menu'; }
     else if (ev.t === 'close') { if (net.conn) { leaveNet('Your opponent left the room.'); S = null; paused = false; go('online'); AU().music('menu'); } }
@@ -6426,6 +6537,7 @@
         txt(ctx, copied ? 'COPIED!' : 'COPY INVITE LINK', 640, 519, 26, copied ? GOLD : BONE, 'center');
         hotspot(450, 480, 381, 51, function () { try { navigator.clipboard.writeText(link).then(function () { net.copied = tick; }, function () {}); } catch (e) {} });
       }
+      if (net.err) txt(ctx, net.err, 640, 570, 18, GOLD, 'center');
       big(ctx, 'WAITING FOR OPPONENT' + '.'.repeat(1 + (Math.floor(tick / 25) % 3)), 640, 630, 2, 'gas');
       escLeaves();
     } else if (net.state === 'join') {

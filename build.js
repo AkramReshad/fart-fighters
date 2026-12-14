@@ -31,3 +31,10 @@ fs.writeFileSync(path.join(root, 'dist', 'artifact.html'), art);
 const standalone = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Fart Fighters">\n<meta name="theme-color" content="#0b0810">\n</head>\n<body>\n' + page + scripts('standalone') + '</body>\n</html>\n';
 fs.writeFileSync(path.join(root, 'dist', 'fart-fighters.html'), standalone);
 console.log('artifact.html', (art.length / 1024).toFixed(0) + 'KB', '| fart-fighters.html', (standalone.length / 1024).toFixed(0) + 'KB');
+
+// A Vercel deploy has a same-origin credential endpoint. GitHub Pages and
+// downloaded copies must never depend on a serverless route that isn't there.
+if (process.argv.includes('--vercel')) {
+  fs.mkdirSync(path.join(root, 'public'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'public/index.html'), standalone.replace('FF.BUILD = "standalone";', 'FF.BUILD = "standalone"; FF.turnEndpoint = "/api/turn";'));
+}
