@@ -30,19 +30,21 @@ async function invoke(event, from = origin) {
   assert(!JSON.stringify(result.data).includes('fake-secret'));
   global.fetch = async () => { throw new Error(); };
   assert.equal((await invoke('credentials')).code,502);
-  let peer, options;
+  let peer, peerId, options;
   global.Peer = class extends EventEmitter {
-    constructor(id,opts) { super(); peer = this; options = opts; }
+    constructor(id,opts) { super(); peer = this; peerId = id; options = opts; }
     destroy() {}
   };
   global.RTCPeerConnection = class {};
   global.peerjs = {util:{defaultConfig:{iceServers:[{urls:'turn:shared.example:3478'}]}}};
+  require('../../src/sim');
   require('../../src/net');
   FF.turnEndpoint = '/api/turn';
   global.fetch = async () => ({status:200,json:async()=>result.data});
   const events = [];
   const host = FF.net.host(e=>events.push(e.t), { relayOnly:true });
   await tick();
+  assert.match(peerId, /^fartfighters-v2-[A-Z2-9]{4}$/);
   assert.equal(options.config.iceTransportPolicy,'relay');
   assert.equal(options.config.iceServers[1].urls[0],'turns:turn.example:443?transport=tcp');
   assert(!JSON.stringify(options).includes(':53'));

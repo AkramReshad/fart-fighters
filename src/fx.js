@@ -161,7 +161,7 @@
       case 'jump': dust(e.x, GY, 3, 2); au.sfx('jump'); break;
       case 'swing': au.sfx('swing', { heavy: e.heavy }); break;
       case 'special': fx.callout[e.i] = { txt: e.nm, t: 70 }; au.sfx('special'); break;
-      case 'super': fx.superT = 36; fx.superName = e.nm; fx.superI = e.i; fx.callout[e.i] = { txt: e.nm, t: 110 }; fx.flash = 0.6; au.sfx('super'); au.say(e.nm.toLowerCase()); break;
+      case 'super': fx.superT = 36; fx.superName = e.nm; fx.superI = e.i; fx.callout[e.i] = { txt: e.nm, t: 110 }; fx.flash = 0.6; au.sfx('super'); au.say(e.nm.toLowerCase(), { interrupt: false }); break;
       case 'round': banner(e.fin ? 'FINAL ROUND' : 'ROUND ' + e.n, '', 66, 'gold'); au.sfx('round'); au.say(e.fin ? 'Final round' : 'Round ' + e.n); break;
       case 'fight': banner('FIGHT!', '', 44, 'fire'); au.sfx('fight'); au.say('Fight!'); break;
       case 'ko': banner(e.how === 'time' ? 'TIME UP' : e.w < 0 ? 'DOUBLE K.O.' : 'K.O.', e.how === 'time' ? '' : 'TOTAL STINK-OUT', 100, 'ko'); fx.flash = 0.9; fx.shake = 16; au.sfx('ko'); au.say(e.how === 'time' ? 'Time up' : 'K. O.'); break;

@@ -37,17 +37,14 @@ function run(name, o) {
       queue.push({ at: now + Math.max(0, d), to: to, data: JSON.parse(JSON.stringify(obj)) });
     } };
   }
-  const peers = [0, 1].map(function (i) {
-    const S = sim.newMatch(i ? 3 : 1, i ? 0 : 2, 1); // both build the same match
-    return { i: i, S: S, cs: [], log: [] };
-  });
-  // both sides must start from the same state
-  peers[1].S = sim.newMatch(3, 0, 1); peers[0].S = sim.newMatch(3, 0, 1);
+  const [c0, c1, stage] = o.match || [3, 0, 1];
+  const peers = [0, 1].map(i => ({ i, S: sim.newMatch(c0, c1, stage), cs: [], log: [] }));
   const TARGET = o.frames || 5000;
   peers.forEach(function (p) {
-    const gen = inputGen(1000 + p.i * 77 + (o.seed || 0));
+    const gen = o.input ? () => o.input(p.i, p.ls.frame + p.ls.delay + 1, sim.B) : inputGen(1000 + p.i * 77 + (o.seed || 0));
     p.ls = FF.net.lockstep({ now: function () { return now; }, conn: pipe(1 - p.i), sim: sim, S: p.S, local: p.i, delay: o.delay || 3, sample: gen,
       onStep: function (S, silent) {
+        if (o.observe) o.observe(p.i, S, sim);
         S.ev.length = 0;
         p.cs[p.ls.frame] = sim.checksum(S);
         p.log[p.ls.frame] = S.wins.join(',') + '|' + S.phase + '|' + S.round + '|' + JSON.stringify(sim.snapshot(S)).length;
@@ -124,7 +121,42 @@ function passthroughTest() {
   console.log('ok  passthrough/api');
 }
 
+function rexOpeningTest() {
+  for (const [press, start, hold, down] of [
+    [88, null], [89, 97], [96, 97], [97, 97], [98, 98], [88, null, true], [89, 97, true], [89, 97, false, true],
+  ]) {
+    const move = down ? 'rex_sd' : 'rex_sn';
+    const cost = down ? 30 : 25;
+    const events = [[], []], snapshots = [[], []], projectiles = [[], []];
+    const name = 'Rex opening press ' + press + (hold ? ' held' : down ? ' down + fart' : ' tap');
+    run(name, {
+      match: [0, 1, 0], frames: 180, lat: 35, jit: 15, loss: 0.05,
+      input: (peer, frame, B) => {
+        if (peer !== 0 || frame < press || (!hold && frame !== press)) return 0;
+        return B.S | (down ? B.D : 0);
+      },
+      observe: (peer, S, sim) => {
+        snapshots[peer].push(JSON.stringify(sim.snapshot(S)));
+        for (const e of S.ev) {
+          if (e.k === 'fight') events[peer].push([S.frame, 'fight']);
+          if (e.k === 'special' && e.i === 0) events[peer].push([S.frame, S.f[0].mv, S.f[0].mt]);
+          if (e.k === 'fart' && e.i === 0) events[peer].push([S.frame, 'release']);
+        }
+        if (S.pr.some(p => p.o === 0 && p.k === 'ball' && p.t === 1)) projectiles[peer].push(S.frame);
+      },
+    });
+    const expected = [[97, 'fight']];
+    if (start !== null) expected.push([start, move, 30 - cost], [start + (down ? 7 : 21), 'release']);
+    assert.deepStrictEqual(snapshots[0], snapshots[1], name + ': identical state on each simulated frame');
+    for (const peer of [0, 1]) {
+      assert.deepStrictEqual(events[peer], expected, name + ': ordered cue, move start, gas debit and release');
+      assert.deepStrictEqual(projectiles[peer], start !== null && !down ? [start + 21] : [], name + ': cannon projectile spawns once');
+    }
+  }
+}
+
 passthroughTest();
+rexOpeningTest();
 run('zero-latency', { lat: 0, jit: 0, loss: 0, hz0: 60, hz1: 60, seed: 1 });
 run('80ms±40 5% loss 60/58Hz + 500ms pauses, delay 3', { slow: 3, lat: 80, jit: 40, loss: 0.05, hz0: 60, hz1: 58, seed: 2, catchup: true, pauses: [{ peer: 1, at: 20000, ms: 500 }, { peer: 0, at: 50000, ms: 500 }] });
 run('250ms 2% loss, delay 3 (too small: slow but must not deadlock)', { lat: 250, jit: 10, loss: 0.02, hz0: 60, hz1: 58, seed: 3, frames: 1500, slow: 10, pauses: [{ peer: 0, at: 30000, ms: 500 }] });

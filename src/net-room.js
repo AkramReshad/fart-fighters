@@ -143,7 +143,7 @@
       (function attempt(n) {
         if (closed) return;
         if (role === 'host') { code = ''; for (let i = 0; i < 4; i++) code += ALPHA[(Math.random() * ALPHA.length) | 0]; }
-        rooms.join('ff-' + code.toLowerCase()).then(function (r) {
+        rooms.join('ff-v' + FF.sim.VERSION + '-' + code.toLowerCase()).then(function (r) {
           if (closed) { r.leave(); return; }
           nr = r;
           if (role === 'host') {

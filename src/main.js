@@ -97,7 +97,12 @@
     const n = NAV[e.code]; if (n) navQ.push({ a: n[0], pl: n[1], st: !!n[2] });
   });
   window.addEventListener('keyup', function (e) { keys.delete(e.code); });
-  window.addEventListener('blur', function () { keys.clear(); if (screen === 'fight' && !online() && S && S.phase === 'fight') { paused = true; pauseSel = 0; } });
+  window.addEventListener('blur', function () {
+    keys.clear();
+    if (screen !== 'fight' || online() || !S) return;
+    sim.clearAttackBuffer(S.f[0]);
+    if (S.phase === 'fight') { paused = true; pauseSel = 0; }
+  });
   let padPrev = [0, 0], padStart = [false, false];
   function pollPadNav() {
     const list = pads();
@@ -145,7 +150,10 @@
     }
   }
 
-  function go(s) { screen = s; navQ = []; rawKey = null; }
+  function go(s) {
+    if (screen === 'fight' && s !== 'fight') AU().cancelSpeech?.();
+    screen = s; navQ = []; rawKey = null;
+  }
 
   // ---------- match control ----------
   function startFight(c0, c1, st) {

@@ -1030,11 +1030,14 @@
       } catch (e) { /* */ }
     },
     isMuted() { return muted; },
-    say(text) {
+    cancelSpeech() {
+      try { window.speechSynthesis?.cancel(); } catch (e) { /* */ }
+    },
+    say(text, { interrupt = true } = {}) {
       try {
         const ss = window.speechSynthesis;
         if (!ss || !window.SpeechSynthesisUtterance) return;
-        ss.cancel();
+        if (interrupt) ss.cancel();
         if (muted || !text) return;
         if (!voice) findVoice();
         const u = new SpeechSynthesisUtterance(String(text));

@@ -1,5 +1,5 @@
 // Bundles src/* into two single-file builds:
-//   dist/fart-fighters.html   — standalone (open from disk or host anywhere); includes online play
+//   index.html and dist/fart-fighters.html — identical standalone builds with online play
 //   dist/artifact.html        — claude.ai Artifact page (no doctype/head; no WebRTC there, so no PeerJS;
 //                               online play goes through the artifact's live room instead: src/net-room.js)
 const fs = require('fs'), path = require('path');
@@ -30,6 +30,7 @@ const art = page + scripts('artifact');
 fs.writeFileSync(path.join(root, 'dist', 'artifact.html'), art);
 const standalone = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="Fart Fighters">\n<meta name="theme-color" content="#0b0810">\n</head>\n<body>\n' + page + scripts('standalone') + '</body>\n</html>\n';
 fs.writeFileSync(path.join(root, 'dist', 'fart-fighters.html'), standalone);
+fs.writeFileSync(path.join(root, 'index.html'), standalone);
 console.log('artifact.html', (art.length / 1024).toFixed(0) + 'KB', '| fart-fighters.html', (standalone.length / 1024).toFixed(0) + 'KB');
 
 // A Vercel deploy has a same-origin credential endpoint. GitHub Pages and

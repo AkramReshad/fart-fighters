@@ -5,6 +5,8 @@
   const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
   const ROUND_FRAMES = 99 * 60;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
+  const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
+  const VERSION = 2;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -368,7 +370,7 @@
   // ---------- state ----------
   function newFighter(ch, i) {
     return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
-      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
+      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
   }
   function newMatch(c0, c1, stage) {
     return { frame: 0, phase: 'intro', pt: 0, round: 1, timer: ROUND_FRAMES, stop: 0, sf: -1, f: [newFighter(c0, 0), newFighter(c1, 1)],
@@ -450,9 +452,14 @@
     return 1;
   }
 
+  function clearAttackBuffer(f) {
+    f.bt = 0; f.bp = 0; f.bufferedSpecial = null;
+  }
+
   function startMove(S, f, id, i) {
     const m = M[id];
-    f.st = 'atk'; f.mv = id; f.t = 0; f.hm = 0; f.hc = 0; f.bt = 0; f.bp = 0;
+    f.st = 'atk'; f.mv = id; f.t = 0; f.hm = 0; f.hc = 0;
+    clearAttackBuffer(f);
     if (m.cost) f.mt -= m.cost;
     if (m.sup) { S.stop = 36; S.sf = i; S.ev.push({ k: 'super', i: i, nm: m.nm }); }
     else if (m.sp) S.ev.push({ k: 'special', i: i, nm: m.nm });
@@ -461,15 +468,14 @@
 
   function tryAttack(S, f, i, crouching) {
     if (f.bt <= 0) return false;
-    const bp = f.bp, C = CH[f.ch], inp = f.in;
+    const bp = f.bp, C = CH[f.ch];
     if (bp & B.X) {
       if (f.mt >= 100) { startMove(S, f, C.mv.sx, i); return true; }
       startMove(S, f, 'dud', i); return true;
     }
     if (bp & B.S) {
-      const away = f.f > 0 ? B.L : B.R;
-      const id = (inp & B.D) ? C.mv.sd : (C.mv.sb && (inp & away)) ? C.mv.sb : (inp & (B.L | B.R)) ? C.mv.ss : C.mv.sn;
-      if (f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
+      const id = f.bufferedSpecial;
+      if (M[id] && f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
     if (bp & B.P) { startMove(S, f, crouching ? 'cp' : 'jab', i); return true; }
@@ -706,7 +712,19 @@
       const f = S.f[i], v = i ? i1 : i0;
       f.in = v;
       const pressed = v & ~f.pin & 0xf0;
-      if (pressed) { f.bp = pressed; f.bt = 9; } else if (f.bt > 0) f.bt--;
+      if (pressed) {
+        f.bp = pressed;
+        f.bt = ATTACK_BUFFER_FRAMES;
+        if (pressed & B.S) {
+          const moves = CH[f.ch].mv;
+          const facing = Math.sign(S.f[1 - i].x - f.x) || f.f;
+          const away = facing > 0 ? B.L : B.R;
+          if (v & B.D) f.bufferedSpecial = moves.sd;
+          else if (moves.sb && (v & away)) f.bufferedSpecial = moves.sb;
+          else if (v & (B.L | B.R)) f.bufferedSpecial = moves.ss;
+          else f.bufferedSpecial = moves.sn;
+        }
+      } else if (f.bt > 0) f.bt--;
       f.de = v & ~f.pin & 3; if (f.lt < 99) f.lt++; // fresh left/right taps, and frames since the last forward tap (for the dash)
       f.pin = v;
     }
@@ -714,10 +732,13 @@
     if (S.phase === 'intro') {
       S.pt++;
       if (S.pt === 2) S.ev.push({ k: 'round', n: S.round, fin: S.wins[0] === 1 && S.wins[1] === 1 });
-      if (S.pt === 72) S.ev.push({ k: 'fight' });
-      S.f[0].bt = 0; S.f[1].bt = 0; S.f[0].t++; S.f[1].t++;
-      if (S.pt >= 96) { S.phase = 'fight'; S.pt = 0; }
+      S.f[0].t++; S.f[1].t++;
+      if (S.pt >= INTRO_FRAMES) S.phase = 'fight';
       return;
+    }
+    if (S.phase === 'fight' && S.pt === INTRO_FRAMES) {
+      S.pt = 0;
+      S.ev.push({ k: 'fight' });
     }
     if (S.stop > 0) { S.stop--; if (S.stop === 0) S.sf = -1; return; }
     if (S.phase === 'ko') {
@@ -801,6 +822,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, ROUND_FRAMES: ROUND_FRAMES,
-    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG };
+    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer,
+    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION };
 })(typeof window !== 'undefined' ? window : globalThis);

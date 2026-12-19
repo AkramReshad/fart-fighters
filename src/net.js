@@ -3,7 +3,7 @@
 // Load order: [vendor/peerjs.min.js] -> sim.js -> net.js  (Peer may be missing; then only the 'bc' transport works).
 (function (G) {
   const FF = (G.FF = G.FF || {});
-  const PREFIX = 'fartfighters-v1-';
+  const PREFIX = 'fartfighters-v' + FF.sim.VERSION + '-';
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
   const CODE_LEN = 4;
   const JOIN_TIMEOUT = 25000;
@@ -298,7 +298,7 @@
     };
     function open(name) {
       if (!bcAvailable()) { conn._error(MSG.noTransport); return false; }
-      ch = new G.BroadcastChannel('fartfighters-bc-' + name);
+      ch = new G.BroadcastChannel(PREFIX + 'bc-' + name);
       ch.onmessage = function (ev) {
         const m = ev.data; if (!m || conn.closed) return;
         if (isHost) {
