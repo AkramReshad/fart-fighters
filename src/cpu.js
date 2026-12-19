@@ -3,7 +3,7 @@
   const headless = typeof module === 'object' && module.exports;
   if (headless) require('./sim.js');
   const FF = G.FF, sim = FF.sim, { B, CH, M } = sim;
-  const KICK_REACTION_TICKS = 6;
+  const KICK_REACTION_TICKS = 6, REPEATED_KICK_GAP = 42;
   const clampX = x => Math.max(sim.XL, Math.min(sim.XR, x));
 
   // Call once before each simulation step. The returned policy owns one match.
@@ -11,6 +11,7 @@
     const ai = { q: [], lv: level, random };
     const observations = Array(KICK_REACTION_TICKS).fill(null);
     let inFight = false, cursor = 0, defending = false, reactInPlace, lastInput = 0;
+    let lastKickTimer = Infinity, kickStreak = 0;
 
     return function input(S, me) {
       const f = S.f[me], o = S.f[1 - me];
@@ -24,6 +25,8 @@
           defending = false;
           reactInPlace = undefined;
           lastInput = 0;
+          lastKickTimer = Infinity;
+          kickStreak = 0;
         }
         return 0;
       }
@@ -37,6 +40,11 @@
       cursor = (cursor + 1) % KICK_REACTION_TICKS;
 
       if (!seen || seen.t === 0) reactInPlace = undefined;
+      if (seen?.t === 0) {
+        // The round timer pauses during hitstop, just like the delayed observations.
+        kickStreak = lastKickTimer - S.timer <= REPEATED_KICK_GAP ? kickStreak + 1 : 1;
+        lastKickTimer = S.timer;
+      }
       const toward = o.x > f.x ? B.R : B.L;
       const approachTicks = queuedApproach(ai.q, toward);
       const reach = seen && sim.neutral(f) && !sim.airborne(f) && f.bt <= 1
@@ -48,7 +56,9 @@
           lastInput = B.K;
           return lastInput;
         }
-        if (reach.holding && !defending && !approachTicks && reactInPlace === undefined) reactInPlace = random() < 0.65;
+        if (reach.holding && !defending && !approachTicks && reactInPlace === undefined) {
+          reactInPlace = random() < (kickStreak >= 3 ? 0.85 : 0.65);
+        }
         if ((approachTicks && (reach.holding || reach.approaching)) ||
             (defending && reach.active) || (reach.holding && reactInPlace)) {
           ai.q = [];

@@ -70,3 +70,51 @@ test('Rex withholds the second forward tap if its dash would enter the kick', ()
   assert.deepEqual(result.contacts, []);
   assert.equal(result.cpuHp, 100);
 });
+
+function repeatKicks(kickTicks, { roundAt, guardRoll = 0.75 } = {}) {
+  let match = newMatch(0, 0, 0);
+  let tick = 0, rolls = 0;
+  const decide = create(1, () => {
+    const firstRoll = rolls++ === 0;
+    return firstRoll && kickTicks.includes(tick - 7) ? guardRoll : 0.10;
+  });
+  const contacts = [];
+  for (; tick <= kickTicks.at(-1) + 8; tick++) {
+    if (tick === roundAt) {
+      match.phase = 'ko';
+      decide(match, 1);
+      match = newMatch(0, 0, 0);
+      match.round = 2;
+    }
+    match.phase = 'fight';
+    const kick = kickTicks.includes(tick);
+    if (kick) {
+      match.f[0].x = 540;
+      match.f[1].x = 740;
+    }
+    rolls = 0;
+    step(match, kick ? B.K : 0, decide(match, 1));
+    for (const event of match.ev) {
+      if (event.k === 'hit') contacts.push([tick, event.blk]);
+    }
+    match.ev.length = 0;
+  }
+  return contacts;
+}
+
+// The first two unblocked kicks each add six frozen ticks to the input timeline.
+test('Rex raises the stationary guard chance on the third kick 42 active ticks apart', () => {
+  assert.deepEqual(repeatKicks([0, 48, 96]), [[8, 0], [56, 0], [104, 1]]);
+});
+
+test('Rex restarts the kick streak after a 43-active-tick gap', () => {
+  assert.deepEqual(repeatKicks([0, 48, 97]), [[8, 0], [56, 0], [105, 0]]);
+});
+
+test('Rex can still decline an in-place guard against a repeated kick', () => {
+  assert.deepEqual(repeatKicks([0, 48, 96], { guardRoll: 0.85 }), [[8, 0], [56, 0], [104, 0]]);
+});
+
+test('Rex forgets the previous round’s repeated kicks', () => {
+  assert.deepEqual(repeatKicks([0, 48, 96], { roundAt: 96 }), [[8, 0], [56, 0], [104, 0]]);
+});

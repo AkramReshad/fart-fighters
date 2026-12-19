@@ -26,6 +26,8 @@ const rexCases = [1, 2].flatMap(level => [
   { control: 'mixed' },
 ].map(policy => ({ fighter: 'rex', level, ...policy })));
 
+const fixedRexCases = [30, 12].map(interval => ({ level: 1, interval }));
+
 function playerInput(sim, state, tick, { control, interval }) {
   const { B } = sim;
   if (control === 'jab') return tick % interval < 4 ? B.P : 0;
@@ -135,24 +137,30 @@ function saveReplay(replayPath, replay) {
   }
 }
 
-function runBenchmark(sim, create, { checkBaseline, rexControls, saveLoss }) {
+function runBenchmark(sim, create, { checkBaseline, rexControls, fixedRex, saveLoss }) {
   const shouldSaveLoss = saveLoss !== undefined;
-  const opponentIds = checkBaseline ? baselineOpponents : sim.CH.map(fighter => fighter.id);
+  const roster = checkBaseline ? baselineOpponents : sim.CH.map(fighter => fighter.id);
+  const rexIndex = sim.CH.findIndex(fighter => fighter.id === 'rex');
+  if (fixedRex) assert.notEqual(rexIndex, -1, 'Fixed Rex sweep requires Rex');
+  const policies = fixedRex ? fixedRexCases : rexControls ? rexCases : cases;
   let rexLoss;
-  const report = (rexControls ? rexCases : cases).map(({ expectedWins, ...policy }) => {
+  const report = policies.map(({ expectedWins, ...policy }) => {
     const totals = { win: 0, loss: 0, draw: 0, tickLimit: 0, timedRounds: 0, ticks: 0 };
-    const opponents = opponentIds.map((id, index) => {
-      const opponent = sim.CH.findIndex(fighter => fighter.id === id);
+    const matchups = roster.map((id, index) => {
+      const fighter = fixedRex ? id : policy.fighter;
+      const opponent = fixedRex ? rexIndex : sim.CH.findIndex(fighter => fighter.id === id);
+      // All players in the fixed-Rex sweep face the same seeded CPU.
+      const seedOffset = fixedRex ? rexIndex : index;
       assert.notEqual(opponent, -1, `Unknown opponent: ${id}`);
       const matches = [];
       for (let trial = 0; trial < trials; trial++) {
-        const config = { ...policy, opponent, seed: trial * 1000 + index + 1 };
+        const config = { ...policy, fighter, opponent, seed: trial * 1000 + seedOffset + 1 };
         const { result } = playMatch(sim, create, config);
         matches.push(result);
         totals[result.outcome]++;
         totals.timedRounds += result.timedRounds;
         totals.ticks += result.ticks;
-        if (shouldSaveLoss && !rexLoss && policy.fighter === 'rex' && result.outcome === 'loss') {
+        if (shouldSaveLoss && !rexLoss && fighter === 'rex' && result.outcome === 'loss') {
           const recorded = playMatch(sim, create, config, true);
           assert.deepEqual(recorded.result, result, 'Recording changed the match result');
           rexLoss = recorded.replay;
@@ -160,7 +168,8 @@ function runBenchmark(sim, create, { checkBaseline, rexControls, saveLoss }) {
       }
       return { id, matches };
     });
-    return { ...policy, expectedWins, totals, opponents };
+    if (fixedRex) return { ...policy, opponent: 'rex', totals, players: matchups };
+    return { ...policy, expectedWins, totals, opponents: matchups };
   });
   console.log(JSON.stringify(report));
 
@@ -184,6 +193,7 @@ const { values } = parseArgs({
   options: {
     'check-baseline': { type: 'boolean' },
     'rex-controls': { type: 'boolean' },
+    'fixed-rex': { type: 'boolean' },
     'save-loss': { type: 'string' },
     'source-dir': { type: 'string' },
     record: { type: 'string' },
@@ -193,7 +203,9 @@ const { values } = parseArgs({
 const sourceDir = path.resolve(values['source-dir'] ?? path.join(__dirname, '../src'));
 require(path.join(sourceDir, 'sim.js'));
 const sim = globalThis.FF.sim;
-const benchmarkOptions = values['check-baseline'] || values['rex-controls'] || values['save-loss'] !== undefined;
+const suites = [values['check-baseline'], values['rex-controls'], values['fixed-rex']].filter(Boolean);
+assert.ok(suites.length <= 1, 'Choose one of --check-baseline, --rex-controls, or --fixed-rex');
+const benchmarkOptions = suites.length > 0 || values['save-loss'] !== undefined;
 if (values.replay !== undefined) {
   assert.ok(!benchmarkOptions && values.record === undefined, '--replay runs by itself');
   verifyReplay(sim, values.replay);
@@ -203,11 +215,10 @@ if (values.replay !== undefined) {
     assert.ok(!benchmarkOptions, '--record runs by itself');
     recordMatch(sim, create, values.record);
   } else {
-    assert.ok(!values['check-baseline'] || !values['rex-controls'],
-      '--check-baseline verifies the historical kick suite');
     runBenchmark(sim, create, {
       checkBaseline: values['check-baseline'],
       rexControls: values['rex-controls'],
+      fixedRex: values['fixed-rex'],
       saveLoss: values['save-loss'],
     });
   }
