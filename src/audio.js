@@ -173,6 +173,11 @@
 
   // ---------------------------------------------------------------- SFX
   const SFX = {
+    fuse(o) {
+      const t = now(), dest = out(o, 0.28, 0, 0.2);
+      noise(t, 0.19, filt('bandpass', 2600, 1.2, env(dest, t, 0.008, 0.7, 0.17)));
+    },
+
     pressure(o) {
       const t = now(), dest = out(o, 0.32, 0, 0.3);
       tone('triangle', 105, 61, t, 0.22, env(dest, t, 0.018, 0.65, 0.19), 0.19);

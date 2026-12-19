@@ -161,7 +161,15 @@
       if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
       return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
     }
-    for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
+    for (const p of S.pr) {
+      if (p.k !== 'cloud') continue;
+      const distance = Math.abs(p.x - f.x);
+      const burst = sim.validCloudFuse(p) && p.igniter !== me && distance < p.w / 2 + 65;
+      const cough = p.o !== me && distance < 90;
+      if ((burst || cough) && r() < (burst ? react : 0.5)) {
+        return q([[(p.x > f.x ? B.L : B.R), 12]]);
+      }
+    }
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
     const closeSpecial = ['hon', 'pep', 'bot'].includes(CH[f.ch].id);
     if (CH[f.ch].mv.sb && f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))

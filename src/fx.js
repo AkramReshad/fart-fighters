@@ -155,6 +155,16 @@
       }
       case 'armor': star(e.x, e.y, 40, '#ffb24a'); au.sfx('armor'); word('NO SELL!', e.x, e.y - 90, 34, '#ffb24a'); break;
       case 'cough': gas(e.x, e.y, 0, -1, 3, { sp: 1.5, r: 12, life: 24 }); au.sfx('cough'); if (Math.random() < 0.5) word(['*cough*', 'EWW!', 'UGH!', '*gag*'][(Math.random() * 4) | 0], e.x, e.y - 40, 26, '#e9f2c0'); break;
+      case 'cloudIgnite':
+        sparks(e.x, e.y, 9, '#ffcf78', 5); au.sfx('fuse'); break;
+      case 'cloudDisperse':
+        gas(e.x, e.y, e.dir, -0.1, 20, { sp: 8, r: 16, life: 20 });
+        ring(e.x, e.y, 18, 7, 'rgba(215,235,255,0.9)', 13, 4);
+        au.sfx('swing', { heavy: 1 }); break;
+      case 'cloudBurst':
+        star(e.x, e.y, e.h / 2, '#fff2aa'); sparks(e.x, e.y, 22, '#ff9e48', 10);
+        ring(e.x, e.y, e.w / 2, 3, 'rgba(255,170,60,0.9)', 14, 7);
+        fx.shake = Math.max(fx.shake, 8); au.sfx('boom'); break;
       case 'puff': gas(e.x, e.y, 0, -0.3, 6 * e.sz, { sp: 5, r: 16 + e.sz * 5 }); ring(e.x, e.y, 6, 5, 'rgba(210,240,90,0.8)', 12, 4); au.sfx('puff'); break;
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
         star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
@@ -442,6 +452,15 @@
             const x0 = p.x - 46 + k * 46, ph = (T * 1.2 + k * 23) % 50, y0 = p.y - 46 - ph;
             c.globalAlpha = 0.8 * fade * (1 - ph / 50);
             c.beginPath(); c.moveTo(x0, y0 + 24); c.quadraticCurveTo(x0 + 9, y0 + 16, x0, y0 + 10); c.quadraticCurveTo(x0 - 9, y0 + 4, x0, y0 - 4); c.stroke();
+          }
+          if (S.phase === 'fight' && sim.validCloudFuse(p)) {
+            const x = p.x - p.w / 2, y = p.y - p.h / 2;
+            c.globalAlpha = 1;
+            c.lineWidth = 3;
+            c.strokeStyle = p.fuse <= 8 ? '#fff2aa' : '#ff9e48';
+            c.strokeRect(x, y, p.w, p.h);
+            c.fillStyle = c.strokeStyle;
+            c.fillRect(x, y - 7, p.w * p.fuse / sim.CLOUD_FUSE_TICKS, 4);
           }
           break;
         }

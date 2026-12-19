@@ -6,7 +6,8 @@
   const ROUND_FRAMES = 99 * 60;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 3;
+  const VERSION = 4;
+  const CLOUD_FUSE_TICKS = 30;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -90,7 +91,7 @@
   M.gas_ss = { dur: 200, le: 12, cost: 30, sp: 1, nm: 'BUTT BLADE', blade: [4, 188], vel: [[6, 8.5, -13.5]],
     hit: [hb(8, 14, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }), hb(16, 22, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }),
       hb(24, 36, -80, 0, 160, 175, 7, 20, 10, { kd: 1, la: -9, hs: 8 })], ev: [{ t: 6, k: 'fart', sz: 2, w: 'SHWIIING!' }] };
-  M.gas_sd = { dur: 42, cost: 25, sp: 1, nm: 'WHIRLWIND', blade: [5, 30], vel: [[6, 5, null], [16, 5, null]],
+  M.gas_sd = { dur: 42, cost: 25, sp: 1, nm: 'WHIRLWIND', cloud: 'disperse', blade: [5, 30], vel: [[6, 5, null], [16, 5, null]],
     hit: [hb(8, 13, -108, 36, 216, 100, 6, 20, 3, { hs: 5 }), hb(18, 24, -108, 36, 216, 100, 8, 20, 10, { kd: 1, la: -10, hs: 8 })],
     ev: [{ t: 7, k: 'fart', sz: 2, w: 'FWOOSH!' }] };
   M.gas_sx = { dur: 200, le: 28, cost: 100, sup: 1, nm: 'EXCALI-BUTT', blade: [6, 186], big: 1, vel: [[10, 6.5, -21]],
@@ -190,7 +191,7 @@
   M.bot_sd = technique('kir_sd', 'COOLANT LEAK', { spawn: [{ t: 8, k: 'cloud', x: 0, y: 52, vx: 0 }] });
 
   M.pep_sn = technique('kir_sn', 'HOT SALSA', { spawn: [{ t: 14, k: 'nade', x: 40, y: 104, vx: 10, vy: -7 }] });
-  M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { armor: [7, 14], cost: 30 });
+  M.pep_ss = technique('rex_ss', 'CHILI CHARGE', { cloud: 'ignite', armor: [7, 14], cost: 30 });
   M.pep_sd = technique('tit_sd', 'PEPPER DROP', { gm: 1.6, vel: [[6, 7, -19]] });
 
   // Away + fart. Each kit has an answer to a different spacing problem.
@@ -616,10 +617,51 @@
   }
   function clampX(f) { if (f.x < XL) f.x = XL; else if (f.x > XR) f.x = XR; }
 
+  function projectileBox(p) { return [p.x - p.w / 2, p.y - p.h / 2, p.w, p.h]; }
+
+  function validCloudFuse(p) {
+    return Number.isInteger(p.fuse) && p.fuse > 0 && p.fuse <= CLOUD_FUSE_TICKS &&
+      (p.igniter === 0 || p.igniter === 1);
+  }
+
+  function resolveClouds(S, dispersals, ignitions) {
+    for (const p of S.pr) {
+      if (!p.grenade || p.life <= 0) continue;
+      const armed = p.fuse !== undefined;
+      if (armed && !validCloudFuse(p)) {
+        p.life = 0;
+        continue;
+      }
+      const box = projectileBox(p);
+      const dispersal = dispersals.find(strike => overlap(strike.box, box));
+      if (dispersal) {
+        p.life = 0;
+        S.ev.push({ k: 'cloudDisperse', x: p.x, y: p.y, dir: dispersal.dir });
+      } else if (armed) {
+        if (--p.fuse !== 0) continue;
+        p.life = 0;
+        S.ev.push({ k: 'cloudBurst', x: p.x, y: p.y, w: p.w, h: p.h });
+        const target = S.f[1 - p.igniter];
+        if (overlap(box, hurt(target))) {
+          const dir = target.x >= p.x ? 1 : -1;
+          hitF(S, p.igniter, { d: 12, st: 18, kb: 7, hs: 6, sp: 1 }, { dir, x: p.x, y: p.y, proj: 1 });
+        }
+      } else {
+        const ignition = ignitions.find(strike => overlap(strike.box, box));
+        if (!ignition) continue;
+        p.fuse = CLOUD_FUSE_TICKS;
+        p.igniter = ignition.i;
+        p.life = Math.max(p.life, CLOUD_FUSE_TICKS + 1);
+        S.ev.push({ k: 'cloudIgnite', x: p.x, y: p.y });
+      }
+    }
+  }
+
   function stepProjectiles(S) {
     const pr = S.pr;
     for (let n = 0; n < pr.length; n++) {
       const p = pr[n], d = PK[p.k], own = S.f[p.o], def = S.f[1 - p.o];
+      if (p.life <= 0) continue;
       p.t++; p.life--; if (p.cd > 0) p.cd--;
       if (p.k === 'scrap' && p.t <= 9) {
         if (own.mv !== 'bot_sx') p.life = 0;
@@ -681,7 +723,7 @@
         if (p.x < -380 || p.x > W + 380) { p.life = 0; continue; }
       }
       if (p.hits > 0 && p.cd <= 0 && d.d > 0) {
-        const box = [p.x - p.w / 2, p.y - p.h / 2, p.w, p.h];
+        const box = projectileBox(p);
         if (overlap(box, hurt(def))) {
           const dir = p.vx > 0 ? 1 : p.vx < 0 ? -1 : (def.x >= p.x ? 1 : -1);
           const last = p.hits === 1;
@@ -705,7 +747,7 @@
       if (p.o === q.o || p.life <= 0 || q.life <= 0) continue;
       const dp = PK[p.k], dq = PK[q.k];
       if ((dp.nocl && !dp.eat) || (dq.nocl && !dq.eat)) continue;
-      if (!overlap([p.x - p.w / 2, p.y - p.h / 2, p.w, p.h], [q.x - q.w / 2, q.y - q.h / 2, q.w, q.h])) continue;
+      if (!overlap(projectileBox(p), projectileBox(q))) continue;
       if (dp.eat && dq.eat) continue;
       if (dp.eat) { q.life = 0; S.ev.push({ k: 'puff', x: q.x, y: q.y, sz: 2 }); continue; }
       if (dq.eat) { p.life = 0; S.ev.push({ k: 'puff', x: p.x, y: p.y, sz: 2 }); continue; }
@@ -718,7 +760,8 @@
   }
   function explode(S, p) {
     p.life = 0;
-    addProj(S, p.o, 'cloud', p.x, Math.min(p.y, GY - 58), 0, 0);
+    const cloud = addProj(S, p.o, 'cloud', p.x, Math.min(p.y, GY - 58), 0, 0);
+    cloud.grenade = true;
     S.ev.push({ k: 'boom', x: p.x, y: p.y, small: 1 });
   }
 
@@ -804,15 +847,19 @@
     }
     clampX(a); clampX(b);
     // melee hits (resolved simultaneously so trades are fair)
-    const pend = [];
+    const pend = [], dispersals = [], ignitions = [];
     for (let i = 0; i < 2; i++) {
       const f = S.f[i], o = S.f[1 - i];
       if (f.st !== 'atk') continue;
       const m = M[f.mv]; if (!m.hit) continue;
       for (let k = 0; k < m.hit.length; k++) {
         const h = m.hit[k];
-        if (f.t < h.a[0] || f.t > h.a[1] || (f.hm & (1 << k))) continue;
-        const box = hitBox(f, h), hu = hurt(o);
+        if (f.t < h.a[0] || f.t > h.a[1]) continue;
+        const box = hitBox(f, h);
+        if (m.cloud === 'disperse') dispersals.push({ box, dir: f.f });
+        else if (m.cloud === 'ignite') ignitions.push({ box, i });
+        if (f.hm & (1 << k)) continue;
+        const hu = hurt(o);
         if (overlap(box, hu)) {
           const hh = (m.sp || m.sup) ? Object.assign({ sp: m.sp, sup: m.sup }, h) : h;
           const cx = Math.max(hu[0], Math.min(f.f > 0 ? box[0] + box[2] : box[0], hu[0] + hu[2]));
@@ -826,6 +873,7 @@
       const r = hitF(S, q[0], q[1], q[2]);
       if (r) { f.hm |= 1 << q[3]; f.hc = r; }
     }
+    if (S.phase === 'fight') resolveClouds(S, dispersals, ignitions);
     stepProjectiles(S);
     if (S.phase === 'fight') {
       const k0 = S.f[0].hp <= 0, k1 = S.f[1].hp <= 0;
@@ -839,11 +887,17 @@
   function checksum(S) {
     let c = S.frame * 7 + S.timer;
     for (let i = 0; i < 2; i++) { const f = S.f[i]; c = (c * 31 + Math.floor(f.x * 16) + Math.floor(f.y * 16) * 3 + Math.floor(f.hp * 64) * 5 + Math.floor(f.mt * 8) * 7 + f.t) % 2147483647; }
+    for (const p of S.pr) if (p.grenade) {
+      const armed = validCloudFuse(p);
+      for (const value of [p.o, p.x, p.y, p.w, p.h, p.life, p.cd, p.hits, armed ? p.fuse : 0, armed ? p.igniter : -1]) {
+        c = (c * 31 + Math.floor(value * 16)) % 2147483647;
+      }
+    }
     return c + S.pr.length * 13;
   }
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
     checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
-    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION };
+    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION, CLOUD_FUSE_TICKS: CLOUD_FUSE_TICKS, validCloudFuse: validCloudFuse };
 })(typeof window !== 'undefined' ? window : globalThis);
