@@ -6,7 +6,7 @@
   const ROUND_FRAMES = 99 * 60;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 2;
+  const VERSION = 3;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -75,7 +75,7 @@
   M.dud = { dur: 22, ev: [{ t: 7, k: 'fart', sz: 0, w: 'pft...' }] };
 
   // --- REX: all-rounder ---
-  M.rex_sn = { dur: 48, cost: 25, sp: 1, nm: 'TOOT CANNON', turn: [3, 40], spawn: [{ t: 20, k: 'ball', x: 48, y: 92, vx: 9.5 }],
+  M.rex_sn = { dur: 48, cost: 25, sp: 1, nm: 'TOOT CANNON', turn: [3, 40], spawn: [{ t: 20, k: 'ball', x: 48, y: 92, vx: 9.5, recoil: 6 }],
     ev: [{ t: 20, k: 'fart', sz: 2, w: 'PFFFT!' }] };
   M.rex_ss = { dur: 44, cost: 25, sp: 1, nm: 'RIPPER RUSH', vel: [[8, 14, null]], keep: 24,
     hit: [hb(8, 26, 0, 40, 82, 112, 12, 20, 13, { kd: 1, la: -8, hs: 8 })], ev: [{ t: 8, k: 'fart', sz: 2, jet: 1, w: 'BRRRRT!' }] };
@@ -402,6 +402,18 @@
   function airborne(f) { return f.y < GY || f.vy < 0; }
   function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
 
+  function rexPressure(f) {
+    if (CH[f.ch].id !== 'rex') return 0;
+    return f.mt >= 100 ? 3 : f.mt >= 75 ? 2 : f.mt >= 50 ? 1 : 0;
+  }
+
+  function gainMeter(S, i, gain) {
+    if (!gain) return;
+    const f = S.f[i], before = rexPressure(f);
+    f.mt = Math.min(100, f.mt + gain);
+    if (before < 2 && rexPressure(f) >= 2) S.ev.push({ k: 'pressure', i });
+  }
+
   // returns 0 = whiff, 1 = hit, 2 = blocked
   function hitF(S, ai, h, o) {
     const a = S.f[ai], d = S.f[1 - ai], AC = CH[a.ch], DC = CH[d.ch];
@@ -421,7 +433,7 @@
       const chip = special ? h.d * 0.25 * AC.pow * DC.def : 0;
       d.hp = Math.max(d.hp - chip, chip > 0 && d.hp > 1 ? 1 : d.hp);
       d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
-      a.mt = Math.min(100, a.mt + (h.g || 0) * 0.5); d.mt = Math.min(100, d.mt + 2);
+      gainMeter(S, ai, (h.g || 0) * 0.5); gainMeter(S, 1 - ai, 2);
       S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
       S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 1, sp: special });
       if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
@@ -431,7 +443,7 @@
     const scale = h.sup ? Math.max(0.7, 1 - 0.06 * d.cmb) : Math.max(0.45, 1 - 0.1 * d.cmb);
     const dmg = h.d * AC.pow * DC.def * scale * (armored ? 0.7 : 1);
     d.hp -= dmg; a.dealt += dmg;
-    a.mt = Math.min(100, a.mt + (h.g || 0)); d.mt = Math.min(100, d.mt + dmg * 0.5);
+    gainMeter(S, ai, h.g); gainMeter(S, 1 - ai, dmg * 0.5);
     S.stop = Math.max(S.stop, h.hs || 5);
     S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
     if (armored && d.hp > 0) { S.ev.push({ k: 'armor', x: d.x, y: d.y - 100 }); return 1; }
@@ -525,8 +537,18 @@
         const m = M[f.mv], t = f.t;
         if (m.vel) for (let k = 0; k < m.vel.length; k++) { const v = m.vel[k]; if (v[0] === t) { if (v[1] !== null) f.vx = v[1] * f.f; if (v[2] !== null) f.vy = v[2]; } }
         if (m.inv && t >= m.inv[0] && t <= m.inv[1]) f.inv = Math.max(f.inv, 2);
-        if (m.spawn) for (let k = 0; k < m.spawn.length; k++) { const s = m.spawn[k]; if (s.t === t) addProj(S, i, s.k, f.x + s.x * f.f * C.sc, f.y - s.y * C.sc, s.vx * f.f, s.vy || 0); }
-        if (m.ev) for (let k = 0; k < m.ev.length; k++) { const e = m.ev[k]; if (e.t === t) S.ev.push({ k: e.k, i: i, sz: e.sz, w: e.w, jet: e.jet, down: e.down }); }
+        let release;
+        if (m.spawn) for (const s of m.spawn) {
+          if (s.t !== t) continue;
+          addProj(S, i, s.k, f.x + s.x * f.f * C.sc, f.y - s.y * C.sc, s.vx * f.f, s.vy || 0);
+          if (s.recoil) {
+            f.vx = -s.recoil * f.f;
+            release = { x: f.x, y: f.y, dir: f.f, mv: f.mv, t: t + 1, grounded: !airborne(f) };
+          }
+        }
+        if (m.ev) for (const e of m.ev) {
+          if (e.t === t) S.ev.push({ k: e.k, i, sz: e.sz, w: e.w, jet: e.jet, down: e.down, ...release });
+        }
         if (m.fn) { m.fn(S, f, o, t, i); if (f.st !== 'atk') break; }
         if (airborne(f)) {
           if (!(m.ng && t >= m.ng[0] && t < m.ng[1])) f.vy += GRAV * (m.gm || 1);
@@ -822,6 +844,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer,
+    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
     dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -128,6 +128,9 @@
         if (e.k === 'burp') {
           const f = S.f[e.i];
           dx = f.f; dy = 0.15; x = A.head.x + dx * 31 * CH[f.ch].sc; y = A.head.y + 14;
+        } else if (e.dir) {
+          const origin = FF.anim.releaseOrigin(A, e, S);
+          x = origin.x; y = origin.y; dx = e.dir; dy = 0;
         } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
         gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
@@ -137,6 +140,7 @@
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
+      case 'pressure': au.sfx('pressure', { pan: 0.6 * (2 * S.f[e.i].x / W - 1) }); break;
       case 'hit': {
         if (e.blk) { star(e.x, e.y, 26, '#bfe3ff'); sparks(e.x, e.y, 6, '#cfe9ff', 8); c2glow(e.x, e.y, 'blue'); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
         const p = e.p;

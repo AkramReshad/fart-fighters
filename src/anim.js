@@ -211,6 +211,17 @@
       case 'win': r = sampleKeys(A.win, t); expr = 'w'; break;
       default: r = { p: P.stance.slice(), rot: 0 };
     }
+    if (S.phase === 'fight' && f.st === 'idle') {
+      const pressure = sim.rexPressure(f);
+      if (pressure) {
+        r.p[0] -= pressure * 4;
+        r.p[1] += pressure * 3;
+        r.p[3] += pressure * 5;
+        r.p[5] += pressure * 8;
+        if (pressure >= 2) expr = 's';
+        if (pressure === 3) r.p[4] += 16;
+      }
+    }
     r.turn = turn; r.spin = spin; r.expr = expr; r.snap = snap;
     return r;
   }
@@ -978,6 +989,28 @@
     return { ch: ch, L: L, sm: null, rot: 0, ribbons: makeRibbons(L), butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
   }
 
+  function projectRig(J, bd, o, sc) {
+    const ps = o.pose;
+    let sx = o.face * (ps.spin ? Math.cos(ps.spin) : ps.turn);
+    if (Math.abs(sx) < 0.12) sx = sx < 0 ? -0.12 : 0.12;
+    const offY = o.grounded ? -lowest(J, bd) : -(bd.TH + bd.SH + bd.rSH[1] * 1.4 - 2);
+    return { sx, wx: lx => o.x + sx * sc * lx, wy: ly => o.y + (offY + ly) * sc };
+  }
+
+  function placeButt(out, J, bd, wx, wy) {
+    out.x = wx(J.butt.x + J.buttN.x * bd.butt);
+    out.y = wy(J.butt.y + J.buttN.y * bd.butt);
+    return out;
+  }
+
+  function releaseOrigin(actor, event, S) {
+    const { bd } = actor.L;
+    const pose = targetPose({ st: 'atk', mv: event.mv, t: event.t }, S);
+    const J = skeleton(pose.p, bd, pose.rot);
+    const { wx, wy } = projectRig(J, bd, { x: event.x, y: event.y, face: event.dir, grounded: event.grounded, pose }, CH[actor.ch].sc);
+    return placeButt({}, J, bd, wx, wy);
+  }
+
   // o: {x,y,face,pose:{p,rot,turn,spin,expr,snap}, grounded, alpha, tick, blade, noRibbon, silhouette}
   function drawActor(c, A2, o) {
     const L = A2.L, bd = L.bd, sc = (o.scale || CH[A2.ch].sc), ps = o.pose;
@@ -990,12 +1023,8 @@
       if (Math.abs(ps.rot - A2.rot) > 100 || ps.rot > 100 || ps.rot < -100) A2.rot = ps.rot;
     }
     const J = skeleton(A2.sm, bd, A2.rot);
-    let sx = o.face * ps.turn;
-    if (ps.spin) sx = o.face * Math.cos(ps.spin);
-    if (Math.abs(sx) < 0.12) sx = sx < 0 ? -0.12 : 0.12;
-    const offY = o.grounded ? -lowest(J, bd) : -(bd.TH + bd.SH + bd.rSH[1] * 1.4 - 2);
-    const wx = (lx) => o.x + sx * sc * lx, wy = (ly) => o.y + (offY + ly) * sc;
-    A2.butt.x = wx(J.butt.x + J.buttN.x * bd.butt); A2.butt.y = wy(J.butt.y + J.buttN.y * bd.butt);
+    const { sx, wx, wy } = projectRig(J, bd, o, sc);
+    placeButt(A2.butt, J, bd, wx, wy);
     A2.buttDir = { x: J.buttN.x * (sx < 0 ? -1 : 1), y: J.buttN.y };
     A2.head.x = wx(J.hd.x); A2.head.y = wy(J.hd.y); A2.hip = { x: wx(0), y: wy(0) };
     A2.J = J;
@@ -1016,7 +1045,7 @@
       }
     }
     c.save();
-    c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
+    c.translate(wx(0), wy(0)); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
     if (L.id === 'sku') {
@@ -1055,5 +1084,5 @@
     c.restore();
   }
 
-  FF.anim = { LOOK: LOOK, P: P, A: A, targetPose: targetPose, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
+  FF.anim = { LOOK: LOOK, P: P, A: A, targetPose: targetPose, releaseOrigin: releaseOrigin, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
 })();

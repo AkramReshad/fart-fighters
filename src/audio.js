@@ -173,6 +173,12 @@
 
   // ---------------------------------------------------------------- SFX
   const SFX = {
+    pressure(o) {
+      const t = now(), dest = out(o, 0.32, 0, 0.3);
+      tone('triangle', 105, 61, t, 0.22, env(dest, t, 0.018, 0.65, 0.19), 0.19);
+      tone('sine', 82, 45, t + 0.07, 0.21, env(dest, t + 0.07, 0.025, 0.5, 0.16), 0.16);
+    },
+
     hit(o) {
       const p = clamp(typeof o.p === 'number' ? o.p : 10, 3, 40), k = (p - 3) / 37;
       const t = now(), big = p >= 30;

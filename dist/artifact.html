@@ -94,7 +94,7 @@
   const ROUND_FRAMES = 99 * 60;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 2;
+  const VERSION = 3;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -163,7 +163,7 @@
   M.dud = { dur: 22, ev: [{ t: 7, k: 'fart', sz: 0, w: 'pft...' }] };
 
   // --- REX: all-rounder ---
-  M.rex_sn = { dur: 48, cost: 25, sp: 1, nm: 'TOOT CANNON', turn: [3, 40], spawn: [{ t: 20, k: 'ball', x: 48, y: 92, vx: 9.5 }],
+  M.rex_sn = { dur: 48, cost: 25, sp: 1, nm: 'TOOT CANNON', turn: [3, 40], spawn: [{ t: 20, k: 'ball', x: 48, y: 92, vx: 9.5, recoil: 6 }],
     ev: [{ t: 20, k: 'fart', sz: 2, w: 'PFFFT!' }] };
   M.rex_ss = { dur: 44, cost: 25, sp: 1, nm: 'RIPPER RUSH', vel: [[8, 14, null]], keep: 24,
     hit: [hb(8, 26, 0, 40, 82, 112, 12, 20, 13, { kd: 1, la: -8, hs: 8 })], ev: [{ t: 8, k: 'fart', sz: 2, jet: 1, w: 'BRRRRT!' }] };
@@ -490,6 +490,18 @@
   function airborne(f) { return f.y < GY || f.vy < 0; }
   function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
 
+  function rexPressure(f) {
+    if (CH[f.ch].id !== 'rex') return 0;
+    return f.mt >= 100 ? 3 : f.mt >= 75 ? 2 : f.mt >= 50 ? 1 : 0;
+  }
+
+  function gainMeter(S, i, gain) {
+    if (!gain) return;
+    const f = S.f[i], before = rexPressure(f);
+    f.mt = Math.min(100, f.mt + gain);
+    if (before < 2 && rexPressure(f) >= 2) S.ev.push({ k: 'pressure', i });
+  }
+
   // returns 0 = whiff, 1 = hit, 2 = blocked
   function hitF(S, ai, h, o) {
     const a = S.f[ai], d = S.f[1 - ai], AC = CH[a.ch], DC = CH[d.ch];
@@ -509,7 +521,7 @@
       const chip = special ? h.d * 0.25 * AC.pow * DC.def : 0;
       d.hp = Math.max(d.hp - chip, chip > 0 && d.hp > 1 ? 1 : d.hp);
       d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
-      a.mt = Math.min(100, a.mt + (h.g || 0) * 0.5); d.mt = Math.min(100, d.mt + 2);
+      gainMeter(S, ai, (h.g || 0) * 0.5); gainMeter(S, 1 - ai, 2);
       S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
       S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 1, sp: special });
       if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
@@ -519,7 +531,7 @@
     const scale = h.sup ? Math.max(0.7, 1 - 0.06 * d.cmb) : Math.max(0.45, 1 - 0.1 * d.cmb);
     const dmg = h.d * AC.pow * DC.def * scale * (armored ? 0.7 : 1);
     d.hp -= dmg; a.dealt += dmg;
-    a.mt = Math.min(100, a.mt + (h.g || 0)); d.mt = Math.min(100, d.mt + dmg * 0.5);
+    gainMeter(S, ai, h.g); gainMeter(S, 1 - ai, dmg * 0.5);
     S.stop = Math.max(S.stop, h.hs || 5);
     S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
     if (armored && d.hp > 0) { S.ev.push({ k: 'armor', x: d.x, y: d.y - 100 }); return 1; }
@@ -613,8 +625,18 @@
         const m = M[f.mv], t = f.t;
         if (m.vel) for (let k = 0; k < m.vel.length; k++) { const v = m.vel[k]; if (v[0] === t) { if (v[1] !== null) f.vx = v[1] * f.f; if (v[2] !== null) f.vy = v[2]; } }
         if (m.inv && t >= m.inv[0] && t <= m.inv[1]) f.inv = Math.max(f.inv, 2);
-        if (m.spawn) for (let k = 0; k < m.spawn.length; k++) { const s = m.spawn[k]; if (s.t === t) addProj(S, i, s.k, f.x + s.x * f.f * C.sc, f.y - s.y * C.sc, s.vx * f.f, s.vy || 0); }
-        if (m.ev) for (let k = 0; k < m.ev.length; k++) { const e = m.ev[k]; if (e.t === t) S.ev.push({ k: e.k, i: i, sz: e.sz, w: e.w, jet: e.jet, down: e.down }); }
+        let release;
+        if (m.spawn) for (const s of m.spawn) {
+          if (s.t !== t) continue;
+          addProj(S, i, s.k, f.x + s.x * f.f * C.sc, f.y - s.y * C.sc, s.vx * f.f, s.vy || 0);
+          if (s.recoil) {
+            f.vx = -s.recoil * f.f;
+            release = { x: f.x, y: f.y, dir: f.f, mv: f.mv, t: t + 1, grounded: !airborne(f) };
+          }
+        }
+        if (m.ev) for (const e of m.ev) {
+          if (e.t === t) S.ev.push({ k: e.k, i, sz: e.sz, w: e.w, jet: e.jet, down: e.down, ...release });
+        }
         if (m.fn) { m.fn(S, f, o, t, i); if (f.st !== 'atk') break; }
         if (airborne(f)) {
           if (!(m.ng && t >= m.ng[0] && t < m.ng[1])) f.vy += GRAV * (m.gm || 1);
@@ -910,7 +932,7 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer,
+    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
     dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION };
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1317,6 +1339,17 @@
       case 'getup': r = sampleKeys(A.getup, t); break;
       case 'win': r = sampleKeys(A.win, t); expr = 'w'; break;
       default: r = { p: P.stance.slice(), rot: 0 };
+    }
+    if (S.phase === 'fight' && f.st === 'idle') {
+      const pressure = sim.rexPressure(f);
+      if (pressure) {
+        r.p[0] -= pressure * 4;
+        r.p[1] += pressure * 3;
+        r.p[3] += pressure * 5;
+        r.p[5] += pressure * 8;
+        if (pressure >= 2) expr = 's';
+        if (pressure === 3) r.p[4] += 16;
+      }
     }
     r.turn = turn; r.spin = spin; r.expr = expr; r.snap = snap;
     return r;
@@ -2085,6 +2118,28 @@
     return { ch: ch, L: L, sm: null, rot: 0, ribbons: makeRibbons(L), butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
   }
 
+  function projectRig(J, bd, o, sc) {
+    const ps = o.pose;
+    let sx = o.face * (ps.spin ? Math.cos(ps.spin) : ps.turn);
+    if (Math.abs(sx) < 0.12) sx = sx < 0 ? -0.12 : 0.12;
+    const offY = o.grounded ? -lowest(J, bd) : -(bd.TH + bd.SH + bd.rSH[1] * 1.4 - 2);
+    return { sx, wx: lx => o.x + sx * sc * lx, wy: ly => o.y + (offY + ly) * sc };
+  }
+
+  function placeButt(out, J, bd, wx, wy) {
+    out.x = wx(J.butt.x + J.buttN.x * bd.butt);
+    out.y = wy(J.butt.y + J.buttN.y * bd.butt);
+    return out;
+  }
+
+  function releaseOrigin(actor, event, S) {
+    const { bd } = actor.L;
+    const pose = targetPose({ st: 'atk', mv: event.mv, t: event.t }, S);
+    const J = skeleton(pose.p, bd, pose.rot);
+    const { wx, wy } = projectRig(J, bd, { x: event.x, y: event.y, face: event.dir, grounded: event.grounded, pose }, CH[actor.ch].sc);
+    return placeButt({}, J, bd, wx, wy);
+  }
+
   // o: {x,y,face,pose:{p,rot,turn,spin,expr,snap}, grounded, alpha, tick, blade, noRibbon, silhouette}
   function drawActor(c, A2, o) {
     const L = A2.L, bd = L.bd, sc = (o.scale || CH[A2.ch].sc), ps = o.pose;
@@ -2097,12 +2152,8 @@
       if (Math.abs(ps.rot - A2.rot) > 100 || ps.rot > 100 || ps.rot < -100) A2.rot = ps.rot;
     }
     const J = skeleton(A2.sm, bd, A2.rot);
-    let sx = o.face * ps.turn;
-    if (ps.spin) sx = o.face * Math.cos(ps.spin);
-    if (Math.abs(sx) < 0.12) sx = sx < 0 ? -0.12 : 0.12;
-    const offY = o.grounded ? -lowest(J, bd) : -(bd.TH + bd.SH + bd.rSH[1] * 1.4 - 2);
-    const wx = (lx) => o.x + sx * sc * lx, wy = (ly) => o.y + (offY + ly) * sc;
-    A2.butt.x = wx(J.butt.x + J.buttN.x * bd.butt); A2.butt.y = wy(J.butt.y + J.buttN.y * bd.butt);
+    const { sx, wx, wy } = projectRig(J, bd, o, sc);
+    placeButt(A2.butt, J, bd, wx, wy);
     A2.buttDir = { x: J.buttN.x * (sx < 0 ? -1 : 1), y: J.buttN.y };
     A2.head.x = wx(J.hd.x); A2.head.y = wy(J.hd.y); A2.hip = { x: wx(0), y: wy(0) };
     A2.J = J;
@@ -2123,7 +2174,7 @@
       }
     }
     c.save();
-    c.translate(o.x, o.y + offY * sc); c.scale(sx * sc, sc);
+    c.translate(wx(0), wy(0)); c.scale(sx * sc, sc);
     if (o.alpha !== undefined) c.globalAlpha = o.alpha;
     c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = LW; c.strokeStyle = OUT;
     if (L.id === 'sku') {
@@ -2162,7 +2213,7 @@
     c.restore();
   }
 
-  FF.anim = { LOOK: LOOK, P: P, A: A, targetPose: targetPose, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
+  FF.anim = { LOOK: LOOK, P: P, A: A, targetPose: targetPose, releaseOrigin: releaseOrigin, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
 })();
 
 </script>
@@ -2393,6 +2444,9 @@
         if (e.k === 'burp') {
           const f = S.f[e.i];
           dx = f.f; dy = 0.15; x = A.head.x + dx * 31 * CH[f.ch].sc; y = A.head.y + 14;
+        } else if (e.dir) {
+          const origin = FF.anim.releaseOrigin(A, e, S);
+          x = origin.x; y = origin.y; dx = e.dir; dy = 0;
         } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
         gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
@@ -2402,6 +2456,7 @@
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
+      case 'pressure': au.sfx('pressure', { pan: 0.6 * (2 * S.f[e.i].x / W - 1) }); break;
       case 'hit': {
         if (e.blk) { star(e.x, e.y, 26, '#bfe3ff'); sparks(e.x, e.y, 6, '#cfe9ff', 8); c2glow(e.x, e.y, 'blue'); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
         const p = e.p;
@@ -4227,6 +4282,12 @@
 
   // ---------------------------------------------------------------- SFX
   const SFX = {
+    pressure(o) {
+      const t = now(), dest = out(o, 0.32, 0, 0.3);
+      tone('triangle', 105, 61, t, 0.22, env(dest, t, 0.018, 0.65, 0.19), 0.19);
+      tone('sine', 82, 45, t + 0.07, 0.21, env(dest, t + 0.07, 0.025, 0.5, 0.16), 0.16);
+    },
+
     hit(o) {
       const p = clamp(typeof o.p === 'number' ? o.p : 10, 3, 40), k = (p - 3) / 37;
       const t = now(), big = p >= 30;
