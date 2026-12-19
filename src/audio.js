@@ -605,6 +605,37 @@
     }
   }
 
+  // Toot Cannon's dry report is the attack transient for all four Rex releases.
+  function rexRelease(t, sz, opts) {
+    const rush = sz === 2 && opts.jet;
+    const rising = sz === 3;
+    const megaton = sz === 5;
+    const tail = megaton ? 0.64 : rush ? 0.26 : rising ? 0.15 : 0.09;
+    const dest = out(opts, 0.85, 0, tail);
+
+    noise(t, 0.04, filt('bandpass', 1760, 0.85, env(dest, t, 0.002, 0.58, 0.027)));
+    tone('pulse2', 178, 96, t, 0.085,
+      filt('lowpass', 1160, 0.75, env(dest, t, 0.003, 0.72, 0.075)));
+
+    if (rush) {
+      const air = filt('bandpass', 1600, 0.8, env(dest, t, 0.013, 0.62, tail));
+      air.frequency.exponentialRampToValueAtTime(740, t + tail);
+      noise(t, tail, air);
+      tone('pulse', 114, 83, t, tail,
+        filt('lowpass', 630, 0.8, env(dest, t, 0.012, 0.38, tail)));
+    } else if (rising) {
+      // The floor slap is part of the downward exhaust, even on a whiff.
+      tone('triangle', 125, 48, t, tail, env(dest, t, 0.004, 0.66, tail));
+      noise(t, 0.08, filt('lowpass', 620, 0.8, env(dest, t, 0.004, 0.42, 0.065)));
+    } else if (megaton) {
+      const body = filt('lowpass', 1260, 0.85, env(dest, t, 0.02, 0.7, tail));
+      body.frequency.exponentialRampToValueAtTime(360, t + tail);
+      tone('pulse2', 116, 54, t, tail, body);
+      tone('triangle', 63, 38, t, tail, env(dest, t, 0.014, 0.48, tail));
+      noise(t, tail, filt('bandpass', 1030, 0.65, env(dest, t, 0.016, 0.5, tail)));
+    }
+  }
+
   function fart(sz, opts) {
     if (!ok()) return;
     try {
@@ -618,6 +649,9 @@
         tone('square', 78, 26, t, dur, throat);
         noise(t, 0.08, throat);
         return;
+      }
+      if (opts.fighter === 'rex' && (sz === 2 || (sz === 3 && opts.down) || sz === 5)) {
+        return rexRelease(t, sz, opts);
       }
       if (opts.jet) return jetFart(t, opts);
       sz = clamp(Math.round(typeof sz === 'number' && isFinite(sz) ? sz : 2), 0, 6);

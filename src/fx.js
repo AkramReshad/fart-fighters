@@ -134,7 +134,7 @@
         if (sz >= 3) { ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6); fx.shake = Math.max(fx.shake, sz * 2.2); }
         if (e.down) dust(x, GY, 8, 5);
         word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
-        au.fart(sz, { jet: e.jet, burp: e.k === 'burp' });
+        au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
       case 'hit': {
