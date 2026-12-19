@@ -1372,7 +1372,7 @@
   const parts = {
     grin: [24, 8, 405, 330], shout: [435, 9, 398, 340], hurt: [844, 9, 400, 335],
     torso: [44, 378, 356, 383], glove: [493, 405, 262, 346],
-    shoe: [815, 440, 406, 298], belt: [805, 900, 419, 210]
+    shoe: [815, 440, 406, 298], buckle: [984, 928, 203, 173]
   };
   function cel(c, name, x, y, w, h) {
     const [u, v, width, height] = parts[name], k = atlas.naturalWidth / 1254;
@@ -1397,7 +1397,7 @@
     c.translate(a.x, a.y);
     c.rotate(Math.atan2(a.x - b.x, b.y - a.y));
   }
-  function arm(c, shoulder, elbow, hand) {
+  function arm(c, shoulder, elbow, hand, side) {
     c.save();
     bone(c, shoulder, elbow);
     c.scale(1, Math.hypot(shoulder.x - elbow.x, shoulder.y - elbow.y) / 34);
@@ -1411,9 +1411,11 @@
     shape(c, '#cc552c', 'M-10 3 C-12 -11 8 -12 10 1 Q13 7 7 31 H-6Z', 1.4);
     shape(c, '#ffad57', 'M-8 0 Q0 -11 8 0 L4 5 L9 3 Q11 10 5 25 L-3 23Z');
     shape(c, '#ffda81', 'M3 5 L7 0 L5 18Z');
-    c.translate(0, 31);
+    c.translate(0, Math.hypot(hand.x - elbow.x, hand.y - elbow.y));
     c.rotate(Math.PI);
-    cel(c, 'glove', -16, -20, 34, 44);
+    // Mirror around the cuff before the entire fighter turns.
+    c.scale(-side, 1);
+    cel(c, 'glove', -14, -20, 34, 44);
     c.restore();
   }
   function leg(c, hip, knee, ankle, toe, grounded, floor) {
@@ -1467,35 +1469,57 @@
     c.save();
     c.translate(j.hip.x, j.hip.y);
     c.rotate(angle);
-    shape(c, '#362447', 'M-21 -8 H21 L18 13 L0 18 L-19 12Z');
+    shape(c, '#30203f', 'M-19 -8 L19 -8 Q23 0 22 10 Q14 13 2 22 L-20 11Z');
+    shape(c, '#543768', 'M-20 0 L18 2 L-6 9 L1 18 L-19 8Z');
     c.restore();
     function poseArm(side, elbow, hand) {
       const shift = side * 18;
       // Preserve punch reach as the elbow approaches full extension.
       const reach = Math.hypot(hand.x - j.sh.x, hand.y - j.sh.y);
       const travel = shift * Math.max(0, Math.min(1, (65 - reach) / 12));
-      arm(c, offset(j.sh, shift), offset(elbow, (shift + travel) / 2), offset(hand, travel));
+      arm(c, offset(j.sh, shift), offset(elbow, (shift + travel) / 2), offset(hand, travel), side);
     }
     poseArm(1, j.fe, j.fh);
     c.save();
     c.translate(j.sh.x, j.sh.y);
     c.rotate(angle);
-    cel(c, 'torso', -34, -14, 67, 78);
+    // The waist sits to the right of the chest in the three-quarter drawing.
+    // Center it on the pelvis and extend the abdomen beneath the belt.
+    const drawTorso = (lift) => cel(c, 'torso', -38, -14 - lift, 67, 86);
+    drawTorso(0);
     if (pose.flex !== undefined) {
       const phase = pose.flex % 72;
-      for (const [x, width, start] of [[-24, 32, 2], [8, 21, 15]]) {
+      for (const [x, width, start] of [[-28, 32, 2], [4, 21, 15]]) {
         const t = phase - (phase >= 30 ? 30 : start);
         if (t < 0 || t > 12) continue;
         const lift = 4 * Math.sin(t * Math.PI / 12);
         c.save();
         c.beginPath();
-        c.ellipse(x + width / 2, 15, width / 2, 14, 0, 0, Math.PI * 2);
+        c.ellipse(x + width / 2, 18, width / 2, 15, 0, 0, Math.PI * 2);
         c.clip();
-        cel(c, 'torso', -34, -14 - lift, 67, 78);
+        drawTorso(lift);
         c.restore();
       }
     }
-    cel(c, 'belt', -25, 53, 51, 24);
+    c.restore();
+    c.save();
+    c.translate(j.hip.x, j.hip.y);
+    c.rotate(angle);
+    shape(c, '#2a1920', 'M-19 -11 Q-3 -8 19 -11 Q22 -5 22 4 Q1 9 -22 4 Q-22 -6 -19 -11Z', 1.4);
+    shape(c, '#573339', 'M-18 -10 L-13 -9 L-14 4 L-21 3Z');
+    shape(c, '#9f6242', 'M-18 -10 L-1 -9 L-2 -8 L-20 -9Z');
+    shape(c, '#ffbf39', 'M-10 -4 a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0');
+    // Mask the original strap above the slanted gold rim.
+    c.beginPath();
+    c.moveTo(-4, -8);
+    c.lineTo(-2, -10);
+    c.lineTo(16, -11.6);
+    c.lineTo(18, -10);
+    c.lineTo(18, 5);
+    c.lineTo(-4, 7);
+    c.closePath();
+    c.clip();
+    cel(c, 'buckle', -4, -12, 22, 19);
     c.restore();
     const leaning = Math.abs(angle) > 0.78;
     if (leaning) poseArm(-1, j.be, j.bh);
