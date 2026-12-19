@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rex rendering check</title>
+<!-- Serve the repository root over HTTP and open /test/rex-render.html. -->
+<pre id="status">Checking both game bundles…</pre>
+<script>
+async function check(file) {
+  const frame = document.createElement('iframe');
+  frame.width = 640;
+  frame.height = 360;
+  const loaded = new Promise(resolve => { frame.onload = resolve; });
+  frame.src = '../dist/' + file;
+  document.body.append(frame);
+  await loaded;
+  const { game, rex } = frame.contentWindow.FF;
+  game.startFight(0, 1, 1, 'test');
+  game.skipVs();
+  const original = rex.draw;
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(file + (rex.ready ? ' skipped Rex cels' : ' failed to decode Rex atlas'))), 8000);
+    rex.draw = function (...args) {
+      original(...args);
+      if (game.screen === 'fight' && rex.ready) {
+        clearTimeout(timeout);
+        rex.draw = original;
+        resolve();
+      }
+    };
+  });
+}
+const statusLine = document.getElementById('status');
+Promise.all(['artifact.html', 'fart-fighters.html'].map(check)).then(
+  () => { statusLine.textContent = 'PASS — both builds rendered Rex'; },
+  error => { statusLine.textContent = 'FAIL — ' + error.message; throw error; }
+);
+</script>

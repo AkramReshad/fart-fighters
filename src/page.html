@@ -22,6 +22,8 @@
   #stage { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
   #screen { position: relative; line-height: 0; --px: 3px; box-shadow: 0 0 0 2px #241d30, 0 18px 60px rgba(0,0,0,.6); }
   #game { display: block; max-width: 100%; background: #110011; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; outline: none; }
+  #screen.detailed #game { image-rendering: auto; }
+  #screen.detailed::after { display: none; }
   #game:focus-visible { box-shadow: 0 0 0 3px var(--gas); }
   /* CRT scanlines: one dark band per game pixel row */
   #screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;

@@ -27,7 +27,7 @@
     let s = Math.max(0.5, Math.min(box.width / LW, box.height / LH));
     const si = Math.floor(s); if (si >= 2 && si / s > 0.84) s = si;
     let vw = Math.max(LW, Math.min(MAXW, Math.floor(box.width / s))); if ((vw - LW) % 2) vw--;
-    if (vw !== VW) { VW = vw; OX = (VW - LW) / 2; canvas.width = VW; layer.width = VW; view.x0 = -OX * PX; view.w = VW * PX; }
+    if (vw !== VW) { VW = vw; OX = (VW - LW) / 2; canvas.width = VW * (detailedFrame ? PX : 1); layer.width = VW; view.x0 = -OX * PX; view.w = VW * PX; }
     canvas.style.width = Math.floor(VW * s) + 'px'; canvas.style.height = Math.floor(LH * s) + 'px';
     canvas.parentElement.style.setProperty('--px', s + 'px');
   }
@@ -35,11 +35,13 @@
 
   // ---------- sprite layer: fighters are drawn here, then given hard pixel edges ----------
   function beginSprites() {
+    if (detailedFrame) return;
     lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, VW, LH);
     lctx.setTransform(mainCtx.getTransform()); lctx.globalAlpha = 1; lctx.imageSmoothingEnabled = false;
     ctx = lctx;
   }
   function endSprites() {
+    if (detailedFrame) return;
     const img = lctx.getImageData(0, 0, VW, LH), d = img.data;
     for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 105 ? 255 : 0;
     lctx.putImageData(img, 0, 0);
@@ -214,7 +216,9 @@
     }
   }
   function previewActor(A, x, y, sc, face, an, hard) {
-    const ps = anim.sampleKeys(anim.A[an || 'idle'], tick + A.ch * 9);
+    const ps = CH[A.ch].id === 'rex'
+      ? anim.targetPose({ ch: A.ch, st: an || 'idle', t: tick }, { frame: tick })
+      : anim.sampleKeys(anim.A[an || 'idle'], tick + A.ch * 9);
     ps.turn = 1; ps.spin = 0; ps.expr = an === 'win' ? 'w' : 'n'; ps.snap = false;
     anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc / 1.2, hard: hard });
   }
@@ -452,6 +456,17 @@
   }
 
   // ---------- FIGHT ----------
+  function drawTrail(i) {
+    const f = S.f[i];
+    if (f.st !== 'dash' && !(f.st === 'atk' && Math.abs(f.vx) > 10)) return;
+    const pose = anim.targetPose(f, S);
+    for (let k = 2; k >= 1; k--) {
+      anim.drawActor(mainCtx, ghosts[i], {
+        x: f.x - f.vx * k * 2.4, y: f.y, face: f.f, pose, grounded: !sim.airborne(f),
+        tick: S.frame, alpha: 0.2 * (3 - k), noRibbon: true, hard: true
+      });
+    }
+  }
   function drawFighter(i) {
     const f = S.f[i], o = S.f[1 - i], A = actors[i], pose = anim.targetPose(f, S);
     let x = f.x, hide = false;
@@ -461,8 +476,6 @@
     if (f.st === 'atk') {
       const m = M[f.mv];
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
-      // speed afterimages go straight onto the screen so they stay see-through
-      if (Math.abs(f.vx) > 10) for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
       if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
@@ -471,9 +484,8 @@
         const a = (f.t * 2.4) % 6.28; ctx.strokeStyle = '#ffffcc'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * 110, o.y - 95 + Math.sin(a) * 90); ctx.lineTo(o.x - Math.cos(a) * 110, o.y - 95 - Math.sin(a) * 90); ctx.stroke();
       }
     }
-    if (f.st === 'dash') for (let k = 2; k >= 1; k--) anim.drawActor(mainCtx, ghosts[i], { x: x - f.vx * k * 2.4, y: f.y, face: f.f, pose: pose, grounded: true, tick: tick, alpha: 0.2 * (3 - k), noRibbon: true, hard: true });
     if (f.inv > 0 && f.st === 'idle' && tick % 4 < 2) hide = true;
-    anim.drawActor(ctx, A, { x: x, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: tick, blade: blade, bladeAlpha: ba, alpha: hide ? 0 : undefined });
+    anim.drawActor(ctx, A, { x: x, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: CH[f.ch].id === 'rex' ? S.frame : tick, blade: blade, bladeAlpha: ba, alpha: hide ? 0 : undefined });
   }
   function drawFight() {
     ctx.save();
@@ -484,6 +496,7 @@
     fx.drawProjectiles(ctx, S, 0);
     for (let i = 0; i < 2; i++) { const f = S.f[i], h = Math.max(0, GY - f.y); shadow(f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520))); }
     const first = S.f[0].st === 'atk' && S.f[1].st !== 'atk' ? 1 : 0;
+    drawTrail(first); drawTrail(1 - first);
     beginSprites(); drawFighter(first); drawFighter(1 - first); endSprites();
     fx.drawParts(ctx);
     fx.drawProjectiles(ctx, S, 1);
@@ -688,9 +701,20 @@
     if (toastMsg && --toastMsg.t <= 0) toastMsg = null;
     if (net.conn && net.state === 'ready' && screen !== 'fight' && tick % 30 === 0) { try { net.conn.send({ t: 'ping', ts: performance.now() }); } catch (e) {} }
   }
+  let detailedFrame = false;
   function draw() {
+    const detailed = screen === 'result'
+      ? result.w >= 0 && actors[result.w].L.id === 'rex'
+      : (screen === 'vs' || screen === 'fight') && actors.some(actor => actor.L.id === 'rex');
+    if (detailedFrame !== detailed) {
+      detailedFrame = detailed;
+      canvas.width = VW * (detailedFrame ? PX : 1);
+      canvas.height = LH * (detailedFrame ? PX : 1);
+      canvas.parentElement.classList.toggle('detailed', detailedFrame);
+    }
     hot = []; ctx = mainCtx;
-    ctx.setTransform(1 / PX, 0, 0, 1 / PX, OX, 0);
+    if (detailedFrame) ctx.setTransform(1, 0, 0, 1, OX * PX, 0);
+    else ctx.setTransform(1 / PX, 0, 0, 1 / PX, OX, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.imageSmoothingEnabled = false;
     if (screen === 'title') drawTitle();
     else if (screen === 'help') drawHelp();
@@ -703,7 +727,7 @@
     if (toastMsg && !(toastMsg.t < 12 && (toastMsg.t & 1))) { const w = FF.font.width(toastMsg.s, 1) + 48; panel(640 - w / 2, 111, w, 45, 0.9); frame(snap(640 - w / 2), 111, snap(w), 45, GAS); txt(ctx, toastMsg.s, 640, 144, 26, GAS, 'center'); }
     mouseDirty = false;
     if (AU().isMuted()) txt(ctx, 'SOUND OFF (M)', 640, 21, 18, DIM, 'center');
-    arcadePalette();
+    if (!detailedFrame) arcadePalette();
   }
   function loop(now) {
     requestAnimationFrame(loop);

@@ -62,6 +62,9 @@
 
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
+    rexGuard: [5, -4, 39, 104, -24, 126, 48, 36, -15, 27],
+    rexBounce: [9, -2, 43, 110, -18, 132, 52, 44, -12, 33],
+    rexFlex: [-5, -8, 58, -83, -58, 83, 25, 4, -17, 5],
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
     stance2: [13, 0, 38, 96, 8, 110, 27, 40, -12, 30],
     w1: [10, 0, 38, 98, 2, 112, 42, 18, -32, 12], w2: [10, 0, 34, 102, 6, 116, 12, 55, -6, 8],
@@ -100,6 +103,7 @@
 
   // keyframes: [t, poseName, rot?]
   const A = {
+    rexIdle: { loop: 42, k: [[0, 'rexGuard'], [13, 'rexBounce'], [24, 'rexGuard'], [31, 'rexBounce'], [42, 'rexGuard']] },
     idle: { loop: 56, k: [[0, 'stance'], [28, 'stance2'], [56, 'stance']] },
     walk: { loop: 32, k: [[0, 'w1'], [8, 'w2'], [16, 'w3'], [24, 'w4'], [32, 'w1']] },
     crouch: { k: [[0, 'stance'], [4, 'crouch']] },
@@ -189,7 +193,12 @@
   function targetPose(f, S) {
     let an = null, t = f.t, r = null, turn = 1, spin = 0, expr = 'n', snap = false;
     switch (f.st) {
-      case 'idle': r = S.phase === 'intro' && S.pt < 40 ? { p: P.intro.slice(), rot: 0 } : sampleKeys(A.idle, S.frame + f.ch * 9); break;
+      case 'idle':
+        if (CH[f.ch].id === 'rex') {
+          r = S.phase === 'intro' && S.pt < 54 ? { p: P.rexFlex.slice(), rot: 0, flex: t } : sampleKeys(A.rexIdle, S.frame);
+          break;
+        }
+        r = S.phase === 'intro' && S.pt < 40 ? { p: P.intro.slice(), rot: 0 } : sampleKeys(A.idle, S.frame + f.ch * 9); break;
       case 'walk': { const back = (f.vx > 0 ? 1 : -1) !== f.f; r = sampleKeys(A.walk, back ? 3200 - t * 0.9 : t * 1.15); break; }
       case 'crouch': r = sampleKeys(A.crouch, t); break;
       case 'jump': r = { p: (f.vy < -3 ? P.jumpUp : P.jumpDn).slice(), rot: 0 }; break;
@@ -208,7 +217,7 @@
       case 'down': r = { p: P.down.slice(), rot: -90 }; expr = 'h'; break;
       case 'ko': r = { p: P.koPose.slice(), rot: sim.airborne(f) ? Math.max(-100, -20 - f.t * 5) : -90 }; expr = 'h'; break;
       case 'getup': r = sampleKeys(A.getup, t); break;
-      case 'win': r = sampleKeys(A.win, t); expr = 'w'; break;
+      case 'win': r = CH[f.ch].id === 'rex' ? { p: P.rexFlex.slice(), rot: 0, flex: t } : sampleKeys(A.win, t); expr = 'w'; break;
       default: r = { p: P.stance.slice(), rot: 0 };
     }
     if (S.phase === 'fight' && f.st === 'idle') {
@@ -1028,6 +1037,16 @@
     A2.buttDir = { x: J.buttN.x * (sx < 0 ? -1 : 1), y: J.buttN.y };
     A2.head.x = wx(J.hd.x); A2.head.y = wy(J.hd.y); A2.hip = { x: wx(0), y: wy(0) };
     A2.J = J;
+    if (L.id === 'rex' && FF.rex?.ready) {
+      c.save();
+      c.translate(wx(0), wy(0));
+      c.scale(sx * sc, sc);
+      if (o.alpha !== undefined) c.globalAlpha = o.alpha;
+      c.lineJoin = 'round';
+      FF.rex.draw(c, J, o, (o.y - wy(0)) / sc);
+      c.restore();
+      return;
+    }
     const back = sx > 0 ? -1 : 1;
     // ribbons (world space, behind the body)
     if (!o.noRibbon) {

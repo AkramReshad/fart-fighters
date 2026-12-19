@@ -6,7 +6,8 @@ const fs = require('fs'), path = require('path');
 const root = __dirname, src = (f) => path.join(root, 'src', f);
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
 const page = read(src('page.html'));
-const order = ['sim.js', 'cpu.js', 'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'touch.js', 'main.js'];
+const rexAtlas = 'data:image/webp;base64,' + fs.readFileSync(src('rex.webp')).toString('base64');
+const order = ['sim.js', 'cpu.js', 'rex.js', 'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'touch.js', 'main.js'];
 const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
 
 function scripts(kind) {
@@ -18,8 +19,9 @@ function scripts(kind) {
   }
   for (const f of order) {
     const file = kind === 'artifact' && f === 'net.js' ? 'net-room.js' : f;
-    const code = read(src(file));
+    let code = read(src(file));
     if (code === null) { console.warn('! missing src/' + file + ' (' + kind + ')'); continue; }
+    if (file === 'rex.js') code = code.replace('rex.webp', rexAtlas);
     out += '<script>\n' + esc(code) + '\n</script>\n';
   }
   return out;
