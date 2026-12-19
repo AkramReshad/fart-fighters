@@ -4,6 +4,7 @@
   const W = 1280, H = 720, GY = 612, XL = 90, XR = 1190, GRAV = 0.9;
   const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
   const ROUND_FRAMES = 99 * 60;
+  const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -397,6 +398,7 @@
   }
   function neutral(f) { return f.st === 'idle' || f.st === 'walk' || f.st === 'crouch'; }
   function airborne(f) { return f.y < GY || f.vy < 0; }
+  function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
 
   // returns 0 = whiff, 1 = hit, 2 = blocked
   function hitF(S, ai, h, o) {
@@ -488,7 +490,7 @@
         const nf = f.f > 0 ? B.R : B.L, nb = f.f > 0 ? B.L : B.R;
         // forward, forward: a short dash
         if (f.de & nf) {
-          if (f.lt <= 13 && !dn && !(inp & B.U)) { f.st = 'dash'; f.t = 0; f.lt = 99; f.vx = f.f * (9 + C.walk * 1.6); S.ev.push({ k: 'dash', x: f.x, y: GY, d: f.f }); break; }
+          if (f.lt <= DASH_TAP_FRAMES && !dn && !(inp & B.U)) { f.st = 'dash'; f.t = 0; f.lt = 99; f.vx = f.f * dashSpeed(f); S.ev.push({ k: 'dash', x: f.x, y: GY, d: f.f }); break; }
           f.lt = 0;
         }
         if (inp & B.U) {
@@ -503,7 +505,7 @@
       }
       case 'dash': {
         if (f.t >= 5 && tryAttack(S, f, i, false)) { f.vx *= 0.5; break; }
-        f.x += f.vx; f.vx *= 0.86; f.t++;
+        f.x += f.vx; f.vx *= DASH_DRAG; f.t++;
         if (f.t >= 15) { f.st = 'idle'; f.t = 0; f.vx = 0; }
         break;
       }
@@ -799,5 +801,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, ROUND_FRAMES: ROUND_FRAMES };
+    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, ROUND_FRAMES: ROUND_FRAMES,
+    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -125,7 +125,7 @@
   // ---------- global state ----------
   let tick = 0, screen = 'title', mode = 'cpu', cpuLevel = 1;
   let S = null, actors = [null, null], ghosts = [null, null], stage = 0, paused = false, pauseSel = 0;
-  let ai = { q: [], lv: 1 };
+  let cpuInput;
   let net = { conn: null, ls: null, local: 0, state: 'menu', code: '', err: '', typed: '', remotePick: -1, rematch: [false, false], rtt: 0, delay: 3 };
   let toastMsg = null;
   function toast(s) { toastMsg = { s: s, t: 90 }; }
@@ -147,66 +147,13 @@
 
   function go(s) { screen = s; navQ = []; rawKey = null; }
 
-  // ---------- CPU opponent ----------
-  function aiInput(me) {
-    if (ai.q.length) { const st = ai.q[0]; if (--st[1] <= 0) ai.q.shift(); return st[0]; }
-    if (S.phase !== 'fight') return 0;
-    const f = S.f[me], o = S.f[1 - me], lv = ai.lv, r = Math.random;
-    const toward = o.x > f.x ? B.R : B.L, away = o.x > f.x ? B.L : B.R, dist = Math.abs(o.x - f.x);
-    const react = [0.2, 0.5, 0.82][lv], aggro = [0.4, 0.62, 0.85][lv], rest = [14, 6, 1][lv];
-    const q = function (list) { list.push([0, rest + ((r() * rest) | 0)]); ai.q = list; const st = ai.q[0]; if (--st[1] <= 0) ai.q.shift(); return st[0]; };
-    if (!sim.neutral(f)) {
-      if (f.st === 'atk' && f.hc === 1 && r() < aggro * 0.5) {
-        if (f.mv === 'jab') { ai.q = [[B.P, 2], [0, 3]]; return 0; }
-        if (f.mv === 'jab2') { ai.q = f.mt >= 30 && r() < 0.5 ? [[B.S | (r() < 0.5 ? toward : B.D), 2], [0, 2]] : [[B.K, 2], [0, 2]]; return 0; }
-      }
-      return 0;
-    }
-    let threat = false, low = false, proj = false;
-    if (o.st === 'atk') { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
-    for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
-    if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
-    if (threat && r() < react) {
-      if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
-      return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
-    }
-    for (const p of S.pr) if (p.o !== me && p.k === 'cloud' && Math.abs(p.x - f.x) < 90 && r() < 0.5) return q([[(p.x > f.x ? B.L : B.R), 12]]);
-    if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
-    const closeSpecial = ['hon', 'pep', 'bot'].includes(CH[f.ch].id);
-    if (CH[f.ch].mv.sb && f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
-      return q([[away | B.S, 2], [0, 8]]);
-    if (dist > 430) {
-      if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
-      if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);
-      if (lv > 0 && r() < 0.2) return q([[toward, 2], [0, 2], [toward, 10]]); // dash in
-      return q([[toward, 6 + ((r() * 10) | 0)]]);
-    }
-    if (dist > 150) {
-      const x = r();
-      if (f.mt >= 30 && x < 0.035 * (lv + 1)) return q([[B.S | toward, 2], [0, 8]]);
-      if (x < 0.06 + 0.02 * lv) return q([[B.U | toward, 3], [0, 15], [B.K, 2], [0, 10]]);
-      if (x < 0.13 && lv < 2) return q([[0, 12]]);
-      if (x < 0.17) return q([[away, 10]]);
-      if (f.mt >= 25 && x < 0.2 + 0.02 * lv) return q([[B.S, 2], [0, 10]]);
-      return q([[toward, 5 + ((r() * 8) | 0)]]);
-    }
-    if (r() > aggro) return r() < 0.5 ? q([[away, 12]]) : q([[0, 8]]);
-    const y = r();
-    if (y < 0.4) return q([[B.P, 2], [0, 2]]);
-    if (y < 0.6) return q([[B.K, 2], [0, 6]]);
-    if (y < 0.74) return q([[B.D, 2], [B.D | B.K, 2], [B.D, 4]]);
-    if (y < 0.86 && f.mt >= 30) return q([[B.S | B.D, 2], [0, 6]]);
-    if (y < 0.93) return q([[B.D, 2], [B.D | B.P, 2], [0, 3]]);
-    return q([[B.U, 3], [0, 10], [B.P, 2], [0, 10]]);
-  }
-
   // ---------- match control ----------
   function startFight(c0, c1, st) {
     stage = st % stages().length;
     S = sim.newMatch(c0, c1, stage);
     actors = [anim.makeActor(c0), anim.makeActor(c1)];
     ghosts = [anim.makeActor(c0), anim.makeActor(c1)];
-    fx.reset(); ai.q = []; ai.lv = cpuLevel; paused = false;
+    fx.reset(); cpuInput = FF.cpu.create(cpuLevel); paused = false;
     if (online()) {
       net.ls = FF.net.lockstep({ conn: net.conn, sim: sim, S: S, local: net.local, sample: soloBits, delay: net.delay,
         onStep: function (S2, silent) { drain(silent); } });
@@ -227,7 +174,7 @@
       if (adv && ls.behind > 2) ls.tick();
     } else if (!paused) {
       const a = soloBits(); // 'test' mode (test hook only): fighter 1 gets no input
-      const b = mode === 'cpu' ? aiInput(1) : 0;
+      const b = mode === 'cpu' ? cpuInput(S, 1) : 0;
       sim.step(S, a, b); drain(false);
     }
     if (!paused || online()) fx.update(S, actors);
