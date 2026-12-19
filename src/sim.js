@@ -6,8 +6,10 @@
   const ROUND_FRAMES = 99 * 60;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 4;
+  const VERSION = 5;
   const CLOUD_FUSE_TICKS = 30;
+  const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
+  const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
 
   // ---------- roster (gameplay numbers; looks live in render.js) ----------
   const CH = [
@@ -72,6 +74,8 @@
   M.sweep = { dur: 31, cancel: 1, low: 1, hit: [hb(8, 12, 10, 0, 104, 34, 7, 20, 6, { g: 10, lv: 'l', kd: 1, la: -6.5, hs: 6 })] };
   M.jp = { dur: 60, air: 1, hit: [hb(5, 22, 6, 60, 66, 60, 6, 18, 6, { g: 8, lv: 'h', hs: 5 })] };
   M.jk = { dur: 60, air: 1, hit: [hb(6, 24, 6, 18, 88, 56, 8, 20, 8, { g: 10, lv: 'h', hs: 6 })] };
+  M.rex_overhead = { dur: 40, vel: [[14, 4, null]], hit: [hb(20, 23, 17, 79, 71, 58, 9, 19, 8, { g: 9, lv: 'h', hs: 6 })] };
+  M.rex_throw = { dur: 30, grabAt: 8, vel: [[2, 4.5, null]], throwHit: { d: 13, kb: 10, la: -6, kd: 1, hs: 7, g: 6, force: 1 } };
   // out of gas
   M.dud = { dur: 22, ev: [{ t: 7, k: 'fart', sz: 0, w: 'pft...' }] };
 
@@ -371,11 +375,11 @@
   // ---------- state ----------
   function newFighter(ch, i) {
     return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
-      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
+      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, bufferedOverhead: false, backTap: 0, backTapFrame: -DASH_TAP_FRAMES - 1, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
   }
   function newMatch(c0, c1, stage) {
     return { frame: 0, phase: 'intro', pt: 0, round: 1, timer: ROUND_FRAMES, stop: 0, sf: -1, f: [newFighter(c0, 0), newFighter(c1, 1)],
-      pr: [], wins: [0, 0], win: -1, rw: -1, perfect: 0, stage: stage || 0, ev: [] };
+      pr: [], grab: null, wins: [0, 0], win: -1, rw: -1, perfect: 0, stage: stage || 0, ev: [] };
   }
   function resetRound(S) {
     for (let i = 0; i < 2; i++) {
@@ -383,7 +387,7 @@
       S.f[i] = newFighter(f.ch, i);
       S.f[i].mt = Math.max(mt, 30);
     }
-    S.pr.length = 0; S.timer = ROUND_FRAMES; S.phase = 'intro'; S.pt = 0; S.stop = 0; S.rw = -1; S.perfect = 0; S.sf = -1;
+    S.pr.length = 0; S.grab = null; S.timer = ROUND_FRAMES; S.phase = 'intro'; S.pt = 0; S.stop = 0; S.rw = -1; S.perfect = 0; S.sf = -1;
   }
 
   function hurt(f) {
@@ -466,7 +470,7 @@
   }
 
   function clearAttackBuffer(f) {
-    f.bt = 0; f.bp = 0; f.bufferedSpecial = null;
+    f.bt = 0; f.bp = 0; f.bufferedSpecial = null; f.bufferedOverhead = false;
   }
 
   function startMove(S, f, id, i) {
@@ -476,7 +480,7 @@
     if (m.cost) f.mt -= m.cost;
     if (m.sup) { S.stop = 36; S.sf = i; S.ev.push({ k: 'super', i: i, nm: m.nm }); }
     else if (m.sp) S.ev.push({ k: 'special', i: i, nm: m.nm });
-    else if (id !== 'dud') S.ev.push({ k: 'swing', i: i, heavy: id === 'kick' || id === 'sweep' || id === 'jk' ? 1 : 0 });
+    else if (id !== 'dud') S.ev.push({ k: 'swing', i: i, heavy: id === 'kick' || id === 'sweep' || id === 'jk' || id === 'rex_overhead' ? 1 : 0 });
   }
 
   function tryAttack(S, f, i, crouching) {
@@ -491,6 +495,8 @@
       if (M[id] && f.mt >= M[id].cost) startMove(S, f, id, i); else startMove(S, f, 'dud', i);
       return true;
     }
+    if ((bp & THROW_BUTTONS) === THROW_BUTTONS && C.id === 'rex') { startMove(S, f, 'rex_throw', i); return true; }
+    if (f.bufferedOverhead && !crouching) { startMove(S, f, 'rex_overhead', i); return true; }
     if (bp & B.P) { startMove(S, f, crouching ? 'cp' : 'jab', i); return true; }
     if (bp & B.K) { startMove(S, f, crouching ? 'sweep' : 'kick', i); return true; }
     return false;
@@ -507,8 +513,18 @@
         const dn = !!(inp & B.D);
         if (tryAttack(S, f, i, dn)) { f.vx = 0; break; }
         const nf = f.f > 0 ? B.R : B.L, nb = f.f > 0 ? B.L : B.R;
+        if (f.de & nb && C.id === 'rex' && !dn && !(inp & B.U)) {
+          if (f.backTap === nb && S.frame - f.backTapFrame <= DASH_TAP_FRAMES) {
+            f.st = 'backdash'; f.t = 0; f.vx = -f.f * 18; f.backTap = 0; f.lt = 99;
+            S.ev.push({ k: 'dash', x: f.x, y: GY, d: -f.f });
+            break;
+          }
+          f.backTap = nb;
+          f.backTapFrame = S.frame;
+        }
         // forward, forward: a short dash
         if (f.de & nf) {
+          f.backTap = 0;
           if (f.lt <= DASH_TAP_FRAMES && !dn && !(inp & B.U)) { f.st = 'dash'; f.t = 0; f.lt = 99; f.vx = f.f * dashSpeed(f); S.ev.push({ k: 'dash', x: f.x, y: GY, d: f.f }); break; }
           f.lt = 0;
         }
@@ -526,6 +542,12 @@
         if (f.t >= 5 && tryAttack(S, f, i, false)) { f.vx *= 0.5; break; }
         f.x += f.vx; f.vx *= DASH_DRAG; f.t++;
         if (f.t >= 15) { f.st = 'idle'; f.t = 0; f.vx = 0; }
+        break;
+      }
+      case 'backdash': {
+        if (f.t < BACKDASH_TRAVEL) { f.x += f.vx; f.vx *= DASH_DRAG; }
+        else f.vx = 0;
+        if (++f.t >= BACKDASH_FRAMES) { f.st = 'idle'; f.t = 0; }
         break;
       }
       case 'jump': {
@@ -608,6 +630,61 @@
       case 'win': f.t++; break;
     }
     if (f.mt > 100) f.mt = 100;
+  }
+
+  function throwReady(f) {
+    return f.st === 'atk' && f.mv === 'rex_throw' && f.t === M.rex_throw.grabAt && !airborne(f);
+  }
+
+  function canGrab(a, d) {
+    if (d.inv > 0 || airborne(d)) return false;
+    if (d.st === 'backdash' && d.t < BACKDASH_THROW_IMMUNITY) return false;
+    if (!neutral(d) && !['atk', 'dash', 'backdash'].includes(d.st)) return false;
+    const reach = 31 * (CH[a.ch].sc + CH[d.ch].sc) + 24;
+    const dx = (d.x - a.x) * a.f;
+    return dx > 0 && dx <= reach;
+  }
+
+  function throwEscape(S, i) {
+    const a = S.f[i], d = S.f[1 - i];
+    for (const f of [a, d]) {
+      f.st = 'hit'; f.mv = null; f.t = 0; f.stun = 11; f.cmb = 0;
+      clearAttackBuffer(f);
+    }
+    a.vx = -a.f * 6;
+    d.vx = a.f * 6;
+    S.ev.push({ k: 'throwEscape', x: (a.x + d.x) / 2, y: GY - 155 });
+  }
+
+  function startThrow(S, throwEdges) {
+    for (let i = 0; i < 2; i++) {
+      const a = S.f[i], d = S.f[1 - i];
+      if (!throwReady(a) || !canGrab(a, d)) continue;
+      if ((throwEdges & (1 << (1 - i))) || (throwReady(d) && canGrab(d, a))) {
+        throwEscape(S, i);
+      } else {
+        S.grab = { i, until: S.frame + THROW_ESCAPE_FRAMES };
+        a.vx = d.vx = 0;
+        d.st = 'grabbed'; d.mv = null; d.t = 0; d.f = -a.f; d.cmb = 0;
+        clearAttackBuffer(d);
+        S.ev.push({ k: 'grab', x: (a.x + d.x) / 2, y: GY - 155 });
+      }
+      return;
+    }
+  }
+
+  function updateThrow(S, throwEdges) {
+    const { i, until } = S.grab;
+    if (throwEdges & (1 << (1 - i))) {
+      throwEscape(S, i);
+    } else if (S.frame >= until) {
+      const a = S.f[i], d = S.f[1 - i];
+      a.t++;
+      hitF(S, i, M.rex_throw.throwHit, { dir: a.f, x: d.x, y: d.y - 130 });
+    } else {
+      return;
+    }
+    S.grab = null;
   }
 
   function ghosted(f) {
@@ -771,19 +848,36 @@
     S.ev.push({ k: 'ko', w: w, how: how });
   }
 
+  function finishKO(S) {
+    const k0 = S.f[0].hp <= 0, k1 = S.f[1].hp <= 0;
+    if (!k0 && !k1) return;
+    for (const f of S.f) {
+      if (f.hp <= 0 && f.st !== 'ko') {
+        f.hp = 0; f.st = 'ko'; f.mv = null; f.t = 0; f.vy = -9; f.vx = -f.f * 5;
+      }
+    }
+    endRound(S, k0 && k1 ? -1 : k0 ? 1 : 0, 'ko');
+  }
+
   function step(S, i0, i1) {
     S.frame++;
+    let throwEdges = 0;
     for (let i = 0; i < 2; i++) {
       const f = S.f[i], v = i ? i1 : i0;
       f.in = v;
-      const pressed = v & ~f.pin & 0xf0;
+      const throwPressed = (v & THROW_BUTTONS) === THROW_BUTTONS && (f.pin & THROW_BUTTONS) !== THROW_BUTTONS;
+      if (throwPressed) throwEdges |= 1 << i;
+      const rex = CH[f.ch].id === 'rex';
+      const pressed = (v & ~f.pin & 0xf0) | (rex && throwPressed ? THROW_BUTTONS : 0);
       if (pressed) {
         f.bp = pressed;
         f.bt = ATTACK_BUFFER_FRAMES;
+        const facing = Math.sign(S.f[1 - i].x - f.x) || f.f;
+        const away = facing > 0 ? B.L : B.R;
+        const forward = facing > 0 ? B.R : B.L;
+        f.bufferedOverhead = rex && pressed === B.K && !!(v & forward) && !(v & (B.D | B.U));
         if (pressed & B.S) {
           const moves = CH[f.ch].mv;
-          const facing = Math.sign(S.f[1 - i].x - f.x) || f.f;
-          const away = facing > 0 ? B.L : B.R;
           if (v & B.D) f.bufferedSpecial = moves.sd;
           else if (moves.sb && (v & away)) f.bufferedSpecial = moves.sb;
           else if (v & (B.L | B.R)) f.bufferedSpecial = moves.ss;
@@ -804,6 +898,11 @@
     if (S.phase === 'fight' && S.pt === INTRO_FRAMES) {
       S.pt = 0;
       S.ev.push({ k: 'fight' });
+    }
+    if (S.grab) {
+      updateThrow(S, throwEdges);
+      finishKO(S);
+      return;
     }
     if (S.stop > 0) { S.stop--; if (S.stop === 0) S.sf = -1; return; }
     if (S.phase === 'ko') {
@@ -876,11 +975,8 @@
     if (S.phase === 'fight') resolveClouds(S, dispersals, ignitions);
     stepProjectiles(S);
     if (S.phase === 'fight') {
-      const k0 = S.f[0].hp <= 0, k1 = S.f[1].hp <= 0;
-      if (k0 || k1) {
-        for (let i = 0; i < 2; i++) { const f = S.f[i]; if (f.hp <= 0 && f.st !== 'ko') { f.hp = 0; f.st = 'ko'; f.mv = null; f.t = 0; f.vy = -9; f.vx = -f.f * 5; } }
-        endRound(S, k0 && k1 ? -1 : k0 ? 1 : 0, 'ko');
-      }
+      finishKO(S);
+      if (S.phase === 'fight') startThrow(S, throwEdges);
     }
   }
 

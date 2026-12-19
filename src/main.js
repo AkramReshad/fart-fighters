@@ -289,13 +289,15 @@
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
-      ['DASH', 'TAP FORWARD TWICE FOR A QUICK BURST OF SPEED.'],
+      ['DASH / REX BACKDASH', 'DOUBLE-TAP FORWARD TO DASH. REX DOUBLE-TAPS AWAY TO EVADE.'],
+      ['REX THROW / ESCAPE', 'PUNCH + KICK TO GRAB UP CLOSE OR ESCAPE A GRAB.'],
+      ['REX OVERHEAD', 'FORWARD + KICK BEATS LOW GUARD. STAND TO BLOCK.'],
       ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
     ];
     for (let i = 0; i < tips.length; i++) {
-      const y = 387 + i * 45;
-      txt(ctx, tips[i][0], 165, y, 26, GAS, 'left');
-      txt(ctx, tips[i][1], 165, y + 24, 18, BONE, 'left');
+      const y = 386 + i * 34;
+      txt(ctx, tips[i][0], 165, y, 18, GAS, 'left');
+      txt(ctx, tips[i][1], 458, y, 17, BONE, 'left');
     }
     hint('ESC OR ENTER: BACK');
     hotspot(0, 0, W, H, toTitle);

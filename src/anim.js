@@ -74,6 +74,11 @@
     jabW: [12, 0, 30, 115, 10, 116, 30, 36, -25, 25], jab: [20, 0, 90, 3, -12, 124, 36, 36, -29, 22],
     jab2W: [4, 0, 40, 110, -30, 130, 30, 36, -25, 25], jab2: [27, 0, 15, 125, 94, 2, 42, 42, -32, 14],
     kickW: [-4, 0, 30, 100, -20, 100, 72, 95, -8, 10], kick: [-22, 4, 25, 85, -45, 60, 104, 3, -6, 12],
+    overheadWindup: [-10, -8, 150, 94, 16, 116, 28, 32, -27, 18],
+    overheadChop: [30, -10, 78, 64, -16, 107, 34, 38, -24, 20],
+    grab: [24, -3, 89, 6, 82, 12, 34, 30, -32, 25],
+    throwRelease: [48, 6, 108, 22, 75, 18, 45, 28, -45, 25],
+    backdash: [-32, -5, 57, 119, 33, 115, -32, 35, -57, 72],
     cp: [32, -12, 86, 4, 16, 122, 78, 118, 22, 124],
     sweepW: [30, -14, 40, 80, -10, 60, 70, 80, 28, 126], sweep: [-28, -10, -30, 30, -70, 20, 84, 0, 30, 128],
     jp: [26, -6, 100, 8, -30, 95, 42, 85, -10, 62], jk: [-14, 4, 28, 92, -42, 52, 68, 6, 4, 108],
@@ -114,6 +119,9 @@
     sweep: { k: [[0, 'crouch'], [5, 'sweepW'], [8, 'sweep'], [13, 'sweep'], [31, 'crouch']] },
     jp: { k: [[0, 'jumpUp'], [5, 'jp'], [60, 'jp']] },
     jk: { k: [[0, 'jumpUp'], [6, 'jk'], [60, 'jk']] },
+    rex_overhead: { k: [[0, 'stance'], [11, 'overheadWindup'], [17, 'overheadWindup'], [20, 'overheadChop'], [23, 'overheadChop'], [40, 'stance']] },
+    rex_throw: { k: [[0, 'stance'], [8, 'grab'], [10, 'throwRelease'], [17, 'throwRelease'], [30, 'stance']] },
+    backdash: { k: [[0, 'backdash'], [7, 'backdash'], [12, 'land'], [19, 'stance']] },
     dud: { k: [[0, 'stance'], [6, 'tootC'], [14, 'tootC'], [22, 'stance']], turn: [2, 16] },
     getup: { k: [[0, 'down', -90], [6, 'getup', -30], [12, 'crouch', 0], [18, 'stance']] },
     dashgo: { k: [[0, 'stance'], [3, 'dashRun'], [11, 'dashRun'], [15, 'stance']] },
@@ -203,6 +211,8 @@
       case 'crouch': r = sampleKeys(A.crouch, t); break;
       case 'jump': r = { p: (f.vy < -3 ? P.jumpUp : P.jumpDn).slice(), rot: 0 }; break;
       case 'dash': r = sampleKeys(A.dashgo, t); snap = true; break;
+      case 'backdash': r = sampleKeys(A.backdash, t); snap = true; break;
+      case 'grabbed': r = { p: P.hit2.slice(), rot: -9 }; expr = 'h'; snap = true; break;
       case 'atk': {
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
         const tr = TURN[f.mv];

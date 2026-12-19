@@ -169,6 +169,10 @@
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
         star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
       case 'slam': dust(e.x, GY, 18, 9); parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)', life: 0, max: 16, lw: 7, flat: 0.25 }); fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam'); break;
+      case 'grab': ring(e.x, e.y, 18, 3, 'rgba(255,224,140,0.9)', 10, 4); au.sfx('block'); break;
+      case 'throwEscape':
+        star(e.x, e.y, 40, '#bfe3ff'); sparks(e.x, e.y, 8, '#cfe9ff', 9);
+        word('ESCAPE!', e.x, e.y - 42, 34, '#bfe3ff'); au.sfx('armor'); break;
       case 'dash': dust(e.x - e.d * 20, GY, 6, 4); au.sfx('swing', { heavy: 1 }); break;
       case 'thud': dust(e.x, GY, 9, 4); fx.shake = Math.max(fx.shake, 4); au.sfx('thud'); break;
       case 'land': dust(e.x, GY, 4, 2.5); au.sfx('land'); break;
