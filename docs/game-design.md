@@ -4,7 +4,7 @@
 
 The goal is an arcade fighter that people learn in a minute, keep playing for the competition, and show their friends because of what happened in a match. The first milestone is two people voluntarily playing ten consecutive rematches with the same two characters on the same stage.
 
-This is a design proposal. The baseline is revision `8921311`. The review applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. Character redesigns, new mechanics, modes, and targets below describe future work.
+This is a design proposal. The baseline is revision `8921311`. The review applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. The character sheets are concept art. Gameplay changes, animation, modes and targets below describe proposed work.
 
 [Baseline](#what-works-today) · [Combat](#combat) · [Gas](#gas-as-a-tactical-resource) · [Character art](#character-art-direction) · [Roster](#roster-briefs) · [Presentation](#impact-camera-and-sound) · [Modes](#reasons-to-play-again) · [Delivery](#delivery-order) · [Verification](#verification)
 
@@ -116,6 +116,14 @@ Prototype ignition and dispersal first. Define ownership, eligible clouds, consu
 
 ## Character art direction
 
+**Locked direction — Modern Arcade — Hand-Drawn Cel-Shaded 2D**
+
+![Sir Gaston, Viper, Rex Stone, Major Kira and Titan in the locked Modern Arcade style](design/original-five.png)
+
+Use the lineup for proportions, costumes and relative scale. Draw crisp, tapered contours, angular shadow shapes in deep indigo and narrow warm highlights. Reserve the brightest accents for faces, striking limbs and the instant of impact. Give each attack a clear wind-up, a decisive contact pose and a recovery the opponent can read. Let scarves, hair and capes finish the movement.
+
+Every fighter believes this is the most important tournament in the world. Keep fart emblems off costumes and belts. Let the release interrupt a perfectly serious performance. Gaston can parry, unleash a deafening blast and check his cuff for lint without breaking eye contact.
+
 **The roster should look like fifteen champions from fifteen different worlds, drawn by the same arcade studio.** A player should recognize a fighter from a shadow, guess how they fight from their stance and remember the expression they made when their plan went wrong.
 
 ![Baseline roster and Rex Stone selection preview](design/roster.png)
@@ -133,25 +141,58 @@ The current [character renderer](../src/anim.js#L18) builds on three main body t
 - **Support mirror matches.** Author a second palette with different light and dark groupings. Preserve the fighter's key landmark, and give each side a distinct marker when silhouettes overlap. Test with color removed.
 - **Use the same model everywhere.** Match the selection portrait, versus art, gameplay sprite and ending illustration on face shape, proportions, outfit and asymmetric details. A large portrait can show details that would disappear at fighting distance.
 
-### First three redesigns
+### Original five
 
-Use Bean Street at the normal gameplay camera for all three. Keep the existing collision data for the first comparison. Flag any new visual reach that implies a hit outside the actual attack area.
+Start with Rex on Bean Street at the normal gameplay camera. Keep collision data fixed during art comparisons. Flag any pose that suggests more reach than the move has.
 
 #### Rex Stone | The champion on the cabinet
 
-**Read:** a forward-pointing wedge. Give Rex a compact boxer’s torso, a narrow waist, high rear heel and an oversized lead glove. Sweep the blond hair into three bold, backward shapes. Break one eyebrow, flatten the nose slightly and give him a lopsided, overly confident smile. Keep the orange scarf, red gloves and charcoal pants. Use a bright wrap on one forearm to lead the eye into the punch.
+Rex is a pressure fighter who thinks every camera is pointed at him. His swept blond spikes and orange scarf form a wedge behind the lead glove. Keep his torso bare, both wrists wrapped in white and both gloves rounded and red. Draw a plain rectangular gold buckle, dark indigo joggers with ivory side stripes and red high-tops. Use the turnaround for construction and the lineup for relative scale.
 
-**Motion:** bounce lightly on the rear foot, test the distance with the lead glove and pull the chin behind the shoulder on impact. For Toot Cannon, plant both feet, twist at the waist and let the scarf snap forward as the recoil travels through the spine. At full pressure his smile freezes and one eye twitches.
+![Rex from the front, side, rear and in fighting stance, with palette](design/rex-turnaround.png)
 
-**Portrait and payoff:** show a prizefighter smiling for the press while tightening his glove with his teeth. After a perfect win he signs an autograph and fans the air dry with it.
+**Facial acting.** Read left to right. The top row goes from his public grin to concentration, smug appraisal and a battle cry. The bottom row shows the smile under strain, puffed cheeks, impact and a triumphant laugh. As pressure builds, hold the grin a beat too long and let one eye twitch. Save the puffed cheeks for the instant before release.
+
+![Eight expressions for Rex](design/rex-expressions.png)
+
+**Movement.** Bounce lightly on the rear foot. Test distance with the lead glove and tuck the chin behind the shoulder on contact. Plant the supporting foot before a kick. Compress the guard on block and let the head trail the chest on recoil. For the taunt, plant both gloves on the hips, flex each pec in turn, then both together. Maintain eye contact throughout.
+
+![Rex in guard, punch, kick, low guard, recoil and flex poses](design/rex-poses.png)
+
+**Specials.** Read the poses clockwise from the upper left. Use the [move definitions](../src/sim.js#L74) for timing and collision. The pressure plume should start at the hips and its direction should explain the motion.
+
+![Rex firing Toot Cannon, accelerating into Ripper Rush, launching with Rising Stink and bracing for Megaton Blast](design/rex-specials.png)
+
+| Move | Anticipation | Release and recovery |
+| --- | --- | --- |
+| Toot Cannon | Plant both sneakers, turn the hips and glance back over one shoulder. | A compact shot clears the belt line. The scarf snaps forward as the spine recoils. |
+| Ripper Rush | Drop the lead shoulder and load the back leg. | The jet trails behind the hips. Bring the feet back underneath him as he brakes. |
+| Megaton Blast | Spread the feet, fold forward and lock both gloves against the ribs. | Hold the stance through the beam. Straighten slowly and check whether anyone saw it. |
+| Rising Stink | Sink low, coil the torso and lower one glove. | A downward burst launches the uppercut. Let the scarf trail below the fist, then fold the knees for landing. |
+
+These sheets establish key poses. Animation still needs timed transitions, attachment checks and playback against an opponent in both directions.
+
+#### Sir Gaston | The duelist
+
+Gaston treats a duel as a lesson in etiquette. Hold his chin high, his rear glove behind his back and the rapier point almost still. A tiny wrist turn redirects a shot. The silver curls and navy coat tails catch up after a lunge. At full pressure the tip trembles. After victory he straightens his moustache, adjusts his cuffs and bows.
+
+#### Viper | The assassin
+
+Viper wants the fight over before anyone sees her move. Hold a low diagonal line with an open lead hand. She goes perfectly still before slipping past an opponent. The magenta tip of her ponytail whips through last and marks the side she left. At full pressure only the tip flicks. After a win she checks the room for witnesses.
+
+#### Major Kira | The tactician
+
+Kira treats each bout as a field exercise. Keep her boots firmly planted as she tightens a glove over the cyan forearm unit. She measures distance with two fingers, plants a trap and clicks her thumb to detonate it. At full pressure she checks the readout twice. After victory she logs the result with a perfectly straight face.
 
 #### Titan | The immovable heavyweight
 
-**Read:** a broad, low arch. Build the shoulders as one enormous sloping mass, sink the head between the traps, widen the hands and anchor the feet like bridge supports. Leave a clear opening between the arms for a grab. Keep the dark trunks, gold belt and oxblood cape. A cracked stone buckle and one heavily wrapped palm make the scale personal.
+**Read:** a broad, low arch. Build the shoulders as one enormous sloping mass, sink the head between the traps, widen the hands and anchor the feet like bridge supports. Leave a clear opening between the arms for a grab. Keep the dark trunks, gold belt and oxblood cape. A cracked stone buckle and two taped palms make the scale personal.
 
 **Motion:** a slow inhale lifts the shoulders, then the whole body settles over the leading foot. A missed grab carries his weight beyond the knee. On a successful grab the fingers close before the opponent moves. At full pressure his belt strains and the cape rises in a draft.
 
 **Portrait and payoff:** frame a calm, almost bored face above two massive knuckles. After the ground splits under his super, he delicately straightens the buckle.
+
+### Later roster study
 
 #### Smudge | The ambush artist
 
@@ -163,30 +204,30 @@ Use Bean Street at the normal gameplay camera for all three. Keep the existing c
 
 ### Roster briefs
 
-Each row is a proposed destination. Preserve recognizable landmarks and test the distinguishing pose in actual play. The original five also need a deliberate decision about a dedicated Away + Fart move and compatibility with their existing side inputs.
+The first five set the performance standard. The next ten are proposed identities for the existing fighters. Test each signature in play. The original five also need a deliberate decision about a dedicated Away + Fart move and compatibility with their existing side inputs.
 
-| Fighter and role | Silhouette, face and costume | Motion and signature play | Sound identity |
-| --- | --- | --- | --- |
-| Rex Stone · all-rounder | Forward wedge, split brow, oversized red glove, orange scarf | Boxer’s bounce, precise pressure, controllable projectile spacing | Tight percussive pop with a clean tail |
-| Sir Gaston · duelist | Tall fencing line, raised chin, swept silver curls, navy split coat, ivory glove | Rear hand behind back, tiny wrist parry, blade counters and cloud clearing | Refined rising whistle and steel ring |
-| Viper · assassin | Long diagonal, severe fringe, hooked ponytail, violet panels and acid-green cuffs | Coiled stillness into sudden cross-ups, brief disappearance, precise landing | Compressed hiss and a nearly silent release |
-| Major Kira · tactical zoner | Square shoulders, red angled bob, heavy field boots, single cyan lens, olive harness | Measure distance with two fingers, plant a trap, trigger it with a thumb click | Valve click and pressurized burst |
-| Titan · grappler | Low arch, sunken head, monumental palms, gold buckle and dark red cape | Slow weight shift, command grabs and seismic releases | Deep rumble followed by a long decay |
-| Gasdini · trickster | Crooked crescent hat, arched brows, tapered plum coat, staff with a hollow ring | Sleeve flourish hides a portal, staff redirects shots, hat settles late | Reversed echo and a glassy chime |
-| Hiccup · bruiser | Barrel-shaped hippo, massive lilac muzzle, tiny ears, turquoise trunks and coral gloves | Belly and cheeks inflate in sequence, alternating burps and rear blasts | Hollow gulp, popping bubbles and resonant burp |
-| Queen B · summoner | High crown, angular cheekbones, pinched waist, honeycomb skirt and paired glass wings | Conducts swarm formations with fingertips, wings hold still before a dive | Pitched buzzing that separates into individual bees |
-| PU 3000 · counter specialist | Box torso, inset cyan display, orange clamp hands, exposed bellows and thick boots | Locks joints, opens intake shutters, absorbs gas or reflects a shot | Relay clicks, industrial suction and digital distortion |
-| El Fuego · explosive brawler | Flame-shaped mask, high shoulders, red flared sash, green pepper trim, gold boots | Wrestler’s strut, sparks at the heel, ignites gas for chain reactions | Sputtering fuse and crackling combustion |
-| Pinto · gunslinger | Wide tilted brim, curled moustache, short rust vest, long narrow legs and brass spurs | Thumb waits above the belt, quick recoil, ricochets with deliberate angles | Dry snap and a bouncing metallic ping |
-| Brioche · setup specialist | Towering soft toque, curled moustache, round white jacket and cherry-red mitts | Kneads air while waiting, folds into a roll, catches returning pastries | Soft doughy thump and a rising whistle |
-| Smudge · ambush artist | Low curl, ivory stripe, pointed muzzle and pink scarf | Stalk, vanish and switch sides, with a visible corner fallback | Soft brush of fur and a disappearing puff |
-| Honkers · trap specialist | Off-center cone hat, pink curls, accordion sleeves and enormous mismatched shoes | Knees fold like springs, false stumble plants a cushion, chained traps | Rubber squeaks, horn bends and improbable pitch jumps |
-| Magmo · area controller | Uneven basalt shoulders, crater crown, narrow molten eyes, asymmetrical slab fists | Plates separate before eruptions, cracks travel down the striking arm into the floor | Grinding rock, bubbling magma and a delayed crack |
+| Fighter and role | Personality and acting cue | Silhouette, face and costume | Motion and signature play | Sound identity |
+| --- | --- | --- | --- | --- |
+| Rex Stone · all-rounder | Obnoxious showoff who flexes his pecs for the crowd | Shirtless boxer, swept blond spikes, red gloves, orange scarf | Boxer’s bounce, pressure and gas-powered propulsion | Tight percussive pop with a clean tail |
+| Sir Gaston · duelist | Insufferable aristocrat who corrects his rival’s manners | Tall fencing line, raised chin, swept silver curls, navy split coat, ivory glove | Rear hand behind back, tiny wrist parry, blade counters and cloud clearing | Refined rising whistle and steel ring |
+| Viper · assassin | Cold perfectionist who resents leaving a trace | Long diagonal, severe fringe, magenta-tipped ponytail, violet suit and lime trim | Coiled stillness into sudden cross-ups, brief disappearance, precise landing | Compressed hiss and a nearly silent release |
+| Major Kira · tactical zoner | Dead-serious officer who files a report after every bout | Square shoulders, red angled bob, heavy field boots, cyan bracer, olive tank | Measure distance with two fingers, plant a trap, trigger it with a thumb click | Valve click and pressurized burst |
+| Titan · grappler | Stoic heavyweight who calmly straightens his belt | Low arch, sunken head, monumental palms, gold buckle and dark red cape | Slow weight shift, command grabs and seismic releases | Deep rumble followed by a long decay |
+| Gasdini · trickster | Stage magician who checks for applause before closing a portal | Crooked crescent hat, arched brows, tapered plum coat, staff with a hollow ring | Sleeve flourish hides a portal, staff redirects shots, hat settles late | Reversed echo and a glassy chime |
+| Hiccup · bruiser | Polite giant who covers his mouth one beat too late | Barrel-shaped hippo, massive lilac muzzle, tiny ears, turquoise trunks and coral gloves | Belly and cheeks inflate in sequence, alternating burps and rear blasts | Hollow gulp, popping bubbles and resonant burp |
+| Queen B · summoner | Imperious conductor who makes a stray bee repeat its entrance | High crown, angular cheekbones, pinched waist, honeycomb skirt and paired glass wings | Conducts swarm formations with fingertips, wings hold still before a dive | Pitched buzzing that separates into individual bees |
+| PU 3000 · counter specialist | Literal-minded janitor who polishes the spot where the opponent landed | Box torso, inset cyan display, orange clamp hands, exposed bellows and thick boots | Locks joints, opens intake shutters, absorbs gas or reflects a shot | Relay clicks, industrial suction and digital distortion |
+| El Fuego · explosive brawler | Hot-sauce celebrity who dares the crowd to try a stronger batch | Flame-shaped mask, high shoulders, red flared sash, green pepper trim, gold boots | Wrestler’s strut, sparks at the heel, ignites gas for chain reactions | Sputtering fuse and crackling combustion |
+| Pinto · gunslinger | Unflappable cowboy who counts each bounce under his breath | Wide tilted brim, curled moustache, short rust vest, long narrow legs and brass spurs | Thumb waits above the belt, quick recoil, ricochets with deliberate angles | Dry snap and a bouncing metallic ping |
+| Brioche · setup specialist | Exacting pastry chef who inspects the layers on a returning croissant | Towering soft toque, curled moustache, round white jacket and cherry-red mitts | Kneads air while waiting, folds into a roll, catches returning pastries | Soft doughy thump and a rising whistle |
+| Smudge · ambush artist | Self-conscious spy betrayed by an enormous tail | Low curl, ivory stripe, pointed muzzle and pink scarf | Stalk, vanish and switch sides, with a visible corner fallback | Soft brush of fur and a disappearing puff |
+| Honkers · trap specialist | Meticulous clown who takes a pratfall to measure the landing spot | Off-center cone hat, pink curls, accordion sleeves and enormous mismatched shoes | Knees fold like springs, false stumble plants a cushion, chained traps | Rubber squeaks, horn bends and improbable pitch jumps |
+| Magmo · area controller | Short-tempered volcano who tries to cool down with breathing exercises | Uneven basalt shoulders, crater crown, narrow molten eyes, asymmetrical slab fists | Plates separate before eruptions, cracks travel down the striking arm into the floor | Grinding rock, bubbling magma and a delayed crack |
 
 ### Art production and acceptance
 
 1. Capture the existing roster at equal camera scale, on both sides, against all three stages. Save idle, approach, crouch, guard, contact, recoil, full pressure and victory.
-2. Draw three silhouette options per pilot fighter. Pick the clearest at phone size. Compare Rex against El Fuego, Titan against Hiccup and Magmo, and Smudge against Viper.
+2. Check the original five silhouettes at phone size. Explore three shapes for each later redesign. Compare Rex against El Fuego, Titan against Hiccup and Magmo, and Smudge against Viper.
 3. Produce one approved model sheet per fighter with front, profile, back, combat three-quarter view, height line, joint landmarks, palette, materials, expressions and attachment points. Include one pose that stretches the design to its limit.
 4. Author the in-game body and poses. Use the existing skeleton where it fits. Check both directions, crouch, turn, jump, corner overlap, throw contact and super freeze. Resolve clipping and false visual reach before polishing portraits.
 5. Derive the selection tile, large portrait, versus pose, battle damage, entrance, victory and ending art from that sheet. Damage should preserve identity and attack readability.
@@ -267,7 +308,7 @@ Measure stalls and input delay under controlled latency, jitter and loss. Use th
 | 5 · Presentation | Extend approved designs across the roster, portraits, stage reactions, supers and audio | All fighters pass silhouette, motion, mirror and phone checks |
 | 6 · Longevity | Progression, statistics, replays, multiplayer improvements and additional challenges | Saved progress survives reload, replay results match and sets stay synchronized |
 
-**First playable milestone.** Bring Rex, Titan and Smudge to the new standard on Bean Street with one intelligent CPU, local versus, instant training retries, reactive scenery and three complete supers. Test the normal camera and both corners. Watch two people play without coaching. Record when they choose a rematch, change tactics or stop. Use that evidence to choose the next change before multiplying work across the roster.
+**First playable milestone.** Bring Rex, Sir Gaston, Viper, Major Kira and Titan to the new standard on Bean Street with one intelligent CPU, local versus, instant training retries, reactive scenery and a complete super for each fighter. Test the normal camera and both corners. Watch two people play without coaching. Record when they choose a rematch, change tactics or stop. Use that evidence to choose the next change before multiplying work across the roster.
 
 ## Verification
 
