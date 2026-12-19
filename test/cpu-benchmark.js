@@ -17,6 +17,37 @@ const cases = [
   { fighter: 'rex', level: 2, interval: 12, expectedWins: 232 },
   { fighter: 'tit', level: 2, interval: 12, expectedWins: 300 },
 ];
+const rexCases = [1, 2].flatMap(level => [
+  { control: 'kick-30', interval: 30 },
+  { control: 'kick-12', interval: 12 },
+  { control: 'jab', interval: 18 },
+  { control: 'sweep', interval: 36 },
+  { control: 'guard' },
+  { control: 'mixed' },
+].map(policy => ({ fighter: 'rex', level, ...policy })));
+
+function playerInput(sim, state, tick, { control, interval }) {
+  const { B } = sim;
+  if (control === 'jab') return tick % interval < 4 ? B.P : 0;
+  if (control === 'sweep') return B.D | (tick % interval < 4 ? B.K : 0);
+  if (control === 'guard' || control === 'mixed') {
+    const toward = state.f[0].f > 0 ? B.R : B.L;
+    const away = toward === B.R ? B.L : B.R;
+    if (control === 'guard') return away;
+
+    const beat = tick % 240;
+    if (beat < 40) return toward;
+    if (beat < 44 || (beat >= 54 && beat < 58)) return B.P;
+    if (beat >= 66 && beat < 70) return B.K;
+    if (beat >= 96 && beat < 100) return B.D | B.K;
+    if (beat >= 132 && beat < 136) return B.S;
+    if (beat >= 150 && beat < 186) return away | B.D;
+    if (beat >= 190 && beat < 218) return toward;
+    if (beat >= 220 && beat < 224) return B.K;
+    return 0;
+  }
+  return tick % interval < 4 ? B.K : 0;
+}
 
 function seededRandom(seed) {
   return () => {
@@ -50,10 +81,10 @@ function playMatch(sim, create, config, capture = false) {
   const rounds = [];
   const replay = capture ? { config, initial: sim.snapshot(state), inputs: [], rounds } : null;
   for (let tick = 0; tick < tickLimit && state.phase !== 'over'; tick++) {
-    const playerInput = tick % config.interval < 4 ? sim.B.K : 0;
+    const input = playerInput(sim, state, tick, config);
     const cpuInput = decide(state, 1);
-    if (replay) replay.inputs.push([playerInput, cpuInput]);
-    step(sim, state, playerInput, cpuInput, rounds);
+    if (replay) replay.inputs.push([input, cpuInput]);
+    step(sim, state, input, cpuInput, rounds);
   }
   const result = {
     seed: config.seed,
@@ -71,11 +102,25 @@ function verifyReplay(sim, replayPath) {
   assert.equal(sim.CH[initial.f[0].ch].id, 'rex');
   assert.ok(Array.isArray(inputs) && inputs.length <= tickLimit, 'Invalid replay input count');
   const observedRounds = [];
-  for (const [player, cpu] of inputs) step(sim, initial, player, cpu, observedRounds);
-  assert.equal(outcome(initial), 'loss');
+  for (const [player, cpu] of inputs) {
+    assert.notEqual(initial.phase, 'over', 'Replay has inputs after the match ended');
+    step(sim, initial, player, cpu, observedRounds);
+  }
+  assert.ok(initial.phase === 'over' || inputs.length === tickLimit, 'Replay ends before the match is complete');
   assert.deepEqual(observedRounds, rounds, 'Replay round outcomes diverged');
   assert.deepEqual(sim.snapshot(initial), final, 'Replay final state diverged');
-  console.log(`Verified Rex loss replay (seed ${config.seed}, ${inputs.length} ticks).`);
+  console.log(`Verified Rex replay (seed ${config.seed}, ${outcome(initial)}, ${inputs.length} ticks).`);
+}
+
+function recordMatch(sim, create, selector) {
+  const [control, level, opponentId, trial, extra] = selector.split(':');
+  const policy = rexCases.find(entry => entry.control === control && String(entry.level) === level);
+  const opponent = sim.CH.findIndex(fighter => fighter.id === opponentId);
+  assert.ok(policy && opponent >= 0 && /^\d+$/.test(trial) && Number(trial) < trials && extra === undefined,
+    '--record expects CONTROL:LEVEL:OPPONENT:TRIAL (trial 0–19)');
+  const seed = Number(trial) * 1000 + opponent + 1;
+  const { replay } = playMatch(sim, create, { ...policy, opponent, seed }, true);
+  console.log(JSON.stringify(replay));
 }
 
 function saveReplay(replayPath, replay) {
@@ -90,11 +135,11 @@ function saveReplay(replayPath, replay) {
   }
 }
 
-function runBenchmark(sim, create, { checkBaseline, saveLoss }) {
+function runBenchmark(sim, create, { checkBaseline, rexControls, saveLoss }) {
   const shouldSaveLoss = saveLoss !== undefined;
   const opponentIds = checkBaseline ? baselineOpponents : sim.CH.map(fighter => fighter.id);
   let rexLoss;
-  const report = cases.map(({ expectedWins, ...policy }) => {
+  const report = (rexControls ? rexCases : cases).map(({ expectedWins, ...policy }) => {
     const totals = { win: 0, loss: 0, draw: 0, tickLimit: 0, timedRounds: 0, ticks: 0 };
     const opponents = opponentIds.map((id, index) => {
       const opponent = sim.CH.findIndex(fighter => fighter.id === id);
@@ -138,19 +183,32 @@ function runBenchmark(sim, create, { checkBaseline, saveLoss }) {
 const { values } = parseArgs({
   options: {
     'check-baseline': { type: 'boolean' },
+    'rex-controls': { type: 'boolean' },
     'save-loss': { type: 'string' },
     'source-dir': { type: 'string' },
+    record: { type: 'string' },
     replay: { type: 'string' },
   },
 });
 const sourceDir = path.resolve(values['source-dir'] ?? path.join(__dirname, '../src'));
 require(path.join(sourceDir, 'sim.js'));
 const sim = globalThis.FF.sim;
+const benchmarkOptions = values['check-baseline'] || values['rex-controls'] || values['save-loss'] !== undefined;
 if (values.replay !== undefined) {
-  assert.ok(!values['check-baseline'] && values['save-loss'] === undefined,
-    '--replay cannot be combined with benchmark options');
+  assert.ok(!benchmarkOptions && values.record === undefined, '--replay runs by itself');
   verifyReplay(sim, values.replay);
 } else {
   const { create } = require(path.join(sourceDir, 'cpu.js'));
-  runBenchmark(sim, create, { checkBaseline: values['check-baseline'], saveLoss: values['save-loss'] });
+  if (values.record !== undefined) {
+    assert.ok(!benchmarkOptions, '--record runs by itself');
+    recordMatch(sim, create, values.record);
+  } else {
+    assert.ok(!values['check-baseline'] || !values['rex-controls'],
+      '--check-baseline verifies the historical kick suite');
+    runBenchmark(sim, create, {
+      checkBaseline: values['check-baseline'],
+      rexControls: values['rex-controls'],
+      saveLoss: values['save-loss'],
+    });
+  }
 }
