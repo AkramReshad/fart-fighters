@@ -1096,6 +1096,7 @@
   if (headless) require('./sim.js');
   const FF = G.FF, sim = FF.sim, { B, CH, M } = sim;
   const STRIKE_REACTION_TICKS = 6, REPEATED_KICK_GAP = 42;
+  const BAIT_WAIT_TICKS = 10, BAIT_RANGE_MARGIN = 18;
   const usesDelayedCheck = move => move === 'kick' || move === 'sweep';
   const clampX = x => Math.max(sim.XL, Math.min(sim.XR, x));
 
@@ -1105,6 +1106,7 @@
     const observations = Array(STRIKE_REACTION_TICKS).fill(null);
     let inFight = false, cursor = 0, defending = false, reactInPlace, lastInput = 0;
     let lastKickTimer = Infinity, kickStreak = 0;
+    let bait = null, lastBaitKick = Infinity;
 
     return function input(S, me) {
       const f = S.f[me], o = S.f[1 - me];
@@ -1120,11 +1122,13 @@
           lastInput = 0;
           lastKickTimer = Infinity;
           kickStreak = 0;
+          bait = null;
+          lastBaitKick = Infinity;
         }
         return 0;
       }
       inFight = true;
-      if (S.stop > 0) return defending ? lastInput : choose(S, me, ai, true);
+      if (S.stop > 0) return defending || bait ? lastInput : choose(S, me, ai, true);
 
       const seen = observations[cursor];
       observations[cursor] = o.st === 'atk' && usesDelayedCheck(o.mv) && !sim.airborne(o)
@@ -1140,13 +1144,48 @@
       }
       const toward = o.x > f.x ? B.R : B.L;
       const approachTicks = queuedApproach(ai.q, toward);
-      const reach = seen && sim.neutral(f) && !sim.airborne(f) && f.bt <= 1
-        ? strikeReach(seen, f, toward, approachTicks)
-        : null;
+      const canAct = sim.neutral(f) && !sim.airborne(f) && f.bt <= 1;
+      const reach = seen && canAct ? strikeReach(seen, f, toward, approachTicks) : null;
+
+      const otherThreat = (o.st === 'atk' && !usesDelayedCheck(o.mv)) || seen?.mv === 'sweep';
+      if (canAct && !defending && !otherThreat && !S.pr.length && !sim.airborne(o)) {
+        const kickAge = seen?.mv === 'kick' ? seen.t + STRIKE_REACTION_TICKS : -1;
+        const spacing = Math.abs(o.x - f.x);
+        if (!bait && kickStreak >= 3 && lastBaitKick !== lastKickTimer && kickAge >= M.kick.dur - 1) {
+          const edge = standingKickReach(o, f);
+          if (spacing > edge && spacing <= edge + BAIT_RANGE_MARGIN) {
+            ai.q = [];
+            lastBaitKick = lastKickTimer;
+            bait = { until: S.timer - BAIT_WAIT_TICKS, edge };
+          }
+        }
+        if (bait && spacing >= bait.edge - BAIT_RANGE_MARGIN && spacing <= bait.edge + BAIT_RANGE_MARGIN) {
+          if (lastKickTimer === lastBaitKick) {
+            if (S.timer > bait.until) {
+              lastInput = 0;
+              return lastInput;
+            }
+            // A player who waits out the bait can catch the resulting dash.
+            ai.q = [[toward, 1], [0, 1], [toward, 1]];
+          } else if (reach && !reach.holding) {
+            if (reach.active) {
+              lastInput = 0;
+              return lastInput;
+            }
+            const punish = whiffPunish(seen, f, toward);
+            if (punish) {
+              bait = null;
+              lastInput = punish;
+              return lastInput;
+            }
+          }
+        }
+      }
+      bait = null;
       const sweep = seen?.mv === 'sweep';
       const guard = seen ? (seen.f > 0 ? B.R : B.L) | (sweep ? B.D : 0) : 0;
       if (reach) {
-        if (!sweep && defending && !reach.active && canPunishKick(seen, f)) {
+        if (!sweep && defending && !reach.active && canPunish(seen, f, M.kick, B.K)) {
           defending = false;
           lastInput = B.K;
           return lastInput;
@@ -1184,7 +1223,16 @@
   function advanceStrike(striker, move, t) {
     if (move.vel) for (const [frame, vx] of move.vel) if (t === frame && vx !== null) striker.vx = vx * striker.f;
     striker.x = clampX(striker.x + striker.vx);
-    striker.vx *= 0.8;
+    if (!(move.keep && t < move.keep)) striker.vx *= 0.8;
+  }
+
+  function standingKickReach(attacker, defender) {
+    // Measure from the attacker's starting center, including the kick's lunge.
+    const kick = { ch: attacker.ch, x: sim.XL, y: attacker.y, f: 1, vx: 0 };
+    const hit = M.kick.hit[0];
+    for (let t = 0; t < hit.a[1]; t++) advanceStrike(kick, M.kick, t);
+    const [x, , width] = sim.hitBox(kick, hit);
+    return x + width - sim.XL + sim.hurt(defender)[2] / 2;
   }
 
   function boxesOverlap([x, y, w, h], [ox, oy, ow, oh]) {
@@ -1224,15 +1272,29 @@
     return reach;
   }
 
-  function canPunishKick(seen, fighter) {
-    const move = M.kick, hit = move.hit[0], startup = hit.a[0];
-    const contact = seen.t + STRIKE_REACTION_TICKS + 1 + startup;
-    if (contact >= move.dur || fighter.pin & B.K) return false;
+  function whiffPunish(seen, fighter, toward) {
+    if (canPunish(seen, fighter, M.kick, B.K)) return B.K;
+    const rush = M[CH[fighter.ch].mv.ss];
+    return fighter.mt >= rush.cost && canPunish(seen, fighter, rush, B.S) ? toward | B.S : 0;
+  }
+
+  function canPunish(seen, fighter, move, button) {
+    if (fighter.pin & button) return false;
+    const hit = move.hit[0], [startup, last] = hit.a;
+    const kickAge = seen.t + STRIKE_REACTION_TICKS + 1;
+    const firstContact = kickAge + startup;
+    if (firstContact >= M.kick.dur) return false;
+
     const opponent = { ...seen };
     const counter = { ...fighter, f: seen.x > fighter.x ? 1 : -1, vx: 0 };
-    for (let t = seen.t; t < contact; t++) advanceStrike(opponent, move, t);
+    for (let t = seen.t; t < firstContact; t++) advanceStrike(opponent, M.kick, t);
     for (let t = 0; t < startup; t++) advanceStrike(counter, move, t);
-    return boxesOverlap(sim.hitBox(counter, hit), sim.hurt(opponent));
+    for (let t = startup; t <= last && kickAge + t < M.kick.dur; t++) {
+      if (boxesOverlap(sim.hitBox(counter, hit), sim.hurt(opponent))) return true;
+      advanceStrike(counter, move, t);
+      advanceStrike(opponent, M.kick, kickAge + t);
+    }
+    return false;
   }
 
   function choose(S, me, ai, pilot) {

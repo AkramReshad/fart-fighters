@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { create } = require('../src/cpu.js');
-const { B, newMatch, step } = globalThis.FF.sim;
+const { B, CH, newMatch, step } = globalThis.FF.sim;
 
 function exchange(cpuSide, gap, attackTick, ticks, { random, attack = B.K } = {}) {
   const match = newMatch(0, 0, 0);
@@ -175,4 +175,77 @@ test('Rex can still decline an in-place guard against a repeated kick', () => {
 
 test('Rex forgets the previous round’s repeated kicks', () => {
   assert.deepEqual(repeatKicks([0, 48, 96], { roundAt: 96 }), [[8, 0], [56, 0], [104, 0]]);
+});
+
+function baitExchange(cpuSide, responseTick, {
+  gap = 240, gas = 30, opponent = 'rex', response = B.K, random = () => 0.10,
+} = {}) {
+  const fighterId = CH.findIndex(fighter => fighter.id === opponent);
+  const match = newMatch(cpuSide ? fighterId : 0, cpuSide ? 0 : fighterId, 0);
+  match.phase = 'fight';
+  const cpu = match.f[cpuSide], player = match.f[1 - cpuSide];
+  cpu.mt = gas;
+  let tick = 0;
+  const decide = create(1, () => random(tick));
+  const trainingKicks = [0, 32, 64], contacts = [], inputs = [];
+  let dashTick, punishTick;
+  for (; tick <= responseTick + 30; tick++) {
+    const training = trainingKicks.includes(tick);
+    if (training) {
+      // Re-establish spacing for the three kicks that teach Rex the pattern.
+      match.f[0].x = 640 - gap / 2;
+      match.f[1].x = 640 + gap / 2;
+    }
+    const cpuInput = decide(match, cpuSide);
+    inputs.push(cpuInput);
+    const playerInput = training ? B.K : tick === responseTick ? response : 0;
+    const cpuState = cpu.st, playerFrame = player.t;
+    step(match, cpuSide ? playerInput : cpuInput, cpuSide ? cpuInput : playerInput);
+    if (tick > 64 && cpu.st === 'dash' && cpuState !== 'dash') dashTick ??= tick;
+    if (tick > 64 && cpu.st === 'atk' && cpuState !== 'atk') punishTick ??= tick;
+    for (const event of match.ev) {
+      if (event.k === 'hit') contacts.push({ tick, victim: event.v, blocked: event.blk, damage: event.p, cpuState, playerFrame });
+    }
+    match.ev.length = 0;
+  }
+  return { contacts, inputs, dashTick, punishTick, cpuHp: cpu.hp, playerHp: player.hp, gas: cpu.mt };
+}
+
+for (const [side, name] of [[0, 'left'], [1, 'right']]) {
+  test(`Rex on the ${name} baits an early kick and loses the exchange to a delayed kick`, () => {
+    const early = baitExchange(side, 93);
+    assert.equal(early.punishTick, 107);
+    assert.deepEqual(early.contacts, [{ tick: 115, victim: 1 - side, blocked: 0, damage: 8, cpuState: 'atk', playerFrame: 21 }]);
+    assert.deepEqual([early.cpuHp, early.playerHp], [100, 92]);
+
+    const late = baitExchange(side, 105);
+    assert.equal(late.dashTick, 104);
+    assert.deepEqual(late.contacts, [{ tick: 113, victim: side, blocked: 0, damage: 8, cpuState: 'dash', playerFrame: 7 }]);
+    assert.deepEqual([late.cpuHp, late.playerHp], [92, 100]);
+  });
+}
+
+test('Rex uses Ripper Rush when a baited whiff is beyond kick range and he has the gas', () => {
+  const fueled = baitExchange(1, 93, { gap: 246.5 });
+  assert.equal(fueled.punishTick, 107);
+  assert.deepEqual(fueled.contacts, [{ tick: 120, victim: 0, blocked: 0, damage: 12, cpuState: 'atk', playerFrame: 26 }]);
+  assert.equal(fueled.gas, 5);
+
+  const empty = baitExchange(1, 93, { gap: 246.5, gas: 0 });
+  assert.deepEqual(empty.contacts, []);
+  assert.equal(empty.punishTick, undefined);
+});
+
+test('Rex drops the bait and crouch-blocks when Kira switches to Afterburner', () => {
+  const result = baitExchange(1, 93, { gap: 228, opponent: 'kir', response: B.R | B.S });
+  assert.deepEqual(result.contacts, [{ tick: 101, victim: undefined, blocked: 1, damage: 9, cpuState: 'crouch', playerFrame: 7 }]);
+});
+
+test('A sweep only interrupts the bait once its delayed observation arrives', () => {
+  const random = tick => tick < 94 ? 0.10 : 0.50;
+  const idle = baitExchange(1, 93, { response: 0, random });
+  const sweep = baitExchange(1, 93, { response: B.D | B.K, random });
+  assert.deepEqual(sweep.inputs.slice(93, 100), idle.inputs.slice(93, 100));
+  assert.equal(idle.inputs[100], 0);
+  assert.equal(sweep.inputs[100], B.R | B.D);
 });
