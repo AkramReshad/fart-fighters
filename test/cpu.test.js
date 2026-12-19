@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { create } = require('../src/cpu.js');
 const { B, newMatch, step } = globalThis.FF.sim;
 
-function exchange(cpuSide, gap, kickTick, ticks, random) {
+function exchange(cpuSide, gap, attackTick, ticks, { random, attack = B.K } = {}) {
   const match = newMatch(0, 0, 0);
   match.phase = 'fight';
   match.f[0].x = 640 - gap / 2;
@@ -13,7 +13,7 @@ function exchange(cpuSide, gap, kickTick, ticks, random) {
   const decide = create(1, random || (() => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32));
   const inputs = [], contacts = [];
   for (let tick = 0; tick < ticks; tick++) {
-    const playerInput = tick === kickTick ? B.K : 0;
+    const playerInput = tick === attackTick ? attack : 0;
     const cpuInput = decide(match, cpuSide);
     const cpuMove = cpu.mv, playerMove = player.mv;
     inputs.push(cpuInput);
@@ -34,6 +34,13 @@ for (const [side, name, toward, away] of [[0, 'left', B.R, B.L], [1, 'right', B.
     assert.deepEqual(early.contacts, [{ tick: 8, blocked: 1, damage: 8, cpuMove: null, playerMove: 'kick' }]);
   });
 
+  test(`Rex on the ${name} crouch-guards an approaching sweep after six observed ticks`, () => {
+    const result = exchange(side, 230, 0, 9, { attack: B.D | B.K });
+    assert.deepEqual(result.inputs, [...Array(7).fill(toward), away | B.D, away | B.D]);
+    assert.equal(result.cpuHp, 100);
+    assert.deepEqual(result.contacts, [{ tick: 8, blocked: 1, damage: 7, cpuMove: null, playerMove: 'sweep' }]);
+  });
+
   test(`Rex on the ${name} stops short, punishes the whiff, and can be hit after committing`, () => {
     const early = exchange(side, 249, 0, 41);
     const late = exchange(side, 249, 32, 41);
@@ -49,7 +56,7 @@ for (const [side, name, toward, away] of [[0, 'left', B.R, B.L], [1, 'right', B.
 
 test('Rex waits before starting a new approach on the first active kick tick', () => {
   const rolls = [0.10, 0];
-  const result = exchange(1, 217, 10, 19, () => rolls.shift() ?? 0.50);
+  const result = exchange(1, 217, 10, 19, { random: () => rolls.shift() ?? 0.50 });
   assert.equal(result.inputs[18], 0);
   assert.deepEqual(result.contacts, []);
   assert.equal(result.cpuHp, 100);
@@ -62,9 +69,60 @@ test('Rex finishes a queued step that stays clear of a kick', () => {
   assert.equal(result.cpuHp, 100);
 });
 
+test('Rex interrupts a queued step that would enter sweep range', () => {
+  const result = exchange(1, 235, 0, 13, { attack: B.D | B.K });
+  assert.equal(result.inputs[6], B.L);
+  assert.equal(result.inputs[7], B.R | B.D);
+  assert.deepEqual(result.contacts, []);
+  assert.equal(result.cpuHp, 100);
+});
+
+test('Rex continues a queued approach that stays outside sweep range', () => {
+  const result = exchange(1, 260, 0, 13, { attack: B.D | B.K });
+  assert.equal(result.inputs[7], B.L);
+  assert.deepEqual(result.contacts, []);
+  assert.equal(result.cpuHp, 100);
+});
+
+test('Normal Rex uses the delayed sweep check even with an empty approach queue', () => {
+  const match = newMatch(0, 0, 0);
+  match.phase = 'fight';
+  match.f[0].x = 532;
+  match.f[1].x = 748;
+  step(match, B.D | B.K, 0);
+  const decide = create(1, () => 0.4);
+  assert.equal(decide(match, 1), B.L);
+});
+
+test('Idle Rex can crouch-guard a sweep once the delayed observation arrives', () => {
+  const rolls = [0.9, 0.9, 0, 0.4, 0.50, 0];
+  const result = exchange(1, 140, 6, 15, { attack: B.D | B.K, random: () => rolls.shift() ?? 0 });
+  assert.equal(result.inputs[12], 0);
+  assert.equal(result.inputs[14], B.R | B.D);
+  assert.equal(result.cpuHp, 100);
+  assert.deepEqual(result.contacts, [{ tick: 14, blocked: 1, damage: 7, cpuMove: null, playerMove: 'sweep' }]);
+});
+
+test('Rex replaces a newly chosen approach with crouch guard on the first active sweep tick', () => {
+  const rolls = [0.4, 0, 0, 0.9, 0.4, 0, 0];
+  const result = exchange(1, 217, 3, 12, { attack: B.D | B.K, random: () => rolls.shift() ?? 0 });
+  assert.equal(result.inputs[11], B.R | B.D);
+  assert.equal(result.cpuHp, 100);
+  assert.deepEqual(result.contacts, [{ tick: 11, blocked: 1, damage: 7, cpuMove: null, playerMove: 'sweep' }]);
+});
+
+test('Rex remains vulnerable to a sweep during a committed kick', () => {
+  const result = exchange(1, 170, 29, 38, { attack: B.D | B.K });
+  assert.deepEqual([result.cpuHp, result.playerHp], [93, 92]);
+  assert.deepEqual(result.contacts.filter(contact => contact.tick === 37), [
+    { tick: 37, blocked: 0, damage: 7, cpuMove: 'kick', playerMove: 'sweep' },
+    { tick: 37, blocked: 0, damage: 8, cpuMove: 'kick', playerMove: 'sweep' },
+  ]);
+});
+
 test('Rex withholds the second forward tap if its dash would enter the kick', () => {
   const rolls = [0.50, 0, 0, 0.50, 0, 0];
-  const result = exchange(1, 260, 0, 14, () => rolls.shift() ?? 0);
+  const result = exchange(1, 260, 0, 14, { random: () => rolls.shift() ?? 0 });
   assert.deepEqual(result.inputs.slice(0, 5), Array(5).fill(B.L));
   assert.equal(result.inputs[11], 0);
   assert.deepEqual(result.contacts, []);

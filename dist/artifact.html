@@ -999,13 +999,14 @@
   const headless = typeof module === 'object' && module.exports;
   if (headless) require('./sim.js');
   const FF = G.FF, sim = FF.sim, { B, CH, M } = sim;
-  const KICK_REACTION_TICKS = 6, REPEATED_KICK_GAP = 42;
+  const STRIKE_REACTION_TICKS = 6, REPEATED_KICK_GAP = 42;
+  const usesDelayedCheck = move => move === 'kick' || move === 'sweep';
   const clampX = x => Math.max(sim.XL, Math.min(sim.XR, x));
 
   // Call once before each simulation step. The returned policy owns one match.
   function create(level, random = Math.random) {
     const ai = { q: [], lv: level, random };
-    const observations = Array(KICK_REACTION_TICKS).fill(null);
+    const observations = Array(STRIKE_REACTION_TICKS).fill(null);
     let inFight = false, cursor = 0, defending = false, reactInPlace, lastInput = 0;
     let lastKickTimer = Infinity, kickStreak = 0;
 
@@ -1030,13 +1031,13 @@
       if (S.stop > 0) return defending ? lastInput : choose(S, me, ai, true);
 
       const seen = observations[cursor];
-      observations[cursor] = o.st === 'atk' && o.mv === 'kick' && !sim.airborne(o)
-        ? { ch: o.ch, x: o.x, y: o.y, f: o.f, t: o.t, vx: o.vx }
+      observations[cursor] = o.st === 'atk' && usesDelayedCheck(o.mv) && !sim.airborne(o)
+        ? { mv: o.mv, ch: o.ch, x: o.x, y: o.y, f: o.f, t: o.t, vx: o.vx }
         : null;
-      cursor = (cursor + 1) % KICK_REACTION_TICKS;
+      cursor = (cursor + 1) % STRIKE_REACTION_TICKS;
 
       if (!seen || seen.t === 0) reactInPlace = undefined;
-      if (seen?.t === 0) {
+      if (seen?.mv === 'kick' && seen.t === 0) {
         // The round timer pauses during hitstop, just like the delayed observations.
         kickStreak = lastKickTimer - S.timer <= REPEATED_KICK_GAP ? kickStreak + 1 : 1;
         lastKickTimer = S.timer;
@@ -1044,33 +1045,36 @@
       const toward = o.x > f.x ? B.R : B.L;
       const approachTicks = queuedApproach(ai.q, toward);
       const reach = seen && sim.neutral(f) && !sim.airborne(f) && f.bt <= 1
-        ? kickReach(seen, f, toward, approachTicks)
+        ? strikeReach(seen, f, toward, approachTicks)
         : null;
+      const sweep = seen?.mv === 'sweep';
+      const guard = seen ? (seen.f > 0 ? B.R : B.L) | (sweep ? B.D : 0) : 0;
       if (reach) {
-        if (defending && !reach.active && canPunishKick(seen, f)) {
+        if (!sweep && defending && !reach.active && canPunishKick(seen, f)) {
           defending = false;
           lastInput = B.K;
           return lastInput;
         }
         if (reach.holding && !defending && !approachTicks && reactInPlace === undefined) {
-          reactInPlace = random() < (kickStreak >= 3 ? 0.85 : 0.65);
+          const kickGuardChance = kickStreak >= 3 ? 0.85 : 0.65;
+          reactInPlace = random() < (sweep ? 0.5 : kickGuardChance);
         }
         if ((approachTicks && (reach.holding || reach.approaching)) ||
             (defending && reach.active) || (reach.holding && reactInPlace)) {
           ai.q = [];
           defending = true;
-          lastInput = reach.holding ? (seen.f > 0 ? B.R : B.L) : 0;
+          lastInput = sweep || reach.holding ? guard : 0;
           return lastInput;
         }
       }
       defending = false;
       lastInput = choose(S, me, ai, true);
       if (lastInput === toward && reach && reach.active) {
-        const nextReach = kickReach(seen, f, toward, 1 + queuedApproach(ai.q, toward));
+        const nextReach = strikeReach(seen, f, toward, 1 + queuedApproach(ai.q, toward));
         if (nextReach.holding || nextReach.approaching) {
           ai.q = [];
           defending = true;
-          lastInput = nextReach.holding ? (seen.f > 0 ? B.R : B.L) : 0;
+          lastInput = sweep || nextReach.holding ? guard : 0;
         }
       }
       return lastInput;
@@ -1081,31 +1085,31 @@
     return queue[0]?.[0] === toward ? queue[0][1] : 0;
   }
 
-  function advanceKick(kick, t) {
-    for (const [frame, vx] of M.kick.vel) if (t === frame && vx !== null) kick.vx = vx * kick.f;
-    kick.x = clampX(kick.x + kick.vx);
-    kick.vx *= 0.8;
+  function advanceStrike(striker, move, t) {
+    if (move.vel) for (const [frame, vx] of move.vel) if (t === frame && vx !== null) striker.vx = vx * striker.f;
+    striker.x = clampX(striker.x + striker.vx);
+    striker.vx *= 0.8;
   }
 
   function boxesOverlap([x, y, w, h], [ox, oy, ow, oh]) {
     return x < ox + ow && x + w > ox && y < oy + oh && y + h > oy;
   }
 
-  function kickReach(seen, defender, toward, approachTicks) {
-    const hit = M.kick.hit[0], [first, last] = hit.a;
-    const current = seen.t + KICK_REACTION_TICKS;
+  function strikeReach(seen, defender, toward, approachTicks) {
+    const move = M[seen.mv], hit = move.hit[0], [first, last] = hit.a;
+    const current = seen.t + STRIKE_REACTION_TICKS;
     const reach = { holding: false, approaching: false, active: current < last };
     if (!reach.active) return reach;
 
-    // Project the observed kick's lunge and test the simulation's boxes.
-    const kick = { ...seen };
+    // Project the observed strike and the remaining approach using simulation boxes.
+    const striker = { ...seen };
     const hurt = sim.hurt(defender);
     const direction = toward === B.R ? 1 : -1;
     const dash = approachTicks > 0 && !(defender.pin & toward) && defender.lt < sim.DASH_TAP_FRAMES;
     let approachX = defender.x;
     let dashVelocity = dash ? sim.dashSpeed(defender) * direction : 0;
     for (let t = seen.t; t < last; t++) {
-      advanceKick(kick, t);
+      advanceStrike(striker, move, t);
       if (t < current) continue;
       if (dash) {
         // The tap commits the dash immediately. Its first movement is next tick.
@@ -1117,7 +1121,7 @@
         approachX = clampX(approachX + CH[defender.ch].walk * direction);
       }
       if (t + 1 < first) continue;
-      const box = sim.hitBox(kick, hit);
+      const box = sim.hitBox(striker, hit);
       reach.holding ||= boxesOverlap(box, hurt);
       reach.approaching ||= boxesOverlap(box, [hurt[0] + approachX - defender.x, hurt[1], hurt[2], hurt[3]]);
     }
@@ -1126,12 +1130,12 @@
 
   function canPunishKick(seen, fighter) {
     const move = M.kick, hit = move.hit[0], startup = hit.a[0];
-    const contact = seen.t + KICK_REACTION_TICKS + 1 + startup;
+    const contact = seen.t + STRIKE_REACTION_TICKS + 1 + startup;
     if (contact >= move.dur || fighter.pin & B.K) return false;
     const opponent = { ...seen };
     const counter = { ...fighter, f: seen.x > fighter.x ? 1 : -1, vx: 0 };
-    for (let t = seen.t; t < contact; t++) advanceKick(opponent, t);
-    for (let t = 0; t < startup; t++) advanceKick(counter, t);
+    for (let t = seen.t; t < contact; t++) advanceStrike(opponent, move, t);
+    for (let t = 0; t < startup; t++) advanceStrike(counter, move, t);
     return boxesOverlap(sim.hitBox(counter, hit), sim.hurt(opponent));
   }
 
@@ -1150,7 +1154,7 @@
       return 0;
     }
     let threat = false, low = false, proj = false;
-    if (o.st === 'atk' && !(pilot && o.mv === 'kick')) { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
+    if (o.st === 'atk' && !(pilot && usesDelayedCheck(o.mv))) { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
     for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
     if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (threat && r() < react) {
