@@ -1,3 +1,24 @@
+// Ten rows include the arch of the far boot in a three-quarter stance.
+// Ignore narrow patches such as loose laces or the tip of a cape.
+const soleDepth = 10;
+function soleCenters(rgba, width, left) {
+  const soles = [];
+  const height = rgba.length / (width * 4);
+  let start = -1;
+  for (let x = 0; x <= width; x++) {
+    let ink = false;
+    for (let y = 0; y < height && x < width; y++) {
+      if (rgba[(y * width + x) * 4 + 3] >= 160) ink = true;
+    }
+    if (ink && start < 0) start = x;
+    if (!ink && start >= 0) {
+      if (x - start >= 8) soles.push(left + (x + start) / 2);
+      start = -1;
+    }
+  }
+  return soles;
+}
+
 // Draw actual steps with a fixed camera. A perfectly planted boot can still
 // hide a jump in the body when the other boot takes the weight.
 function checkFootwork({ sim, anim }, ch, capture) {
@@ -14,28 +35,18 @@ function checkFootwork({ sim, anim }, ch, capture) {
     // drawing's pivot can move independently of the figure it contains.
     const left = Math.round(f.x) - 230, width = 460;
     const rgba = ctx.getImageData(left, 0, width, 360).data;
-    let sum = 0, count = 0;
+    let sumX = 0, sumY = 0, count = 0;
     for (let i = 3; i < rgba.length; i += 4) {
       if (rgba[i] < 160) continue;
-      sum += (i >> 2) % width;
+      const pixel = i >> 2;
+      sumX += pixel % width;
+      sumY += Math.floor(pixel / width);
       count++;
     }
-    const soles = [];
-    let start = -1;
-    for (let x = 0; x <= width; x++) {
-      let ink = false;
-      for (let y = 352; y < 360 && x < width; y++) {
-        if (rgba[(y * width + x) * 4 + 3] >= 160) ink = true;
-      }
-      if (ink && start < 0) start = x;
-      if (!ink && start >= 0) {
-        if (x - start >= 8) soles.push(left + (x + start) / 2);
-        start = -1;
-      }
-    }
+    const soles = soleCenters(rgba.subarray(-soleDepth * width * 4), width, left);
     const key = actor.art ? actor.pose.clip + ' ' + actor.pose.number : f.st + ' ' + f.t;
     if (!soles.length) throw Error(name + ' has no planted foot at ' + key);
-    return { center: left + sum / count, soles, key };
+    return { center: left + sumX / count, y: sumY / count, soles, key };
   }
 
   function checkRigStop() {
@@ -69,6 +80,57 @@ function checkFootwork({ sim, anim }, ch, capture) {
   }
   if (!anim.makeActor(ch).art) checkRigStop();
 
+  // The long walk below stops at only one point in the stride. Release
+  // from different steps as well, including just before weight changes.
+  function checkStops(side, input, label) {
+    const samples = new Map();
+    function sample(actor, f) {
+      // Reuse a measured cel at the integer position used by cels.draw.
+      // These trials keep facing, floor and palette fixed.
+      const p = actor.pose, origin = Math.round(f.x + f.f * p.dx);
+      const key = [p.clip, p.number, p.lift].join('/');
+      if (!samples.has(key)) samples.set(key, { ...measure(actor, f), origin });
+      const saved = samples.get(key), offset = origin - saved.origin;
+      return { center: saved.center + offset, y: saved.y, soles: saved.soles.map(x => x + offset), key: saved.key };
+    }
+
+    let peak = 0, where, slip;
+    for (let held = 1; held <= 32; held++) {
+      const state = sim.newMatch(ch, ch, 1), actor = anim.makeActor(ch);
+      state.phase = 'fight';
+      actor.blue = side === 1;
+      const f = state.f[side];
+      let prev;
+      for (let tick = 1; tick <= held + 11; tick++) {
+        const bits = tick <= held ? input : 0;
+        sim.step(state, side ? 0 : bits, side ? bits : 0);
+        anim.advance(actor, f, state);
+        if (tick < held) continue;
+        const now = sample(actor, f);
+        if (prev) {
+          const step = shift(prev, now);
+          const at = 'after holding ' + held + ' ticks, release +' + (tick - held) +
+            ' (' + prev.key + ' to ' + now.key + ')';
+          if (step > peak) { peak = step; where = at; }
+          if (!slip && !planted(prev, now)) slip = at;
+        }
+        prev = now;
+      }
+    }
+    const line = label + ' | largest stop shift ' + peak.toFixed(1) + ' ' + where;
+    results.push(line);
+    if (slip) failures.push(label + ' lost support ' + slip);
+    if (peak > 16) failures.push(line);
+  }
+
+  function planted(prev, now) {
+    return now.soles.some(x => prev.soles.some(p => Math.abs(p - x) <= 4));
+  }
+
+  function shift(prev, now) {
+    return Math.hypot(now.center - prev.center, now.y - prev.y);
+  }
+
   for (const side of [0, 1]) for (const input of [R, L]) {
     const state = sim.newMatch(ch, ch, 1);
     state.phase = 'fight';
@@ -85,15 +147,15 @@ function checkFootwork({ sim, anim }, ch, capture) {
       if (capture && tick < 50) capture(canvas, side, forward, f.x, start, tick, now);
       if (tick < 50 && now.soles.length === 1) lifted = true;
       if (prev) {
-        const step = Math.abs(now.center - prev.center);
+        const step = shift(prev, now);
         if (step > peak) {
           peak = step;
           worst = 'tick ' + tick + ' (' + prev.key + ' to ' + now.key + ')';
         }
-        if (!slip && !now.soles.some(x => prev.soles.some(p => Math.abs(p - x) <= 4))) {
+        if (!slip && !planted(prev, now)) {
           slip = 'tick ' + tick + ' (' + prev.soles + ' to ' + now.soles + ')';
         }
-        frozen = bits && step < .5 ? frozen + 1 : 0;
+        frozen = bits && Math.abs(now.center - prev.center) < .5 ? frozen + 1 : 0;
         longest = Math.max(longest, frozen);
       }
       prev = now;
@@ -104,6 +166,7 @@ function checkFootwork({ sim, anim }, ch, capture) {
     if (!lifted) failures.push(label + ' never transferred to a single foot');
     if (slip) failures.push(label + ' lost the support foot at ' + slip);
     if (peak > 16 || longest > 4) failures.push(line);
+    if (actor.art) checkStops(side, input, label);
   }
   if (failures.length) throw Error(name + '\n' + failures.join('\n'));
   return name + '\n' + results.join('\n') + '\nPASS — both facings, direction changes and stops';

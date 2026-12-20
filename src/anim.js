@@ -26,10 +26,9 @@
     shin: '#231a14', foot: '#231a14', fist: '#f6f2e8', band: '#e4b53e', belt: '#e4b53e', acc: '#e4b53e' };
   const heavyweight = { bd: HUGE, top: 'bare', hair: '#1a1410', hairStyle: 'bald',
     band: '#f0c040', belt: '#f0c040', acc: '#f0c040', bigBelt: 1 };
+  const lightweight = { bd: FEM, hair: '#1c1a2e', top: 'suit', shin: '#17141f', foot: '#17141f',
+    fist: '#17141f', fa: '#17141f', fem: 1, lips: '#c2355a' };
   const LOOK = {
-    vip: { bd: FEM, skin: '#f3ccaa', hair: '#1c1a2e', top: 'suit', coat: '#5f2c8f', pants: '#5f2c8f', shin: '#17141f', foot: '#17141f', fist: '#17141f', band: '#b8f43c',
-      belt: '#b8f43c', hairStyle: 'pony', acc: '#b8f43c', fa: '#17141f', fem: 1, lips: '#c2355a',
-      ribbons: [{ at: 'headTop', n: 9, seg: 9, w0: 11, w1: 3, col: '#1c1a2e', tip: '#d83a9a' }] },
     kir: { bd: Object.assign({}, FEM, { rUA: [9.5, 8], rFA: [7.8, 6], cf: 17.5, delt: 10 }), skin: '#b97b50', hair: '#d93a30', top: 'tank', coat: '#56693a', pants: '#b79c68', shin: '#b79c68',
       foot: '#1f1f22', fist: '#3c3125', band: '#3c3125', belt: '#2b2b2b', hairStyle: 'bob', acc: '#40d8e0', fem: 1, lips: '#8e3b32', boot: '#1f1f22',
       ribbons: [{ at: 'headBack', n: 4, seg: 7, w0: 6, w1: 3, col: '#56693a' }] },
@@ -38,7 +37,7 @@
   LOOK.wiz = { ...formal, coat: '#552299', pants: '#442288', ua: '#7733cc', fa: '#7733cc',
     ribbons: [{ at: 'shoulder', n: 7, seg: 12, w0: 20, w1: 44, col: '#6622aa', tip: '#ffcc33' }] };
   LOOK.hip = { ...heavyweight, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
-  LOOK.bee = { ...LOOK.vip, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
+  LOOK.bee = { ...lightweight, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
   const boxer = { bd: MALE, hair: '#f4d24c', top: 'bare', pants: '#2a2f3d', fist: '#c8392b', acc: '#e8642c' };
   LOOK.bot = { ...boxer, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
     shin: '#55bbdd', foot: '#ff9900', acc: '#44ffff', belt: '#44ffff', band: '#44ffff', ribbons: [] };
@@ -50,7 +49,7 @@
     ribbons: [{ at: 'neck', n: 5, seg: 9, w0: 14, w1: 5, col: '#ee3311' }] };
   LOOK.bri = { ...formal, coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
     pants: '#334455', acc: '#cc2233', belt: '#aa1122', band: '#ee3344', ribbons: [] };
-  LOOK.sku = { ...LOOK.vip, skin: '#333344', hairStyle: 'bald', coat: '#222233', ua: '#333344', fa: '#eeeeff',
+  LOOK.sku = { ...lightweight, skin: '#333344', hairStyle: 'bald', coat: '#222233', ua: '#333344', fa: '#eeeeff',
     acc: '#ff66bb', belt: '#ff66bb', band: '#ff66bb', pants: '#333344', ribbons: [] };
   LOOK.hon = { ...LOOK.kir, skin: '#ffeeee', hairStyle: 'bald', bd: { ...FEM, foot: 28, fist: 10 }, top: 'suit',
     coat: '#ff3377', pants: '#33bbcc', shin: '#ffcc22', foot: '#ff2233', fist: '#ffffee', belt: '#ffee22', ribbons: [] };
@@ -117,7 +116,6 @@
     vip_sn: { k: [[0, 'stance'], [6, 'toot'], [11, 'tootC'], [13, 'tootF'], [20, 'tootC'], [23, 'tootF'], [30, 'toot'], [38, 'stance']] },
     vip_ss: { k: [[0, 'stance'], [5, 'crouch'], [8, 'flyKick'], [185, 'flyKick'], [190, 'land'], [200, 'stance']] },
     vip_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'cyclone'], [185, 'cyclone'], [188, 'land'], [200, 'stance']], spin: [6, 187] },
-    vip_sx: { k: [[0, 'stance'], [8, 'crouch'], [11, 'dash'], [24, 'dash'], [30, 'stance'], [62, 'stance'], [70, 'flex'], [86, 'stance']] },
     kir_sn: { k: [[0, 'stance'], [7, 'toot'], [12, 'tootUp'], [15, 'tootUp'], [30, 'toot'], [42, 'stance']] },
     kir_ss: { k: [[0, 'stance'], [5, 'crouch'], [8, 'slide'], [26, 'slide'], [40, 'crouch']] },
     kir_sd: { k: [[0, 'stance'], [6, 'crouch'], [9, 'rocket'], [200, 'rocket']] },
@@ -216,20 +214,24 @@
     return pose;
   }
 
-  // Optional correction for a peer joining mid-transition. No bitmaps,
-  // drawing names or joint arrays travel with a simulation snapshot.
+  function stepping(state) {
+    return state === 'walk' || state === 'idle' || state === 'crouch';
+  }
+
+  // A correction can arrive during a planted attack as well as a step.
+  // Keep the measurements independent of drawing names and joint arrays.
   function footworkHint(actor) {
     const m = actor.motion;
     if (!m) return null;
     if (!actor.art) return { travel: m.distance, weight: m.weight, bend: m.bend };
-    if (m.state !== 'walk' && m.state !== 'idle' && m.state !== 'crouch') return null;
+    if (!stepping(m.state)) return actor.art.actionHint?.(m) ?? null;
     return actor.art.footworkHint?.(m) ?? null;
   }
 
   function advance(actor, f, state, hint) {
     if (!Number.isFinite(hint?.travel) || Math.abs(hint.travel) > sim.W * 2) hint = null;
     if (actor.art) {
-      if (f.st !== 'walk' && f.st !== 'idle' && f.st !== 'crouch') hint = null;
+      if (!stepping(f.st) && !actor.art.actionHint) hint = null;
       return actor.art.advance(actor, f, state, hint);
     }
     // Preserve the planted foot when ducking out of a step. Carry the
@@ -439,11 +441,9 @@
     const k = dark ? 0.58 : 1, hi = !dark, pf = PROF[L.fem ? 'f' : 'm'], uaC = L.ua || L.skin, faC = L.fa || L.skin, id = L.id;
     limb(c, sh, el, bd.rUA[0], pf.ua, uaC, k, hi);
     if (!L.ua && !L.fem) along(c, sh, el, 0.25, 0.8, -bd.rUA[0] * 0.2, shade(L.skin, k * 0.5)); // bicep / tricep split
-    if (id === 'vip') along(c, sh, el, 0.1, 0.95, bd.rUA[0] * 0.1, shade(L.acc, k), 2.6);
     limb(c, el, ha, bd.rFA[0], pf.fa, faC, k, hi);
     if (!L.fa && !L.fem) along(c, el, ha, 0.12, 0.55, bd.rFA[0] * 0.25, shade(L.skin, k * 0.5));
     if (id === 'kir') band(c, el, ha, 0.72, 0.98, bd.rFA[1] + 1.6, L.band, k, hi);
-    else if (id === 'vip') band(c, el, ha, 0.0, 0.14, bd.rFA[0] + 1, L.band, k, hi);
     drawFist(c, el, ha, bd.fist, L.fist, k, hi);
     if (dark) return;
     // deltoid
@@ -475,12 +475,10 @@
     const k = dark ? 0.58 : 1, hi = !dark, pf = PROF[L.fem ? 'f' : 'm'], id = L.id, thC = L.th || L.pants, r0 = bd.rTH[0], s0 = bd.rSH[0];
     limb(c, hip, kn, r0, pf.th, thC, k, hi);
     if (L.th) along(c, hip, kn, 0.3, 0.9, r0 * 0.15, shade(thC, k * 0.5)); // quad line on bare legs
-    if (id === 'vip') along(c, hip, kn, 0.05, 0.98, r0 * 0.1, shade(L.acc, k), 2.8);
     if (id === 'kir' && !dark) { const p = lerpP(hip, kn, 0.34), q = lerpP(hip, kn, 0.72), dx = kn.y - hip.y, dy = hip.x - kn.x, n = Math.hypot(dx, dy) || 1, w = r0 * 0.85, nx = dx / n, ny = dy / n;
       poly(c, [{ x: p.x + nx * w, y: p.y + ny * w }, { x: q.x + nx * w * 0.9, y: q.y + ny * w * 0.9 }, { x: q.x - nx * w * 0.1, y: q.y - ny * w * 0.1 }, { x: p.x - nx * w * 0.1, y: p.y - ny * w * 0.1 }]); c.lineWidth = DL; fs(c, shade(L.pants, 0.82)); c.lineWidth = LW; }
     limb(c, kn, an, s0, pf.sh, L.shin, k, hi);
-    if (id === 'vip') { band(c, kn, an, 0.04, 0.24, s0 * 0.96, L.band, k, hi); along(c, kn, an, 0.25, 0.95, s0 * 0.35, shade(L.band, k * 0.9), 2.4); }
-    else if (id === 'kir') { limb(c, lerpP(kn, an, 0.48), an, bd.rSH[1] + 2.6, FLAT, L.boot, k, hi); disc(c, kn.x, kn.y, s0 * 0.85, '#333333', k, hi); }
+    if (id === 'kir') { limb(c, lerpP(kn, an, 0.48), an, bd.rSH[1] + 2.6, FLAT, L.boot, k, hi); disc(c, kn.x, kn.y, s0 * 0.85, '#333333', k, hi); }
     else if (id === 'bee') {
       for (const t of [0.25, 0.52]) band(c, hip, kn, t, t + 0.17, r0 * (1.06 - t * 0.32), '#ffbb00', k, hi);
       band(c, kn, an, 0.71, 0.86, bd.rSH[1] + 2, '#ffbb00', k, hi);
@@ -569,7 +567,7 @@
     const b0 = pt(0.08, -hb - 1), b1 = pt(0.08, hf + 1), br = L.bigBelt ? 8 : 5.2;
     limb(c, b0, b1, br, FLAT, L.belt, 1, true);
     if (L.bigBelt) { const m = pt(0.08, hf * 0.45); disc(c, m.x, m.y, 11, '#ffee88', 1, true); c.fillStyle = L.belt; c.fillRect(m.x - 3, m.y - 3, 6, 6); }
-    else { const m = pt(0.08, hf * 0.7); c.fillStyle = id === 'vip' ? '#ffffee' : '#ccccbb'; c.fillRect(m.x - 3.5, m.y - 3.5, 7, 7); }
+    else { const m = pt(0.08, hf * 0.7); c.fillStyle = '#ccccbb'; c.fillRect(m.x - 3.5, m.y - 3.5, 7, 7); }
   }
 
   const FACE_M = [[-0.98, -0.05], [-0.9, -0.6], [-0.5, -0.98], [0.1, -1.06], [0.62, -0.9], [0.9, -0.55], [0.99, -0.3], [0.93, -0.12], [1.26, 0.2], [0.99, 0.32], [1.03, 0.5], [0.93, 0.62], [1.0, 0.88], [0.72, 1.1], [0.2, 1.12], [-0.3, 0.78], [-0.72, 0.5]];
@@ -955,7 +953,6 @@
     if (id === 'hip' || id === 'bot' || id === 'pep' || id === 'sku' || id === 'mag' || id === 'pin') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
     // hair behind the head
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
-    if (hs === 'pony') { const h = P2([[-0.3, -1.05], [-1.15, -0.6], [-1.2, 0.3], [-0.8, 0.75], [-0.35, 0.5]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     // skull, brow, nose, jaw
     const face = P2(L.fem ? FACE_F : FACE_M);
     tone(c, function (ox, oy) { poly(c, face, ox, oy); }, L.skin, 1, r * 0.75, true);
@@ -982,20 +979,14 @@
     else if (expr === 'w') { c.beginPath(); c.arc(r * 0.52, -r * 0.06, r * 0.22, Math.PI + 0.3, -0.3); c.stroke(); }
     else {
       const e = P2([[0.24, -0.32], [0.86, -0.28], [0.84, -0.02], [0.3, -0.04]]); poly(c, e); c.fillStyle = '#ffffff'; c.fill();
-      c.fillStyle = id === 'vip' ? '#226633' : id === 'kir' ? '#224466' : '#221111'; c.fillRect(r * 0.56, -r * 0.31, r * 0.26, r * 0.3);
+      c.fillStyle = id === 'kir' ? '#224466' : '#221111'; c.fillRect(r * 0.56, -r * 0.31, r * 0.26, r * 0.3);
       if (L.fem) line(c, { x: r * 0.24, y: -r * 0.3 }, { x: r * 0.04, y: -r * 0.44 }, OUT, 2.2);
     }
     // brow
     c.lineCap = 'butt'; line(c, { x: r * 0.12, y: -r * (L.fem ? 0.52 : 0.56) }, { x: r * 0.94, y: -r * (expr === 'h' ? 0.66 : L.fem ? 0.44 : 0.34) }, hs === 'bald' ? OUT : shade(L.hair, 0.45), hs === 'bald' ? 5.5 : L.fem ? 3 : 4.6); c.lineCap = 'round';
     // hair in front
     c.strokeStyle = OUT; c.lineWidth = LW;
-    const lite = shade(L.hair, 1.3);
-    if (hs === 'pony') {
-      const h = P2([[0.98, -0.3], [0.74, -1.22], [-0.4, -1.16], [-1.18, -0.7], [-1.0, 0.3], [-0.5, 0], [-0.15, -0.5], [0.2, -0.3], [0.5, -0.72], [0.72, -0.3]]);
-      tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 1, r * 0.5, true);
-      line(c, { x: r * 0.3, y: -r * 1.05 }, { x: r * 0.62, y: -r * 0.55 }, lite);
-      c.beginPath(); c.arc(-r * 0.62, -r * 1.04, r * 0.34, 0, 7); fs(c, L.acc);
-    } else if (hs === 'bob') {
+    if (hs === 'bob') {
       const h = P2([[1.0, -0.2], [0.84, -1.24], [-0.3, -1.18], [-1.22, -0.72], [-1.1, 0.2], [-0.4, -0.2], [0.1, -0.6], [0.5, -0.2]]);
       tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 1, r * 0.5, true);
       limb(c, { x: -r * 0.95, y: -r * 0.7 }, { x: r * 0.72, y: -r * 0.8 }, 3.6, FLAT, '#222233', 1, false); // goggle strap
@@ -1097,7 +1088,6 @@
         let lx, ly;
         const at = rb.d.at;
         if (at === 'headBack') { lx = J.hd.x + (-hr * 0.85) * ca - (hr * 0.1) * sa; ly = J.hd.y + (-hr * 0.85) * sa + (hr * 0.1) * ca; }
-        else if (at === 'headTop') { lx = J.hd.x + (-hr * 0.7) * ca - (-hr * 1.0) * sa; ly = J.hd.y + (-hr * 0.7) * sa + (-hr * 1.0) * ca; }
         else if (at === 'neck') { lx = J.sh.x - 8; ly = J.sh.y - 4; }
         else if (at === 'shoulder') { lx = J.sh.x - bd.cb * 0.7; ly = J.sh.y + 4; }
         else { lx = J.butt.x - 2; ly = J.butt.y - 4; }

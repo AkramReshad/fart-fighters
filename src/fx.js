@@ -63,9 +63,32 @@
   }
   function ring(x, y, r, gr, col, max, lw) { parts.push({ t: 'ring', x: x, y: y, r: r, gr: gr, col: col, life: 0, max: max || 14, lw: lw || 5 }); }
   function star(x, y, r, col) { parts.push({ t: 'star', x: x, y: y, r: r, life: 0, max: 7, rot: rnd(0, 6), col: col }); }
-  function word(txt, x, y, size, col, behind = false) {
+  const counterSpace = 282;
+  function word(txt, x, y, size, col, behind = false, speaker, origin = x) {
     if (!txt) return;
-    parts.push({ t: 'word', txt: txt, x: Math.max(90, Math.min(W - 90, x)), y: Math.max(140, y), vy: -1.1, life: 0, max: 46 + size * 0.3, rot: rnd(-0.22, 0.22), size: size, col: col || '#d8f24a', behind });
+    const k = size < 40 ? 1 : (size < 62 || txt.length > 10) ? 2 : 3;
+    const label = { t: 'word', txt, x: Math.max(90, Math.min(W - 90, x)), y: Math.max(140, y), vy: -1.1,
+      life: 0, max: 46 + size * .3, rot: rnd(-.22, .22), k, col: col || '#d8f24a', behind, speaker, origin };
+    if (speaker != null) {
+      // Pulse each fighter's own caption on rapid repeats.
+      const prior = parts.findIndex(p => p.t === 'word' && p.speaker === speaker && p.txt === txt);
+      if (prior >= 0) parts.splice(prior, 1);
+      const other = parts.find(p => p.speaker === 1 - speaker && p.txt === txt);
+      if (other) {
+        // Reserve space at peak scale. Split only intersecting words, in
+        // stage order, and keep the placement after the first word fades.
+        const reserve = behind ? counterSpace : 0;
+        const width = FF.font.width(txt, k) * 1.2 + 36;
+        const inset = Math.min(W / 2, reserve + width / 2);
+        const center = p => Math.max(inset, Math.min(W - inset, p.x));
+        if (other.side || Math.abs(center(label) - center(other)) < width) {
+          other.side ||= other.origin < origin ? -1 : 1;
+          label.side = -other.side;
+          if (width > W / 2 - reserve) other.k = label.k = 1;
+        }
+      }
+    }
+    parts.push(label);
   }
 
   function updateParts() {
@@ -114,11 +137,11 @@
       const p = parts[i]; if (p.t !== 'word' || p.behind !== behind) continue;
       const u = p.life / p.max, pop = p.life < 5 ? 0.6 + p.life / 5 * 0.6 : p.life < 9 ? 1.2 - (p.life - 5) / 4 * 0.2 : 1;
       if (u > 0.85 && (p.life & 1)) continue; // blink out
-      const k = p.size < 40 ? 1 : (p.size < 62 || p.txt.length > 10) ? 2 : 3;
+      const k = p.k, reserve = behind ? counterSpace : 0;
       const edge = FF.font.width(p.txt, k) * pop / 2 + 18;
-      // Keep comic lettering between the combo counters as a string builds.
-      const inset = behind ? Math.min(W / 2, edge + 282) : edge;
-      const x = Math.max(inset - pan, Math.min(W - inset - pan, p.x));
+      const inset = Math.min(W / 2, edge + reserve);
+      const x = p.side ? W / 2 - pan + p.side * (W / 2 - reserve) / 2
+        : Math.max(inset - pan, Math.min(W - inset - pan, p.x));
       c.save(); c.translate(snap(x), snap(p.y)); c.rotate(p.rot); c.scale(pop, pop);
       FF.font.draw(c, p.txt, 3 * k, 3 * k + 10 * k, k, INK, INK, 'center');
       FF.font.draw(c, p.txt, 0, 10 * k, k, p.col === '#d8f24a' ? ['#ffffcc', '#eeff66', '#ccee33', '#aacc22'] : p.col, '#113300', 'center');
@@ -158,7 +181,7 @@
           const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
           const compact = sz === 0 || (rising && e.w?.length > 9);
           const labelX = rising && compact ? (x < W / 2 ? W - 210 : 210) : x + offset;
-          word(e.w, labelX, sz === 0 ? 270 : rising ? 186 : 222, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true);
+          word(e.w, labelX, sz === 0 ? 270 : rising ? 186 : 222, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true, e.i, S.f[e.i].x);
         } else word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
@@ -166,21 +189,25 @@
       case 'pressure': au.sfx('pressure', { pan: 0.6 * (2 * S.f[e.i].x / W - 1) }); break;
       case 'hit': {
         const p = e.p;
+        // An ambush alternates visible sides while its simulated attacker
+        // stays put. Only the super's own impact follows the painted limb.
+        const impact = e.sup && e.v != null ? actors?.[1 - e.v]?.presentation?.impact : null;
+        const { x, y, dir } = impact || e;
         const size = e.blk ? .8 : .7 + Math.min(22, p) * .022;
         if (impacts?.ready) {
-          parts.push({ t: 'contact', x: e.x, y: e.y, dir: e.dir, row: e.blk ? 4 : 0, size,
+          parts.push({ t: 'contact', x, y, dir, row: e.blk ? 4 : 0, size,
             rot: rnd(-.16, .16), life: 0, max: 11 });
-        } else star(e.x, e.y, size * 42, e.blk ? '#88cfff' : '#ffca44');
-        if (e.blk) { sparks(e.x, e.y, 4, '#cfe9ff', 8); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
-        sparks(e.x, e.y, 4 + Math.min(8, p), '#ffd75a', 9 + p * 0.5);
-        if (e.sp) gas(e.x, e.y, 0, -0.5, 6, { sp: 6, r: 14, life: 20 });
+        } else star(x, y, size * 42, e.blk ? '#88cfff' : '#ffca44');
+        if (e.blk) { sparks(x, y, 4, '#cfe9ff', 8); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
+        sparks(x, y, 4 + Math.min(8, p), '#ffd75a', 9 + p * 0.5);
+        if (e.sp) gas(x, y, 0, -0.5, 6, { sp: 6, r: 14, life: 20 });
         fx.shake = Math.max(fx.shake, 3 + p * 0.45);
         if (e.sup && p >= 12) fx.flash = 0.5;
         au.sfx('hit', { p: p });
         if (e.n >= 2) { const a = 1 - e.v; fx.combo[a].n = e.n; fx.combo[a].t = 80; }
         break;
       }
-      case 'armor': star(e.x, e.y, 40, '#ffb24a'); au.sfx('armor'); word('NO SELL!', e.x, e.y - 90, 34, '#ffb24a'); break;
+      case 'armor': star(e.x, e.y, 40, '#ffb24a'); au.sfx('armor'); word('NO SELL!', e.x, e.y - 90, 34, '#ffb24a', false, e.i); break;
       case 'cough': gas(e.x, e.y, 0, -1, 3, { sp: 1.5, r: 12, life: 24 }); au.sfx('cough'); if (Math.random() < 0.5) word(['*cough*', 'EWW!', 'UGH!', '*gag*'][(Math.random() * 4) | 0], e.x, e.y - 40, 26, '#e9f2c0'); break;
       case 'cloudIgnite':
         sparks(e.x, e.y, 9, '#ffcf78', 5); au.sfx('fuse'); break;

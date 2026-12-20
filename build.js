@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path');
 const root = __dirname, src = (f) => path.join(root, 'src', f);
 const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null);
 const page = read(src('page.html'));
-const drawn = ['rex', 'gas', 'tit'];
+const drawn = ['rex', 'gas', 'vip', 'tit'];
 const { embed } = require('./tools/fighter-atlas.js');
 const atlases = new Map([...drawn, 'impact'].map(id => [id + '-frames.js', embed(src(''), id)]));
 const order = ['sim.js', 'cpu.js', 'cels.js', 'impact-frames.js', ...drawn.flatMap(id => [id + '-frames.js', id + '.js']),

@@ -9,7 +9,7 @@
   #capture { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
     font: bold 14px system-ui; background: #bbff33; color: #110011; padding: 6px 12px; border: 0 }
 </style>
-<iframe hidden title="Bean Street motion preview"></iframe>
+<iframe hidden title="Fighter motion preview"></iframe>
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
 <script>
@@ -123,11 +123,13 @@
     const guard = q.get('guard');
     if (guard && guard !== 'high' && guard !== 'low') throw Error('Expected guard=high or guard=low');
     const round = slot === 'round';
+    const wake = slot === 'wake' || slot === 'wakeTurn';
     const seeds = (q.get('seeds') || '1,2').split(',');
     if (round && (seeds.length !== 2 || seeds.some(n => !/^\d+$/.test(n) || Number(n) > 0xffffffff))) {
       throw Error('Expected two unsigned 32-bit CPU seeds, for example seeds=1,2');
     }
-    if (round && guard) throw Error('Use guard with a single move or a string');
+    if ((round || wake) && guard) throw Error('Use guard with a single attack or a string');
+    if (slot === 'wakeTurn' && sim.CH[opponent].id !== 'rex') throw Error('Use opponent=rex for Ripper Rush after a sweep.');
     // Same random sequence as test/cpu-benchmark.js, one stream per player.
     function seeded(seed) {
       return () => {
@@ -138,8 +140,21 @@
     let players;
     // Each entry is [first simulation tick, ticks held, simultaneous keys].
     const tap = (keys, tick = 0, ticks = 4) => [tick, ticks, keys];
+    const airTick = Number(q.get('airTick') ?? 24);
+    if (slot === 'jp' || slot === 'jk') {
+      // Input 0 starts the jump. The landing tick clears an air move before
+      // its first drawing, so allow presses through the preceding tick.
+      const jump = sim.newMatch(ch, opponent, 0);
+      jump.phase = 'fight';
+      sim.step(jump, sim.B.U, 0);
+      while (jump.f[0].st === 'jump') sim.step(jump, 0, 0);
+      const last = jump.frame - 2;
+      if (!Number.isInteger(airTick) || airTick < 1 || airTick > last) {
+        throw Error('Expected airTick from 1 to ' + last + ' for ' + fighter.name + '.');
+      }
+    }
     const actions = new Map(Object.entries({
-      round: [], idle: [], walk: [tap(toward, 0, 48)], retreat: [tap(away, 0, 48)],
+      round: [], idle: [], wake: [], wakeTurn: [], walk: [tap(toward, 0, 48)], retreat: [tap(away, 0, 48)],
       footwork: [tap(toward, 22, 54), tap(away, 94, 54), tap(toward, 148, 15),
         tap(away, 163, 15), tap(toward, 196, 26), tap('F', 222)],
       crossover: [tap('W'), tap(toward, 0, 68), tap('S', 80, 20), tap(away, 100, 22)],
@@ -147,7 +162,7 @@
       basics: [tap('F', 60, 6), tap('G', 100, 6)], chain: [tap('F', 60, 6), tap('G', 66, 6)],
       combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
       jab: [tap('F')], jab2: [tap('F'), tap('F', 6)], kick: [tap('G')],
-      cp: [tap('SF')], sweep: [tap('SG')], jp: [tap('W'), tap('F', 24)], jk: [tap('W'), tap('G', 24)],
+      cp: [tap('SF')], sweep: [tap('SG')], jp: [tap('W'), tap('F', airTick)], jk: [tap('W'), tap('G', airTick)],
       sn: [tap('H')], ss: [tap(toward + 'H')], sd: [tap('SH')], sx: [tap('T')]
     }));
     if (fighter.mv.sb) actions.set('sb', [tap(away + 'H')]);
@@ -161,17 +176,24 @@
     const move = sim.M[fighter.mv[slot] || slot];
     const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
     const sequence = close || slot === 'footwork';
-    const defaultGap = round ? 480 : close ? 140 : move?.hit || move?.grabAt ? 104 : 420;
+    const defaultGap = round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
-    const duration = sequence ? inputs.at(-1)[0] + 90 : (move?.dur || 70) + (move?.sup ? 125 : 65);
-    const street = stages.findIndex(scene => scene.id === 'street');
+    const health = Number(q.get('hp') ?? 100);
+    if (!Number.isInteger(health) || health < 1 || health > 100) throw Error('Expected opponent hp from 1 to 100.');
+    // Give a solo strike a visible guard before startup. Delay both players
+    // together so a standing block won't walk out of range during the hold.
+    const lead = standingStrikes.some(s => s.name === slot) ? 30 : 0;
+    const duration = sequence ? inputs.at(-1)[0] + 90 : lead + (move?.dur || 70) + (move?.sup ? 125 : 65);
+    const stage = stages.findIndex(scene => scene.id === (q.get('stage') || 'street'));
+    if (stage < 0) throw Error('Expected stage=' + stages.map(scene => scene.id).join(' or '));
     let playing, updateId, interrupted;
 
     // The iframe may run several steps per render. Queue the next keys while
     // still on the simulation clock, including the steps frozen on contact.
     function queueKeys(tick) {
       game.keys.clear();
+      tick -= lead;
       for (const [start, length, keys] of inputs) {
         if (tick < start || tick >= start + length) continue;
         for (const key of keys) game.keys.add('Key' + key);
@@ -183,7 +205,10 @@
       if (state === playing && round) {
         a = players[0](state, 0);
         b = players[1](state, 1);
-      } else if (state === playing && guard) {
+      } else if (state === playing && wake) {
+        b = state.frame === 0 ? sim.B.D | sim.B.K : 0;
+        if (slot === 'wakeTurn' && state.frame === 38) b = (left ? sim.B.R : sim.B.L) | sim.B.S;
+      } else if (state === playing && guard && state.frame >= lead) {
         b = state.f[1].f > 0 ? sim.B.L : sim.B.R;
         if (guard === 'low') b |= sim.B.D;
       }
@@ -201,14 +226,16 @@
 
     function take() {
       interrupted = false;
-      game.startFight(ch, opponent, street);
+      game.startFight(ch, opponent, stage);
       game.setScreen('fight');
       playing = game.S;
       if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
       else playing.phase = 'fight';
       const [a,b] = game.S.f;
       a.f = left ? -1 : 1; b.f = -a.f;
-      a.x = 640 - a.f * gap / 2; b.x = 1280 - a.x;
+      b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
+      a.x = b.x - a.f * gap;
+      b.hp = health;
       a.mt = meter(Math.max(30, move?.cost || 0));
       queueKeys(0);
       cancelAnimationFrame(updateId);
@@ -221,7 +248,7 @@
         return;
       }
       if (game.paused) finishRecording?.(false);
-      else if (interrupted || (round ? playing.phase === 'ko' && playing.pt >= 226 : playing.frame >= duration)) {
+      else if (interrupted || (playing.phase === 'ko' ? playing.pt >= 226 : !round && playing.frame >= duration)) {
         finishRecording?.(!interrupted);
         return take();
       }
@@ -263,22 +290,26 @@
     }
     if (q.has('check')) {
       const report = document.createElement('pre');
+      const selected = q.get('check');
+      const normals = selected === 'normals';
+      const strikes = normals ? normalMoves.map(name => {
+        const [first, last] = sim.M[name].hit[0].a;
+        return { name, ticks: [0, first - 1, first, Math.floor((first + last) / 2), last, last + 1] };
+      }) : standingStrikes.filter(s => !selected || s.name === selected);
       let title = 'Strike check — ' + fighter.name;
       try {
-        report.textContent = checkStrikes(FF, ch);
+        report.textContent = normals ? checkContactDrawings(FF, ch) : checkStrikes(FF, ch, strikes);
       } catch (error) {
         title = 'Strike check failed — ' + fighter.name;
         report.textContent = 'FAIL — ' + error.message;
       }
       const nodes = [report];
-      if (cels.get(fighter.id)) {
+      if (strikes.length && cels.get(fighter.id)) {
         // Sample the wind-up, strike and recovery on each move's own clock.
         const board = new Image();
-        board.alt = fighter.name + ' — jab and standing kick';
-        board.src = match.debugSheet(ch, [
-          ['jab', [0, 1, 3, 4, 8, 12]],
-          ['kick', [1, 5, 7, 8, 14, 21]]
-        ], 6, { labels: true, boxes: true, scale: 1, left: q.has('left') });
+        board.alt = fighter.name + ' — ' + strikes.map(s => s.name).join(' and ');
+        board.src = match.debugSheet(ch, strikes.map(s => [s.name, s.ticks]), 6,
+          { labels: true, boxes: true, scale: 1, left: q.has('left') });
         await board.decode();
         nodes.push(board);
       }

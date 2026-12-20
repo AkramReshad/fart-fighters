@@ -277,10 +277,14 @@
         onStep: function (S2, silent) { drain(silent); },
         footwork: () => actors.map(anim.footworkHint),
         onSync(state, steps) {
-          // A snapshot can jump in either direction. Discard old poses,
-          // ribbon positions and joint smoothing along with stride history.
+          // A snapshot can jump in either direction. Recover any matching
+          // stride before discarding old poses, ribbons and joint smoothing.
+          const hints = actors.map((actor, i) => {
+            const step = steps?.[i];
+            return actor.art?.restoreStep?.(actor, state.f[i], state, step) ?? step;
+          });
           resetActors();
-          drain(true, steps);
+          drain(true, hints);
         } });
       net.rematch = [false, false];
     }
@@ -545,7 +549,11 @@
     for (let i = 0; i < CH.length; i++) {
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (['wiz', 'bri', 'pin', 'mag'].includes(CH[i].id) ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
+      const { id, sc } = CH[i];
+      const y = ['wiz', 'bri', 'pin', 'mag'].includes(id) ? 228 : 216;
+      // Frame Viper's eyes above the second cursor in her low stance.
+      const scale = id === 'vip' ? 1.12 : 1.2 / sc;
+      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + y, scale, 1, 'idle');
       ctx.restore();
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) {
@@ -630,7 +638,7 @@
     const f = S.f[i];
     // Clear the afterimages on contact. Knockback and hit stop can leave
     // velocity high even though the strike has already connected.
-    if (S.stop || f.x === sim.XL || f.x === sim.XR) return;
+    if (S.stop || actors[i].presentation || f.x === sim.XL || f.x === sim.XR) return;
     if (f.st !== 'dash' && !(f.st === 'atk' && !f.hm && Math.abs(f.vx) > 10)) return;
     const pose = actors[i].pose || anim.targetPose(f, S);
     const opacity = actors[i].art ? .12 : .2;
@@ -641,25 +649,25 @@
       });
     }
   }
-  function drawFighter(i) {
-    const f = S.f[i], o = S.f[1 - i], A = actors[i], pose = A.pose || anim.targetPose(f, S);
-    let x = f.x, hide = false;
-    if (S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block')) x += tick % 2 ? 3 : -3;
-    const grounded = !sim.airborne(f);
-    if (f.st === 'atk') {
-      if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
-      if (!A.art && f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
-        hide = true;
-        const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
-        anim.drawActor(ctx, ghosts[i], { x: o.x + off, y: o.y - (k === 3 ? 60 : 0), face: off < 0 ? 1 : -1, pose: { p: anim.P[pn].slice(), rot: 0, turn: 1, spin: 0, expr: 'n' }, grounded: k !== 3, tick: tick, noRibbon: true, hard: true });
-        const a = (f.t * 2.4) % 6.28; ctx.strokeStyle = '#ffffcc'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * 110, o.y - 95 + Math.sin(a) * 90); ctx.lineTo(o.x - Math.cos(a) * 110, o.y - 95 - Math.sin(a) * 90); ctx.stroke();
-      }
-    }
+  // An ambush can show a fighter beside the target while the simulation
+  // keeps the real position for collisions, pushback and recovery.
+  function drawBody(c, actor, f, pose, frame, shake = 0, hard = false) {
+    const at = actor.presentation;
+    if (at?.hidden) return;
+    const hide = f.st === 'atk' && f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14;
     // Keep the last get-up drawing connected to guard during wake-up immunity.
     const waking = f.inv > 0 && f.st === 'idle';
-    const fade = A.art ? 1 - Math.min(f.inv, 5) * .07 : tick % 4 < 2 ? 0 : 1;
-    anim.drawActor(ctx, A, { x, y: f.y, face: f.f, pose, grounded, tick, alpha: hide ? 0 : waking ? fade : undefined });
-    if (!hide) A.art?.foreground?.(ctx, A, f);
+    const fade = actor.art ? 1 - Math.min(f.inv, 5) * .07 : frame % 4 < 2 ? 0 : 1;
+    anim.drawActor(c, actor, {
+      x: (at?.x ?? f.x) + shake, y: at?.y ?? f.y, face: at?.face ?? f.f, pose,
+      grounded: !sim.airborne(f), tick: frame, hard, alpha: hide ? 0 : waking ? fade : undefined
+    });
+    if (!hide) actor.art?.foreground?.(c, actor, f);
+  }
+  function drawFighter(i) {
+    const f = S.f[i], actor = actors[i];
+    const shudder = S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block');
+    drawBody(ctx, actor, f, actor.pose || anim.targetPose(f, S), tick, shudder ? (tick % 2 ? 3 : -3) : 0);
   }
   // Leave room for a fallen body at either wall. At very long range on a
   // phone, fit the combat plane between the pads. Keep the HUD at full size.
@@ -703,7 +711,12 @@
     ctx.save();
     ctx.transform(scale, 0, 0, scale, pan + cx, bounce + cy);
     fx.drawProjectiles(ctx, S, 0);
-    for (let i = 0; i < 2; i++) { const f = S.f[i], h = Math.max(0, GY - f.y); shadow(f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520))); }
+    for (let i = 0; i < 2; i++) {
+      const f = S.f[i], at = actors[i].presentation;
+      if (at?.hidden) continue;
+      const h = Math.max(0, GY - (at?.y ?? f.y));
+      shadow(at?.x ?? f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520)));
+    }
     if (detailedFrame) fx.drawParts(ctx, 'back');
     if (detailedFrame && !fx.superT && !fx.banner) fx.drawWords(ctx, pan, true);
     const first = S.f[0].st === 'atk' && S.f[1].st !== 'atk' ? 1 : 0;
@@ -1042,8 +1055,7 @@
           const move = f.st === 'atk' ? M[f.mv] : null;
           fx.drawProjectiles(c, state, 0);
           actor.art?.jet?.(c, actor, f);
-          anim.drawActor(c, actor, { hard: true, x: f.x, y: f.y, face: f.f, pose, grounded: !sim.airborne(f), tick: n });
-          actor.art?.foreground?.(c, actor, f);
+          drawBody(c, actor, f, pose, n, 0, true);
           fx.drawProjectiles(c, state, 1);
           if (options.boxes) {
             c.lineWidth = 2;

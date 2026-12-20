@@ -119,9 +119,9 @@
       if (t === 26 && f.hc !== 1) { f.t = 62; return; }
       if (f.hc === 1 && t >= 28 && t <= 64 && (t - 28) % 6 === 0) {
         const fin = t === 64;
-        hitF(S, i, { d: fin ? 12 : 4, st: 60, kb: fin ? 14 : 0, la: fin ? -14 : 0, kd: fin ? 1 : 0, hs: fin ? 14 : 3, lv: 'm', sup: 1, force: 1, hold: fin ? 0 : 1 },
+        const landed = hitF(S, i, { d: fin ? 12 : 4, st: 60, kb: fin ? 14 : 0, la: fin ? -14 : 0, kd: fin ? 1 : 0, hs: fin ? 14 : 3, lv: 'm', sup: 1, force: 1, hold: fin ? 0 : 1 },
           { dir: o.x >= f.x ? 1 : -1, x: o.x, y: o.y - 90 });
-        if (fin) S.ev.push({ k: 'fart', i: i, x: o.x, y: o.y - 80, sz: 4, w: '...pfft.', at: 1 });
+        if (fin && landed) S.ev.push({ k: 'fart', i: i, x: o.x, y: o.y - 80, sz: 4, w: '...pfft.', at: 1 });
       }
     } };
 
@@ -457,7 +457,7 @@
     gainMeter(S, ai, h.g); gainMeter(S, 1 - ai, dmg * 0.5);
     S.stop = Math.max(S.stop, h.hs || 5);
     S.ev.push({ k: 'hit', x: cx, y: cy, dir, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
-    if (armored && d.hp > 0) { S.ev.push({ k: 'armor', x: d.x, y: d.y - 100 }); return 1; }
+    if (armored && d.hp > 0) { S.ev.push({ k: 'armor', i: 1 - ai, x: d.x, y: d.y - 100 }); return 1; }
     d.cmb++; d.mv = null; d.t = 0; d.hm = 0; d.cr = 0;
     const air = airborne(d) || d.st === 'airhit';
     const launch = h.la || h.kd || air || (h.ender && d.cmb >= 3);
@@ -778,7 +778,7 @@
           // for the projectile artwork, including after a network restore.
           if (q.source === undefined) q.source = q.o;
           q.vx *= -1; q.o = p.o; q.cd = 0;
-          S.ev.push({ k: 'armor', x: q.x, y: q.y });
+          S.ev.push({ k: 'armor', i: p.o, x: q.x, y: q.y });
         }
       } else if (p.k === 'pad' && p.t < 17) {
         continue; // Let the planter slide clear before the cushion arms.

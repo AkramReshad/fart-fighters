@@ -4,7 +4,7 @@
 
 The goal is an arcade fighter that people learn in a minute, keep playing for the competition, and show their friends because of what happened in a match. The first milestone is two people voluntarily playing ten consecutive rematches with the same two characters on the same stage.
 
-The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston and Titan now use whole-body cel animation in matches. Viper and Major Kira still use the skeletal renderer. The roadmap below describes the broader design goals.
+The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston, Viper and Titan now use whole-body cel animation in matches. Major Kira is the last of the original five using the skeletal renderer. The roadmap below describes the broader design goals.
 
 [Baseline](#what-works-today) · [Combat](#combat) · [Gas](#gas-as-a-tactical-resource) · [Character art](#character-art-direction) · [Roster](#roster-briefs) · [Presentation](#impact-camera-and-sound) · [Modes](#reasons-to-play-again) · [Delivery](#delivery-order) · [Verification](#verification)
 
@@ -128,7 +128,7 @@ Every fighter believes this is the most important tournament in the world. Keep 
 
 ![Baseline roster and Rex Stone selection preview](design/roster.png)
 
-Rex, Sir Gaston and Titan use full-body drawings. The other twelve fighters share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
+Eleven fighters still share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
 
 ### The visual standard
 
@@ -181,6 +181,8 @@ Let him measure the distance in short fencing steps. For Excali-Butt, start with
 #### Viper | The assassin
 
 Viper wants the fight over before anyone sees her move. Hold a low diagonal line with an open lead hand. She goes perfectly still before slipping past an opponent. The magenta tip of her ponytail whips through last and marks the side she left. At full pressure only the tip flicks. After a win she checks the room for witnesses.
+
+Her [jab and kick](design/viper-contact-check.png) start from the same open guard. The jab closes into a fist just before contact. In Jet Kick she drives a boot through the target with her ponytail and the gas jet streaming behind her. Silent But Deadly starts with a single catch. Only a clean hit earns seven more strikes, alternating sides wherever there’s room and ending with a point-blank blast. The second Viper wears cyan so the two stay distinct when they cross.
 
 #### Major Kira | The tactician
 

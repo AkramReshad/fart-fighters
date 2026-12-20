@@ -6,55 +6,13 @@
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
 <script>
-function verifyContact(file, { sim, anim }, ch) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 480; canvas.height = 400;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const state = sim.newMatch(ch, ch, 1);
-  state.phase = 'fight';
-  const f = state.f[0], actor = anim.makeActor(ch);
-  const id = sim.CH[ch].id;
-  const shoes = { rex: [-70, 63], gas: [-79, 85], tit: [-114, 83] }[id];
-  const moves = ['jab','jab2','kick','cp','sweep','jp','jk'];
-  if (id === 'rex') moves.push('rex_overhead','rex_ss','rex_sd');
-  f.x = 240; f.y = 360;
-  function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    anim.drawActor(ctx, actor, { x: f.x, y: f.y, face: f.f, pose: anim.targetPose(f, state) });
-  }
-  function ink(x, y, width, height) {
-    const rgba = ctx.getImageData(x, y, width, height).data;
-    let count = 0;
-    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 160) count++;
-    return count;
-  }
-  for (const face of [1, -1]) {
-    f.f = face;
-    actor.blue = face < 0;
-    f.st = 'idle';
-    for (f.t = 0; f.t < 56; f.t++) {
-      render();
-      for (const shoe of shoes) {
-        if (ink(f.x + face * shoe - 8, f.y - 5, 16, 5) < 30) {
-          throw Error(file + ' lost floor contact at ' + f.t + ', shoe ' + shoe + ', facing ' + face);
-        }
-      }
-    }
-    f.st = 'atk';
-    for (const move of moves) {
-      f.mv = move;
-      const hit = sim.M[move].hit[0];
-      const [start, end] = hit.a;
-      for (f.t = start; f.t <= end; f.t++) {
-        render();
-        // The actual fist or shoe must be in the outer end of the active box.
-        const [x, y, w, h] = sim.hitBox(f, hit);
-        const pixels = ink(face > 0 ? x + w - 18 : x, y, 18, h);
-        if (pixels < 45) throw Error(file + ' missed ' + move + ' on tick ' + f.t + ', facing ' + face + ', ink ' + pixels);
-      }
-    }
-  }
-}
+// Guard contacts are [center from root, height above street]. The far boot
+// sits a little higher for a fighter standing at an angle to the camera.
+const guardSoles = {
+  rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], tit: [[-114], [83]]
+};
+const drawn = Object.keys(guardSoles);
+const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'] };
 
 async function verifyControls(file, win, direct) {
   const { game, sim, stages, audio } = win.FF;
@@ -82,7 +40,7 @@ async function verifyControls(file, win, direct) {
   if (direct) {
     await until(() => game.screen === 'fight' && game.S?.frame > 0);
     const cels = win.FF.cels;
-    if (!cels.get('rex').ready || cels.get('gas').ready || cels.get('tit').ready) {
+    if (drawn.some(id => cels.get(id)?.ready !== (id === 'rex'))) {
       throw Error(file + ' instant practice should load only the Rex matchup');
     }
     tap('P');
@@ -237,14 +195,20 @@ function verifyReflection(file, { sim, fx, cels }, ch) {
   const restored = sim.snapshot(duel);
   const shot = restored.pr.find(p => p.source === 1 && p.o === 0);
   if (!shot) throw Error(file + ' lost the projectile source after reflection');
-  restored.pr = [shot];
+  const shots = [shot];
+  if (CH[ch].id === 'vip') {
+    const trailing = restored.pr.find(p => p.k === 'shot' && p.o === 1);
+    if (!trailing || trailing.vx * shot.vx >= 0) throw Error(file + ' lost the second Poot Shot');
+    shots.push(trailing);
+  }
+  restored.pr = shots;
   // Compare a reflected shot with the original artist's drawing at the same
   // position and velocity. PU 3000 owns the damage, not the artwork.
   const canvas = document.createElement('canvas');
   canvas.width = sim.W; canvas.height = sim.H;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const art = cels.get(CH[ch].id);
-  art.projectiles[shot.k](ctx, shot, art);
+  for (const p of shots) art.projectiles[p.k](ctx, p, art);
   const expected = ctx.getImageData(0, 0, sim.W, sim.H).data;
   ctx.clearRect(0, 0, sim.W, sim.H);
   fx.drawProjectiles(ctx, restored, 1);
@@ -254,25 +218,19 @@ function verifyReflection(file, { sim, fx, cels }, ch) {
   }
 }
 
-function verifyImpacts(file, { sim, fx }) {
+function verifyImpacts(file, { sim, anim, fx }) {
   const { B, GY } = sim;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 240;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  for (const [face, block] of [[1, false], [-1, true]]) {
-    const duel = sim.newMatch(0, 1, 1);
-    duel.phase = 'fight';
-    duel.f[0].x = 640 - face * 52; duel.f[1].x = 640 + face * 52;
-    duel.f[0].f = face; duel.f[1].f = -face;
-    for (let t = 0; t <= 4; t++) sim.step(duel, t ? 0 : B.P, block ? B.L : 0);
-    const hit = duel.ev.find(e => e.k === 'hit');
-    if (!hit || !!hit.blk !== block) throw Error(file + ' missing jab contact');
+  function checkContact(duel, actors, hit, contact) {
+    const block = hit.blk;
     fx.reset();
-    fx.onEvent(hit, duel, []);
+    fx.onEvent(hit, duel, actors);
     fx.update(null); fx.update(null);
     ctx.clearRect(0, 0, 240, 240);
     ctx.save();
-    ctx.translate(120 - hit.x, 120 - hit.y);
+    ctx.translate(120 - contact.x, 120 - contact.y);
     fx.drawParts(ctx, 'impact');
     ctx.restore();
     const rgba = ctx.getImageData(0, 0, 240, 240).data;
@@ -281,11 +239,45 @@ function verifyImpacts(file, { sim, fx }) {
       const contrast = block ? rgba[i+2] - rgba[i] : rgba[i] - rgba[i+2];
       if (rgba[i+3] < 160 || contrast < 100) continue;
       color++;
-      spread += ((i / 4) % 240 - 120) * face;
+      spread += ((i / 4) % 240 - 120) * contact.dir;
     }
     if (rgba[(120 * 240 + 120) * 4 + 3] < 200 || color < 150 || spread < color * 5) {
       throw Error(file + ' missing or reversed ' + (block ? 'blue block' : 'gold hit') + ' at contact');
     }
+  }
+  for (const [face, block] of [[1, false], [-1, true]]) {
+    const duel = sim.newMatch(0, 1, 1);
+    duel.phase = 'fight';
+    duel.f[0].x = 640 - face * 52; duel.f[1].x = 640 + face * 52;
+    duel.f[0].f = face; duel.f[1].f = -face;
+    for (let t = 0; t <= 4; t++) sim.step(duel, t ? 0 : B.P, block ? B.L : 0);
+    const hit = duel.ev.find(e => e.k === 'hit');
+    if (!hit || !!hit.blk !== block) throw Error(file + ' missing jab contact');
+    checkContact(duel, [], hit, hit);
+  }
+
+  const vip = sim.CH.findIndex(f => f.id === 'vip');
+  for (const face of [1, -1]) {
+    const duel = sim.newMatch(vip, 0, 1), [f, other] = duel.f;
+    const actor = anim.makeActor(vip);
+    duel.phase = 'fight';
+    f.x = 640 - face * 124; other.x = 640 + face * 124;
+    f.f = face; other.f = -face; f.mt = 100;
+    let strikes = 0;
+    for (let t = 0; t < 150; t++) {
+      duel.ev.length = 0;
+      sim.step(duel, t ? 0 : B.X, 0);
+      anim.advance(actor, f, duel);
+      const hit = duel.ev.find(e => e.k === 'hit');
+      if (!hit || f.t < 29) continue;
+      const contact = actor.presentation?.impact;
+      if (!contact || !Number.isFinite(contact.x + contact.y) || Math.abs(contact.dir) !== 1) {
+        throw Error(file + ' missing ambush contact on tick ' + f.t);
+      }
+      checkContact(duel, [actor], hit, contact);
+      strikes++;
+    }
+    if (strikes !== 7) throw Error(file + ' incomplete ambush');
   }
 
   const quake = sim.newMatch(4, 0, 1);
@@ -331,13 +323,13 @@ async function check(file) {
       await new Promise(resolve => requestAnimationFrame(resolve));
       checkFootwork(FF, ch);
     }
-    for (const id of ['rex','gas','tit']) {
+    for (const id of drawn) {
       const ch = FF.sim.CH.findIndex(f => f.id === id);
       const label = file + ' ' + id;
       statusLine.textContent = 'Checking ' + label;
       await verifyMatch(label, FF, ch);
       checkStrikes(FF, ch);
-      verifyContact(label, FF, ch);
+      checkContactDrawings(FF, ch, normalMoves.concat(extraContacts[id] || []), guardSoles[id]);
       checkFootwork(FF, ch);
       verifyReflection(label, FF, ch);
     }
@@ -349,7 +341,7 @@ async function check(file) {
 }
 const statusLine = document.getElementById('status');
 check('artifact.html').then(() => check('fart-fighters.html')).then(
-  () => { statusLine.textContent = 'PASS — roster footwork and both builds of Rex, Sir Gaston and Titan'; },
+  () => { statusLine.textContent = 'PASS — roster footwork and both builds of Rex, Sir Gaston, Viper and Titan'; },
   error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
 );
 </script>
