@@ -22,25 +22,22 @@
   const HUGE = { T: 72, neck: 9, hr: 15.5, UA: 36, FA: 32, TH: 40, SH: 40, foot: 19, rUA: [19, 15], rFA: [15, 11], rTH: [19, 14], rSH: [13, 9.5],
     hb: 18, wb: 19, cb: 25, cf: 36, wf: 22, hf: 18, delt: 18, fist: 12, butt: 15 };
 
+  const formal = { bd: MALE, skin: '#f1cdb0', hair: '#dfe7f0', hairStyle: 'bald', top: 'coat',
+    shin: '#231a14', foot: '#231a14', fist: '#f6f2e8', band: '#e4b53e', belt: '#e4b53e', acc: '#e4b53e' };
+  const heavyweight = { bd: HUGE, top: 'bare', hair: '#1a1410', hairStyle: 'bald',
+    band: '#f0c040', belt: '#f0c040', acc: '#f0c040', bigBelt: 1 };
   const LOOK = {
-    rex: {},
-    gas: { bd: Object.assign({}, MALE, { rUA: [12, 9.5], rFA: [9.5, 7.5], cf: 24, cb: 17, delt: 12.5, T: 70, TH: 46, SH: 46 }), skin: '#f1cdb0', hair: '#dfe7f0', top: 'coat', coat: '#1c2a5c',
-      pants: '#ece7da', shin: '#231a14', foot: '#231a14', fist: '#f6f2e8', band: '#e4b53e', belt: '#e4b53e', hairStyle: 'long', acc: '#e4b53e', ua: '#1c2a5c', fa: '#1c2a5c',
-      ribbons: [{ at: 'headBack', n: 7, seg: 9, w0: 10, w1: 3, col: '#dfe7f0' }, { at: 'hipBack', n: 5, seg: 11, w0: 16, w1: 10, col: '#1c2a5c' }] },
     vip: { bd: FEM, skin: '#f3ccaa', hair: '#1c1a2e', top: 'suit', coat: '#5f2c8f', pants: '#5f2c8f', shin: '#17141f', foot: '#17141f', fist: '#17141f', band: '#b8f43c',
       belt: '#b8f43c', hairStyle: 'pony', acc: '#b8f43c', fa: '#17141f', fem: 1, lips: '#c2355a',
       ribbons: [{ at: 'headTop', n: 9, seg: 9, w0: 11, w1: 3, col: '#1c1a2e', tip: '#d83a9a' }] },
     kir: { bd: Object.assign({}, FEM, { rUA: [9.5, 8], rFA: [7.8, 6], cf: 17.5, delt: 10 }), skin: '#b97b50', hair: '#d93a30', top: 'tank', coat: '#56693a', pants: '#b79c68', shin: '#b79c68',
       foot: '#1f1f22', fist: '#3c3125', band: '#3c3125', belt: '#2b2b2b', hairStyle: 'bob', acc: '#40d8e0', fem: 1, lips: '#8e3b32', boot: '#1f1f22',
       ribbons: [{ at: 'headBack', n: 4, seg: 7, w0: 6, w1: 3, col: '#56693a' }] },
-    tit: { bd: HUGE, skin: '#8c5b3d', hair: '#1a1410', top: 'bare', pants: '#18181c', shin: '#c9cad6', foot: '#c9cad6', fist: '#8c5b3d', band: '#f0c040', belt: '#f0c040',
-      hairStyle: 'bald', acc: '#f0c040', th: '#8c5b3d', bigBelt: 1,
-      ribbons: [{ at: 'shoulder', n: 6, seg: 13, w0: 30, w1: 38, col: '#7c1622' }] },
   };
 
-  LOOK.wiz = { ...LOOK.gas, bd: MALE, coat: '#552299', pants: '#442288', ua: '#7733cc', fa: '#7733cc', hairStyle: 'bald',
+  LOOK.wiz = { ...formal, coat: '#552299', pants: '#442288', ua: '#7733cc', fa: '#7733cc',
     ribbons: [{ at: 'shoulder', n: 7, seg: 12, w0: 20, w1: 44, col: '#6622aa', tip: '#ffcc33' }] };
-  LOOK.hip = { ...LOOK.tit, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
+  LOOK.hip = { ...heavyweight, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
   LOOK.bee = { ...LOOK.vip, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
   const boxer = { bd: MALE, hair: '#f4d24c', top: 'bare', pants: '#2a2f3d', fist: '#c8392b', acc: '#e8642c' };
   LOOK.bot = { ...boxer, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
@@ -51,13 +48,13 @@
   LOOK.pin = { ...boxer, skin: '#bb6633', hairStyle: 'bald', top: 'suit', coat: '#aa4422', ua: '#ffcc77', fa: '#ffcc77',
     pants: '#336699', shin: '#773311', foot: '#994422', band: '#ffcc33', fist: '#663311', belt: '#ffcc33',
     ribbons: [{ at: 'neck', n: 5, seg: 9, w0: 14, w1: 5, col: '#ee3311' }] };
-  LOOK.bri = { ...LOOK.gas, bd: MALE, hairStyle: 'bald', coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
+  LOOK.bri = { ...formal, coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
     pants: '#334455', acc: '#cc2233', belt: '#aa1122', band: '#ee3344', ribbons: [] };
   LOOK.sku = { ...LOOK.vip, skin: '#333344', hairStyle: 'bald', coat: '#222233', ua: '#333344', fa: '#eeeeff',
     acc: '#ff66bb', belt: '#ff66bb', band: '#ff66bb', pants: '#333344', ribbons: [] };
   LOOK.hon = { ...LOOK.kir, skin: '#ffeeee', hairStyle: 'bald', bd: { ...FEM, foot: 28, fist: 10 }, top: 'suit',
     coat: '#ff3377', pants: '#33bbcc', shin: '#ffcc22', foot: '#ff2233', fist: '#ffffee', belt: '#ffee22', ribbons: [] };
-  LOOK.mag = { ...LOOK.tit, skin: '#554466', hairStyle: 'bald', th: '#443355', pants: '#332244', shin: '#772233',
+  LOOK.mag = { ...heavyweight, skin: '#554466', th: '#443355', pants: '#332244', shin: '#772233',
     foot: '#442233', fist: '#ff6622', band: '#ffcc22', belt: '#ff4422', ribbons: [] };
 
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
@@ -86,7 +83,7 @@
     tootUp: [96, -70, 20, 8, 28, 6, 26, 40, 10, 30],
     rush: [72, -55, 96, 2, -44, 22, -14, 10, -44, 34], upper: [-6, -12, 172, 4, -30, 72, 22, 22, -12, 62],
     land: [30, -12, 40, 60, 10, 70, 70, 100, 10, 96],
-    ball: [44, 22, 62, 95, 42, 95, 104, 124, 84, 124], spin: [8, 0, 92, 6, -92, -6, 22, 18, -22, 18],
+    spin: [8, 0, 92, 6, -92, -6, 22, 18, -22, 18],
     swing: [48, -30, 104, 18, -62, 22, 42, 32, -30, 12],
     slam: [58, -30, 70, 40, 50, 40, 80, 60, 40, 80],
     flyKick: [-36, 12, -32, 32, -82, 22, 96, 0, 44, 112], cyclone: [2, 0, 102, 0, -102, 0, 86, 2, -8, 34],
@@ -120,10 +117,6 @@
     rex_sn: { k: [[0, 'stance'], [9, 'toot'], [18, 'tootC'], [21, 'tootF'], [36, 'tootF'], [48, 'stance']] },
     rex_ss: { k: [[0, 'stance'], [6, 'crouch'], [9, 'rush'], [27, 'rush'], [36, 'land'], [44, 'stance']] },
     rex_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'upper'], [30, 'upper'], [40, 'jumpDn'], [185, 'jumpDn'], [188, 'land'], [200, 'stance']] },
-    gas_sn: { k: [[0, 'stance'], [7, 'swing', -30], [16, 'swing', 40], [26, 'swing', 30], [44, 'stance', 0]] },
-    gas_ss: { k: [[0, 'stance'], [5, 'crouch'], [7, 'ball', 0], [37, 'ball', 720], [185, 'ball', 720], [188, 'land', 720], [200, 'stance', 720]] },
-    gas_sd: { k: [[0, 'stance'], [6, 'spin'], [28, 'spin'], [42, 'stance']], spin: [6, 28] },
-    gas_sx: { k: [[0, 'stance'], [9, 'crouch'], [12, 'upper', 0], [30, 'tuck', 0], [52, 'slam', 360], [170, 'slam', 360], [173, 'land', 360], [200, 'stance', 360]] },
     vip_sn: { k: [[0, 'stance'], [6, 'toot'], [11, 'tootC'], [13, 'tootF'], [20, 'tootC'], [23, 'tootF'], [30, 'toot'], [38, 'stance']] },
     vip_ss: { k: [[0, 'stance'], [5, 'crouch'], [8, 'flyKick'], [185, 'flyKick'], [190, 'land'], [200, 'stance']] },
     vip_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'cyclone'], [185, 'cyclone'], [188, 'land'], [200, 'stance']], spin: [6, 187] },
@@ -135,7 +128,6 @@
     tit_sn: { k: [[0, 'stance'], [10, 'toot'], [22, 'tootC'], [25, 'tootF'], [42, 'tootF'], [56, 'stance']] },
     tit_ss: { k: [[0, 'stance'], [8, 'backRun1'], [14, 'backRun2'], [20, 'backRun1'], [26, 'backRun2'], [32, 'backRun1'], [52, 'stance']] },
     tit_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'tuck'], [20, 'sit'], [175, 'sit'], [178, 'sit'], [192, 'crouch'], [200, 'stance']] },
-    tit_sx: { k: [[0, 'stance'], [10, 'charge'], [52, 'charge'], [56, 'blast'], [100, 'blast'], [134, 'stance']] },
   };
   P.cast = [6, -6, 10, 42, -24, 122, 42, 62, -18, 36];
   P.belch = [12, -14, -42, 68, -65, 55, 50, 74, -34, 60];
@@ -332,9 +324,7 @@
     if (id === 'vip') along(c, sh, el, 0.1, 0.95, bd.rUA[0] * 0.1, shade(L.acc, k), 2.6);
     limb(c, el, ha, bd.rFA[0], pf.fa, faC, k, hi);
     if (!L.fa && !L.fem) along(c, el, ha, 0.12, 0.55, bd.rFA[0] * 0.25, shade(L.skin, k * 0.5));
-    if (id === 'gas') band(c, el, ha, 0.62, 0.98, bd.rFA[1] + 2.4, L.band, k, hi);
-    else if (id === 'tit') band(c, el, ha, 0.55, 0.95, bd.rFA[1] + 2.2, L.band, k, hi);
-    else if (id === 'kir') band(c, el, ha, 0.72, 0.98, bd.rFA[1] + 1.6, L.band, k, hi);
+    if (id === 'kir') band(c, el, ha, 0.72, 0.98, bd.rFA[1] + 1.6, L.band, k, hi);
     else if (id === 'vip') band(c, el, ha, 0.0, 0.14, bd.rFA[0] + 1, L.band, k, hi);
     drawFist(c, el, ha, bd.fist, L.fist, k, hi);
     if (dark) return;
@@ -361,11 +351,6 @@
     } else if (id === 'wiz') {
       disc(c, cx, cy, 8, '#ffcc33', 1, true);
       disc(c, cx, cy, 4.5, '#33ffee', 1, true);
-    } else if (id === 'gas') { // epaulette
-      for (let i = -1; i <= 1; i++) line(c, { x: sh.x - 5 + i * d * 0.5, y: sh.y - d * 0.2 }, { x: sh.x - 5 + i * d * 0.62, y: sh.y + d * 0.5 }, L.acc, 3);
-      tone(c, function (ox, oy) { c.beginPath(); c.ellipse(sh.x - 5 + ox, sh.y - d * 0.3 + oy, d * 0.95, d * 0.36, 0.15, 0, 7); }, L.acc, 1, d * 0.4, true);
-    } else if (id === 'tit') { // war paint
-      c.strokeStyle = L.acc; c.lineWidth = 3; for (let i = 0; i < 2; i++) { c.beginPath(); c.ellipse(cx, cy, d * (0.86 - i * 0.34), d * (0.66 - i * 0.26), rot, 2.2, 4.2); c.stroke(); } c.strokeStyle = OUT; c.lineWidth = LW;
     }
   }
   function drawLeg(c, L, bd, hip, kn, an, toe, dark) {
@@ -376,10 +361,8 @@
     if (id === 'kir' && !dark) { const p = lerpP(hip, kn, 0.34), q = lerpP(hip, kn, 0.72), dx = kn.y - hip.y, dy = hip.x - kn.x, n = Math.hypot(dx, dy) || 1, w = r0 * 0.85, nx = dx / n, ny = dy / n;
       poly(c, [{ x: p.x + nx * w, y: p.y + ny * w }, { x: q.x + nx * w * 0.9, y: q.y + ny * w * 0.9 }, { x: q.x - nx * w * 0.1, y: q.y - ny * w * 0.1 }, { x: p.x - nx * w * 0.1, y: p.y - ny * w * 0.1 }]); c.lineWidth = DL; fs(c, shade(L.pants, 0.82)); c.lineWidth = LW; }
     limb(c, kn, an, s0, pf.sh, L.shin, k, hi);
-    if (id === 'gas') band(c, kn, an, 0.02, 0.3, s0 * 0.98, '#664422', k, hi);
-    else if (id === 'vip') { band(c, kn, an, 0.04, 0.24, s0 * 0.96, L.band, k, hi); along(c, kn, an, 0.25, 0.95, s0 * 0.35, shade(L.band, k * 0.9), 2.4); }
+    if (id === 'vip') { band(c, kn, an, 0.04, 0.24, s0 * 0.96, L.band, k, hi); along(c, kn, an, 0.25, 0.95, s0 * 0.35, shade(L.band, k * 0.9), 2.4); }
     else if (id === 'kir') { limb(c, lerpP(kn, an, 0.48), an, bd.rSH[1] + 2.6, FLAT, L.boot, k, hi); disc(c, kn.x, kn.y, s0 * 0.85, '#333333', k, hi); }
-    else if (id === 'tit') { band(c, kn, an, 0.05, 0.3, s0 * 1.0, L.acc, k, hi); disc(c, kn.x, kn.y, s0 * 0.72, L.acc, k, hi); }
     else if (id === 'bee') {
       for (const t of [0.25, 0.52]) band(c, hip, kn, t, t + 0.17, r0 * (1.06 - t * 0.32), '#ffbb00', k, hi);
       band(c, kn, an, 0.71, 0.86, bd.rSH[1] + 2, '#ffbb00', k, hi);
@@ -426,7 +409,6 @@
     // hips and glutes
     const pel = [pt(0.14, -hb * 0.95), pt(-0.06, -hb * 1.5), pt(-0.3, -hb * 1.25), pt(-0.44, -hb * 0.2), pt(-0.38, hf * 0.7), pt(-0.1, hf * 1.1), pt(0.14, hf * 0.98)];
     tone(c, function (ox, oy) { smooth(c, pel, ox, oy); }, L.pants, 1, hb * 0.8, true);
-    if (id === 'gas') line(c, pt(-0.3, hf * 0.2), pt(0.1, hf * 0.35), shade(L.pants, 0.6));
     // rib cage, chest and back
     const up = L.fem
       ? [pt(0.02, -hb * 0.92), pt(0.3, -wb), pt(0.66, -B), pt(0.95, -B * 0.95), pt(1.09, -B * 0.4), pt(1.09, F * 0.3), pt(0.93, F * 0.82), pt(0.72, F * 1.08), pt(0.55, F * 0.76), pt(0.3, wf), pt(0.02, hf * 0.95)]
@@ -445,7 +427,6 @@
       for (let i = 0; i < 3; i++) line(c, pt(0.43 - i * 0.125, wf * 0.2), pt(0.43 - i * 0.125, wf * 1.15), dk);
       line(c, pt(0.52, wf * 0.58), pt(0.05, wf * 0.58), dk);
       for (let i = 0; i < 2; i++) line(c, pt(0.52 - i * 0.1, -wb * 0.1), pt(0.44 - i * 0.1, wf * 0.12), dk); // serratus
-      if (id === 'tit') { c.fillStyle = shade(L.skin, 0.72); for (let i = 0; i < 5; i++) { const q = pt(0.7 + (i % 2) * 0.12, F * (0.25 + i * 0.13)); c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); } }
     } else if (L.top === 'coat') {
       const cv = [pt(1.13, F * 0.05), pt(0.86, F * 0.8), pt(0.72, F * 0.42), pt(1.02, -B * 0.1)]; poly(c, cv); c.fillStyle = '#ffffee'; c.fill(); // cravat
       line(c, pt(1.08, F * 0.34), pt(0.04, wf * 0.5), L.acc, 3.2); // lapel edge
@@ -850,12 +831,11 @@
     const r = bd.hr, hs = L.hairStyle, id = L.id;
     const P2 = (a) => a.map(function (q) { return { x: q[0] * r, y: q[1] * r }; });
     // neck
-    const nr = id === 'tit' ? 12 : L.fem ? 5.2 : 8.5;
+    const nr = L.fem ? 5.2 : 8.5;
     limb(c, { x: J.sh.x + (L.fem ? 0 : -2), y: J.sh.y + 3 }, { x: J.hd.x - r * 0.15, y: J.hd.y + r * 0.2 }, nr, FLAT, L.skin, 0.82, false);
     c.save(); c.translate(J.hd.x, J.hd.y); c.rotate(J.headAng * 0.75);
     if (id === 'hip' || id === 'bot' || id === 'pep' || id === 'sku' || id === 'mag' || id === 'pin') { costume(c, id, expr); detail(c, L, J, 'head', tick); c.restore(); return; }
     // hair behind the head
-    if (hs === 'long') { const h = P2([[-0.3, -1.0], [-1.25, -0.55], [-1.45, 0.4], [-1.2, 1.3], [-0.6, 1.5], [-0.35, 0.6]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'bob') { const h = P2([[-0.2, -1.1], [-1.2, -0.7], [-1.35, 0.3], [-1.05, 1.0], [-0.35, 1.05], [-0.2, 0.3]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     if (hs === 'pony') { const h = P2([[-0.3, -1.05], [-1.15, -0.6], [-1.2, 0.3], [-0.8, 0.75], [-0.35, 0.5]]); tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 0.9, r * 0.5, false); }
     // skull, brow, nose, jaw
@@ -871,12 +851,6 @@
       tone(c, function (ox, oy) { smooth(c, bq, ox, oy); }, L.hair, 1.5, r * 0.5, true);
       c.lineWidth = DL; c.beginPath(); c.arc(-r * 0.22, r * 0.45, r * 0.16, 0, 7); fs(c, L.acc); c.lineWidth = LW; // earring
       c.fillStyle = shade(L.skin, 1.35); c.beginPath(); c.ellipse(r * 0.1, -r * 0.72, r * 0.4, r * 0.16, -0.2, 0, 7); c.fill(); // shine
-    }
-    if (hs === 'long') {
-      const g = P2([[0.6, 0.9], [1.0, 0.92], [0.86, 1.5]]); poly(c, g); c.lineWidth = DL; fs(c, L.hair); c.lineWidth = LW;
-      c.lineCap = 'round'; c.strokeStyle = OUT; c.lineWidth = 7; c.beginPath(); c.moveTo(r * 0.66, r * 0.42); c.quadraticCurveTo(r * 1.2, r * 0.3, r * 1.5, r * 0.7); c.stroke();
-      c.strokeStyle = L.hair; c.lineWidth = 4; c.beginPath(); c.moveTo(r * 0.66, r * 0.42); c.quadraticCurveTo(r * 1.2, r * 0.3, r * 1.5, r * 0.7); c.stroke();
-      c.strokeStyle = OUT; c.lineWidth = LW;
     }
     // mouth
     c.strokeStyle = OUT; c.lineWidth = DL + 0.5;
@@ -894,22 +868,11 @@
       if (L.fem) line(c, { x: r * 0.24, y: -r * 0.3 }, { x: r * 0.04, y: -r * 0.44 }, OUT, 2.2);
     }
     // brow
-    c.lineCap = 'butt'; line(c, { x: r * 0.12, y: -r * (L.fem ? 0.52 : 0.56) }, { x: r * 0.94, y: -r * (expr === 'h' ? 0.66 : L.fem ? 0.44 : 0.34) }, hs === 'long' ? '#778899' : hs === 'bald' ? OUT : shade(L.hair, 0.45), hs === 'bald' ? 5.5 : L.fem ? 3 : 4.6); c.lineCap = 'round';
-    if (id === 'gas') { c.lineWidth = 2.2; c.strokeStyle = L.acc; c.beginPath(); c.arc(r * 0.56, -r * 0.16, r * 0.34, 0, 7); c.stroke(); line(c, { x: r * 0.4, y: r * 0.14 }, { x: r * 0.2, y: r * 1.0 }, L.acc, 1.8); }
+    c.lineCap = 'butt'; line(c, { x: r * 0.12, y: -r * (L.fem ? 0.52 : 0.56) }, { x: r * 0.94, y: -r * (expr === 'h' ? 0.66 : L.fem ? 0.44 : 0.34) }, hs === 'bald' ? OUT : shade(L.hair, 0.45), hs === 'bald' ? 5.5 : L.fem ? 3 : 4.6); c.lineCap = 'round';
     // hair in front
     c.strokeStyle = OUT; c.lineWidth = LW;
-    const lite = shade(L.hair, 1.3), deep = shade(L.hair, 0.66);
-    if (hs === 'spiky') {
-      const sp = P2([[0.8, -0.6], [1.12, -1.32], [0.52, -1.0], [0.56, -1.78], [0.02, -1.14], [-0.26, -1.88], [-0.52, -1.04], [-1.06, -1.56], [-0.92, -0.72], [-1.62, -0.84], [-1.04, -0.3], [-1.46, 0.14], [-0.9, 0.2], [-0.72, -0.2], [-0.3, -0.5], [0.3, -0.62]]);
-      poly(c, sp); fs(c, L.hair);
-      c.fillStyle = lite; for (const t of [[[0.56, -1.7], [0.44, -1.02], [0.2, -1.1]], [[-0.26, -1.8], [-0.36, -1.08], [-0.1, -1.14]], [[1.06, -1.26], [0.7, -0.72], [0.56, -0.98]]]) { poly(c, P2(t)); c.fill(); }
-      c.fillStyle = deep; poly(c, P2([[-0.9, 0.2], [-1.04, -0.3], [-0.5, -0.62], [-0.72, -0.2]])); c.fill();
-      poly(c, P2([[-0.5, -0.5], [-0.2, -0.52], [-0.28, 0.28], [-0.46, 0.2]])); c.lineWidth = DL; fs(c, L.hair); c.lineWidth = LW; // sideburn
-    } else if (hs === 'long') {
-      const h = P2([[0.86, -0.5], [0.6, -1.2], [-0.4, -1.16], [-1.2, -0.7], [-1.1, 0.5], [-0.5, -0.05], [-0.14, -0.56], [0.4, -0.78]]);
-      tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 1, r * 0.5, true);
-      line(c, { x: -r * 0.2, y: -r * 0.95 }, { x: -r * 0.95, y: -r * 0.3 }, deep); line(c, { x: r * 0.3, y: -r * 1.0 }, { x: -r * 0.5, y: -r * 0.55 }, deep);
-    } else if (hs === 'pony') {
+    const lite = shade(L.hair, 1.3);
+    if (hs === 'pony') {
       const h = P2([[0.98, -0.3], [0.74, -1.22], [-0.4, -1.16], [-1.18, -0.7], [-1.0, 0.3], [-0.5, 0], [-0.15, -0.5], [0.2, -0.3], [0.5, -0.72], [0.72, -0.3]]);
       tone(c, function (ox, oy) { smooth(c, h, ox, oy); }, L.hair, 1, r * 0.5, true);
       line(c, { x: r * 0.3, y: -r * 1.05 }, { x: r * 0.62, y: -r * 0.55 }, lite);
@@ -923,25 +886,6 @@
     }
     if (id === 'wiz' || id === 'bee' || id === 'bri' || id === 'hon') costume(c, id, expr);
     detail(c, L, J, 'head', tick);
-    c.restore();
-  }
-
-  // Sir Gaston's weapon of choice: a solid, hard-edged arcade blade
-  function drawBlade(c, J, len, tick, alpha) {
-    if (alpha < 0.4) return;
-    const b = J.butt, n = J.buttN;
-    const ang = Math.atan2(n.y, n.x) - 0.5;
-    c.save(); c.translate(b.x + n.x * 6, b.y + n.y * 6); c.rotate(ang);
-    const w = len * 0.2, fl = 1 + ((tick >> 1) % 2) * 0.06;
-    for (let pass = 0; pass < 3; pass++) {
-      const k = [1.45, 1, 0.45][pass];
-      c.beginPath(); c.moveTo(0, -w * 0.25 * k);
-      c.quadraticCurveTo(len * 0.5, -w * 1.1 * k * fl, len * fl + (pass ? 0 : 8), -w * 0.5);
-      c.quadraticCurveTo(len * 0.55, w * 0.1 * k, 0, w * 0.3 * k);
-      c.closePath();
-      c.fillStyle = ['#335511', '#bbee33', '#ffffdd'][pass];
-      c.fill();
-    }
     c.restore();
   }
 
@@ -962,13 +906,13 @@
       const k = d.seg / l; p.x = a.x + dx * k; p.y = a.y + dy * k; if (p.y > GY - 2) p.y = GY - 2;
     }
   }
-  function drawRibbon(c, rb, sc, dark) {
+  function drawRibbon(c, rb, sc) {
     const pts = rb.pts, d = rb.d, n = pts.length;
     c.lineCap = 'round'; c.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) for (let i = 1; i < n; i++) {
       const u = i / (n - 1), w = (d.w0 + (d.w1 - d.w0) * u) * sc;
       c.lineWidth = pass ? w : w + 7;
-      c.strokeStyle = pass ? (d.tip && u > 0.72 ? d.tip : dark ? shade(d.col, 0.8) : d.col) : OUT;
+      c.strokeStyle = pass ? (d.tip && u > 0.72 ? d.tip : d.col) : OUT;
       c.beginPath(); c.moveTo(pts[i - 1].x, pts[i - 1].y); c.lineTo(pts[i].x, pts[i].y); c.stroke();
     }
   }
@@ -976,8 +920,9 @@
   // ---------- public: per-fighter render state + draw ----------
   for (const id in LOOK) { const L = LOOK[id]; for (const key in L) if (typeof L[key] === 'string' && /^#[0-9a-f]{6}$/i.test(L[key])) L[key] = shade(L[key], 1); (L.ribbons || []).forEach(function (r) { r.col = shade(r.col, 1); if (r.tip) r.tip = shade(r.tip, 1); }); }
   function makeActor(ch) {
-    const L = LOOK[CH[ch].id]; L.id = CH[ch].id;
-    return { ch: ch, get art() { return FF.cels.get(L.id); }, L: L, sm: null, rot: 0, ribbons: makeRibbons(L), butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
+    const id = CH[ch].id, L = LOOK[id];
+    if (L) L.id = id;
+    return { ch: ch, get art() { return FF.cels.get(id); }, L: L, sm: null, rot: 0, ribbons: L ? makeRibbons(L) : [], butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
   }
 
   function projectRig(J, bd, o, sc) {
@@ -1003,7 +948,7 @@
     return placeButt({}, J, bd, wx, wy);
   }
 
-  // o: {x,y,face,pose:{p,rot,turn,spin,expr,snap}, grounded, alpha, tick, blade, noRibbon, silhouette}
+  // o: {x,y,face,pose:{p,rot,turn,spin,expr,snap}, grounded, alpha, tick, noRibbon, silhouette}
   function drawActor(c, A2, o) {
     if (A2.art) return A2.art.draw(c, A2, o);
     const L = A2.L, bd = L.bd, sc = (o.scale || CH[A2.ch].sc), ps = o.pose;
@@ -1034,7 +979,7 @@
         else if (at === 'shoulder') { lx = J.sh.x - bd.cb * 0.7; ly = J.sh.y + 4; }
         else { lx = J.butt.x - 2; ly = J.butt.y - 4; }
         stepRibbon(rb, wx(lx), wy(ly), back);
-        if (!o.silhouette) drawRibbon(c, rb, sc, at === 'hipBack');
+        if (!o.silhouette) drawRibbon(c, rb, sc);
       }
     }
     c.save();
@@ -1058,7 +1003,6 @@
         line(c, { x: -4, y: 0 }, { x: -51, y: 0 }, '#448899', 2); c.restore();
       }
     }
-    if (o.blade) drawBlade(c, J, o.blade, o.tick || 0, o.bladeAlpha === undefined ? 1 : o.bladeAlpha);
     drawArm(c, L, bd, J.sh, J.be, J.bh, true);
     drawLeg(c, L, bd, J.hip, J.bk, J.ba, J.bt, true);
     drawTorso(c, L, bd, J);

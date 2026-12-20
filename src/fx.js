@@ -4,6 +4,7 @@
   const DISPLAY = 'big', COMIC = 'big', INK = '#110011';
   const rnd = (a, b) => a + Math.random() * (b - a);
   const AU = () => FF.audio || { sfx() {}, fart() {}, say() {}, music() {} };
+  const impacts = FF.impactFrames && FF.cels.register('impact', FF.impactFrames, { optional: true });
 
   // ---------- sprites: chunky hand-pixelled-looking puffs ----------
   const SPR = {};
@@ -35,7 +36,6 @@
     SPR.dark = puffSprite(['#112200', '#446611', '#779922', '#334400'], 77);
     SPR.glow = glowSprite(['rgba(119,187,34,0.4)', 'rgba(187,238,68,0.75)', '#ffffdd']);
     SPR.hot = glowSprite(['rgba(255,170,34,0.45)', 'rgba(255,221,85,0.8)', '#ffffff']);
-    SPR.blue = glowSprite(['rgba(68,136,255,0.45)', 'rgba(153,204,255,0.8)', '#ffffff']);
   }
   const snap = (v) => Math.round(v / 3) * 3;
   const view = () => FF.view || { x0: 0, w: W + 3 }; // the visible strip in game units; wider than 1280 on wide screens
@@ -63,9 +63,9 @@
   }
   function ring(x, y, r, gr, col, max, lw) { parts.push({ t: 'ring', x: x, y: y, r: r, gr: gr, col: col, life: 0, max: max || 14, lw: lw || 5 }); }
   function star(x, y, r, col) { parts.push({ t: 'star', x: x, y: y, r: r, life: 0, max: 7, rot: rnd(0, 6), col: col }); }
-  function word(txt, x, y, size, col) {
+  function word(txt, x, y, size, col, behind = false) {
     if (!txt) return;
-    parts.push({ t: 'word', txt: txt, x: Math.max(90, Math.min(W - 90, x)), y: Math.max(140, y), vy: -1.1, life: 0, max: 46 + size * 0.3, rot: rnd(-0.22, 0.22), size: size, col: col || '#d8f24a' });
+    parts.push({ t: 'word', txt: txt, x: Math.max(90, Math.min(W - 90, x)), y: Math.max(140, y), vy: -1.1, life: 0, max: 46 + size * 0.3, rot: rnd(-0.22, 0.22), size: size, col: col || '#d8f24a', behind });
   }
 
   function updateParts() {
@@ -89,6 +89,11 @@
         if (r < 3) continue;
         c.globalAlpha = p.a < 0.5 ? p.a * 1.6 : 1;
         c.drawImage(p.s, snap(p.x - r), snap(p.y - r), snap(r * 2), snap(r * 2));
+      } else if (p.t === 'contact') {
+        // A one-tick flash opens into a hollow burst while the body holds.
+        const key = p.life < 2 ? 0 : p.life < 5 ? 1 : p.life < 8 ? 2 : 3;
+        c.globalAlpha = key === 3 ? .8 : 1;
+        impacts.effect(c, 'contact', (p.row + key) * 2, p.x, p.y, p.rot, p.size, p.size * p.dir);
       } else if (p.t === 'spark') {
         c.globalAlpha = 1; c.fillStyle = u > 0.6 ? '#ff8811' : p.col;
         c.fillRect(snap(p.x) - 3, snap(p.y) - 3, 6, 6); c.fillRect(snap(p.x - p.vx * 1.2), snap(p.y - p.vy * 1.2), 3, 3);
@@ -104,14 +109,16 @@
     }
     c.globalAlpha = 1;
   }
-  function drawWords(c, pan = 0) {
+  function drawWords(c, pan = 0, behind = false) {
     for (let i = 0; i < parts.length; i++) {
-      const p = parts[i]; if (p.t !== 'word') continue;
+      const p = parts[i]; if (p.t !== 'word' || p.behind !== behind) continue;
       const u = p.life / p.max, pop = p.life < 5 ? 0.6 + p.life / 5 * 0.6 : p.life < 9 ? 1.2 - (p.life - 5) / 4 * 0.2 : 1;
       if (u > 0.85 && (p.life & 1)) continue; // blink out
       const k = p.size < 40 ? 1 : (p.size < 62 || p.txt.length > 10) ? 2 : 3;
       const edge = FF.font.width(p.txt, k) * pop / 2 + 18;
-      const x = Math.max(edge - pan, Math.min(W - edge - pan, p.x));
+      // Keep comic lettering between the combo counters as a string builds.
+      const inset = behind ? Math.min(W / 2, edge + 282) : edge;
+      const x = Math.max(inset - pan, Math.min(W - inset - pan, p.x));
       c.save(); c.translate(snap(x), snap(p.y)); c.rotate(p.rot); c.scale(pop, pop);
       FF.font.draw(c, p.txt, 3 * k, 3 * k + 10 * k, k, INK, INK, 'center');
       FF.font.draw(c, p.txt, 0, 10 * k, k, p.col === '#d8f24a' ? ['#ffffcc', '#eeff66', '#ccee33', '#aacc22'] : p.col, '#113300', 'center');
@@ -136,26 +143,32 @@
           x = origin.x; y = origin.y; dx = e.dir; dy = 0;
         } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
-        const rex = CH[S.f[e.i].ch].id === 'rex';
-        if (rex && sz) {
+        if (A.art && sz) {
           sparks(x, y, 5 + sz, '#efff8e', 7);
         } else gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
         if (sz >= 3) { ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6); fx.shake = Math.max(fx.shake, sz * 2.2); }
         if (e.down) dust(x, GY, 8, 5);
         if (actors.some(actor => actor.art)) {
-          const offset = e.down ? (x < W / 2 ? 336 : -336) : dx * (sz > 3 ? 225 : 102);
-          word(e.w, x + offset, sz === 0 ? 295 : 237, sz === 0 ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a');
+          const rising = S.f[e.i].vy < 0;
+          const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
+          const compact = sz === 0 || (rising && e.w?.length > 9);
+          const labelX = rising && compact ? (x < W / 2 ? W - 210 : 210) : x + offset;
+          word(e.w, labelX, sz === 0 ? 270 : rising ? 186 : 222, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true);
         } else word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
       case 'pressure': au.sfx('pressure', { pan: 0.6 * (2 * S.f[e.i].x / W - 1) }); break;
       case 'hit': {
-        if (e.blk) { star(e.x, e.y, 26, '#bfe3ff'); sparks(e.x, e.y, 6, '#cfe9ff', 8); c2glow(e.x, e.y, 'blue'); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
         const p = e.p;
-        star(e.x, e.y, 26 + p * 2.2, '#fff6c0'); ring(e.x, e.y, 8, 4 + p * 0.3, '#ffe27a', 12, 5);
-        sparks(e.x, e.y, 6 + Math.min(14, p), '#ffd75a', 9 + p * 0.5);
-        if (e.sp) gas(e.x, e.y, 0, -0.5, 6 + Math.min(16, p), { sp: 6, r: 22 });
+        const size = e.blk ? .8 : .7 + Math.min(22, p) * .022;
+        if (impacts?.ready) {
+          parts.push({ t: 'contact', x: e.x, y: e.y, dir: e.dir, row: e.blk ? 4 : 0, size,
+            rot: rnd(-.16, .16), life: 0, max: 11 });
+        } else star(e.x, e.y, size * 42, e.blk ? '#88cfff' : '#ffca44');
+        if (e.blk) { sparks(e.x, e.y, 4, '#cfe9ff', 8); au.sfx('block'); fx.shake = Math.max(fx.shake, 2); break; }
+        sparks(e.x, e.y, 4 + Math.min(8, p), '#ffd75a', 9 + p * 0.5);
+        if (e.sp) gas(e.x, e.y, 0, -0.5, 6, { sp: 6, r: 14, life: 20 });
         fx.shake = Math.max(fx.shake, 3 + p * 0.45);
         if (e.sup && p >= 12) fx.flash = 0.5;
         au.sfx('hit', { p: p });
@@ -174,7 +187,7 @@
         star(e.x, e.y, e.h / 2, '#fff2aa'); sparks(e.x, e.y, 22, '#ff9e48', 10);
         ring(e.x, e.y, e.w / 2, 3, 'rgba(255,170,60,0.9)', 14, 7);
         fx.shake = Math.max(fx.shake, 8); au.sfx('boom'); break;
-      case 'puff': gas(e.x, e.y, 0, -0.3, 6 * e.sz, { sp: 5, r: 16 + e.sz * 5 }); ring(e.x, e.y, 6, 5, 'rgba(210,240,90,0.8)', 12, 4); au.sfx('puff'); break;
+      case 'puff': gas(e.x, e.y, 0, -0.3, 3 * e.sz, { sp: 5, r: 10 + e.sz * 3, life: 21 }); ring(e.x, e.y, 6, 5, 'rgba(210,240,90,0.8)', 12, 4); au.sfx('puff'); break;
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
         star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
       case 'slam': dust(e.x, GY, 18, 9); parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)', life: 0, max: 16, lw: 7, flat: 0.25 }); fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam'); break;
@@ -200,15 +213,16 @@
       }
     }
   }
-  function c2glow(x, y, k) { parts.push({ t: 'gas', s: SPR[k], x: x, y: y, vx: 0, vy: 0, r: 40, gr: 3, life: 0, max: 8, rot: 0, vr: 0, a: 0.9 }); }
   function banner(txt, sub, max, style) { fx.banner = { txt: txt, sub: sub, t: 0, max: max, style: style }; }
 
   // continuous emissions (jets, charge-ups, trails)
-  const TRAIL = { rex_ss: [8, 26, 2], rex_sd: [6, 24, 2], vip_ss: [6, 24, 2], vip_sd: [6, 34, 1], kir_ss: [6, 24, 2], kir_sd: [8, 17, 3], kir_sx: [10, 78, 2], tit_ss: [12, 30, 1], rex_sx: [8, 30, 1], tit_sx: [6, 54, 1],
+  const TRAIL = { rex_ss: [8, 26, 2], rex_sd: [6, 24, 2], vip_ss: [6, 24, 2], vip_sd: [6, 34, 1], kir_ss: [6, 24, 2], kir_sd: [8, 17, 3], kir_sx: [10, 78, 2], tit_ss: [12, 30, 1], rex_sx: [8, 30, 1],
     rex_sn: [10, 20, 1], tit_sn: [12, 24, 1] };
-  function rexShot(S, p) {
+  // A reflection changes who can deal damage but keeps the original artwork.
+  function projectileArt(S, p) {
     const source = p.source === 0 || p.source === 1 ? p.source : p.o;
-    return (p.k === 'ball' || p.k === 'beam') && CH[S.f[source].ch].id === 'rex';
+    const art = FF.cels.get(CH[S.f[source].ch].id);
+    return art?.ready && typeof art.projectiles?.[p.k] === 'function' ? art : null;
   }
   function update(S, actors) {
     fx.tick++;
@@ -234,14 +248,9 @@
             const down = f.mv === 'rex_sd';
             gas(A.butt.x - f.f * (down ? 32 : 110), down ? GY - 12 : A.butt.y, down ? 0 : -f.f, 0, 1, { sp: 3, r: 15, life: 22 });
           }
-        } else if (tr && f.t >= tr[0] && f.t <= tr[1] && A.butt) {
-          const big = move === 'tit_sx' || move === 'rex_sx';
-          gas(A.butt.x, A.butt.y, A.buttDir.x, A.buttDir.y + 0.2, tr[2], { sp: big ? 2 : 5, r: big ? 12 : 16, life: 26 });
+        } else if (!A.art && tr && f.t >= tr[0] && f.t <= tr[1] && A.butt) {
+          gas(A.butt.x, A.butt.y, A.buttDir.x, A.buttDir.y + 0.2, tr[2], { sp: 5, r: 16, life: 26 });
           if (move === 'kir_sd' || move === 'rex_sd' || move === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
-        }
-        if (M[f.mv].blade && f.t >= M[f.mv].blade[0] && f.t <= M[f.mv].blade[1] && fx.tick % 2 === 0 && A.butt) {
-          const L = M[f.mv].big ? 250 : 120, sc = CH[f.ch].sc;
-          gas(A.butt.x + A.buttDir.x * L * sc * 0.8, A.butt.y + A.buttDir.y * L * sc * 0.8 - 20, 0, 0, 1, { sp: 1, r: 14, life: 20 });
         }
       }
       if (f.mt >= 100 && fx.tick % 9 === 0 && A.butt && (!A.art || f.st === 'idle')) gas(A.butt.x, A.butt.y, rnd(-0.3, 0.3), -1, 1, { sp: 1.8, r: 9, life: 22, grow: 0.3 });
@@ -249,16 +258,19 @@
     // projectile trails
     for (let n = 0; n < S.pr.length; n++) {
       const p = S.pr[n];
-      if (rexShot(S, p)) {
+      if (projectileArt(S, p)) {
         if (p.k === 'beam') fx.shake = Math.max(fx.shake, 4);
+        if (p.k === 'nuke') {
+          fx.shake = Math.max(fx.shake, 14);
+          if (p.t === 2) fx.flash = 1;
+        }
         continue;
       }
       if ((p.k === 'ball' || p.k === 'fog') && fx.tick % 2 === 0) gas(p.x - p.vx * 2, p.y + rnd(-10, 10), -Math.sign(p.vx), 0, 1, { sp: 2, r: p.k === 'fog' ? 30 : 18, life: 26, dark: p.k === 'fog' && Math.random() < 0.5 });
-      else if (p.k === 'shot' || p.k === 'wave') { if (fx.tick % 2 === 0) gas(p.x - p.vx, p.y + rnd(-p.h * 0.3, p.h * 0.3), -Math.sign(p.vx), 0, 1, { sp: 1.5, r: 10, life: 16 }); }
+      else if (p.k === 'shot') { if (fx.tick % 2 === 0) gas(p.x - p.vx, p.y + rnd(-p.h * 0.3, p.h * 0.3), -Math.sign(p.vx), 0, 1, { sp: 1.5, r: 10, life: 16 }); }
       else if (p.k === 'nade' || p.k === 'bomb') { if (fx.tick % 2 === 0) gas(p.x, p.y - 8, 0, -1, 1, { sp: 1, r: 8, life: 18 }); }
       else if (p.k === 'beam') { for (let k = 0; k < 4; k++) gas(p.x + rnd(-p.w / 2, p.w / 2), p.y + rnd(-40, 40), p.vx, 0, 1, { sp: 9, r: 24, life: 18 }); fx.shake = Math.max(fx.shake, 4); }
       else if (p.k === 'quake') { dust(p.x, GY, 1, 3); gas(p.x, GY - 16, 0, -1, 1, { sp: 3, r: 16, life: 18 }); }
-      else if (p.k === 'nuke') { const r = p.w / 2; for (let k = 0; k < 8; k++) { const a = rnd(Math.PI, Math.PI * 2); gas(p.x + Math.cos(a) * r, GY + Math.sin(a) * r * 0.75, Math.cos(a), Math.sin(a), 1, { sp: 5, r: 34, life: 40, dark: k % 3 === 0 }); } fx.shake = Math.max(fx.shake, 14); if (p.t === 2) fx.flash = 1; }
     }
   }
 
@@ -418,19 +430,13 @@
     initSprites();
     const T = fx.tick;
     for (let n = 0; n < S.pr.length; n++) {
-      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink';
+      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink' || p.k === 'nuke';
       if ((layer === 0) !== back) continue;
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();
-      if (rexShot(S, p)) {
-        if (p.k === 'ball') {
-          const k = Math.min(1, .45 + p.t / 8);
-          FF.rex.effect(c, 'orb', p.t, p.x, p.y, 0, k, k * dir);
-        } else {
-          const k = Math.min(1, .32 + p.t / 4, p.life / 6);
-          const start = p.x - dir * p.w / 2;
-          FF.rex.effect(c, 'beam', p.t, start, p.y, 0, k * 1.22, dir * 2.7);
-        }
+      const art = projectileArt(S, p);
+      if (art) {
+        art.projectiles[p.k](c, p, art);
         c.restore();
         continue;
       }
@@ -453,15 +459,6 @@
               c.fillStyle = '#1c2606'; c.beginPath(); c.arc(ex + dir * 3, ey + 3, 3.2, 0, 7); c.fill(); c.fillStyle = '#f6ffb0';
             }
             c.beginPath(); c.moveTo(p.x + dir * 6, p.y + 22); c.quadraticCurveTo(p.x + dir * 28, p.y + 10, p.x + dir * 50, p.y + 24); c.lineWidth = 4; c.stroke();
-          }
-          break;
-        }
-        case 'wave': {
-          c.translate(snap(p.x), snap(p.y)); c.scale(dir, 1);
-          for (let pass = 0; pass < 3; pass++) {
-            const k = [1.3, 1, 0.55][pass];
-            c.fillStyle = ['#335511', '#bbee33', '#ffffdd'][pass];
-            c.beginPath(); c.moveTo(-10, -62 * k); c.quadraticCurveTo(46 * k, 0, -10, 62 * k); c.quadraticCurveTo(14 * k, 0, -10, -62 * k); c.fill();
           }
           break;
         }
@@ -520,15 +517,6 @@
           c.drawImage(SPR.glow, x0 - 110, p.y - 110, 220, 220);
           c.globalCompositeOperation = 'source-over';
           for (let k = 0; k < 14; k++) { const xx = x0 + dir * ((k * 83 + T * 31) % p.w), R = 44; c.globalAlpha = 0.5; c.drawImage(SPR.gas[k % 4], xx - R, p.y + Math.sin(k * 1.7 + T * 0.5) * hh * 0.9 - R, R * 2, R * 2); }
-          break;
-        }
-        case 'nuke': {
-          const r = p.w / 2, u = p.t / 34;
-          c.globalCompositeOperation = 'lighter';
-          const g = c.createRadialGradient(p.x, GY, r * 0.2, p.x, GY, r + 1);
-          g.addColorStop(0, 'rgba(255,255,230,' + (0.9 * (1 - u)) + ')'); g.addColorStop(0.7, 'rgba(180,235,60,' + (0.6 * (1 - u * 0.6)) + ')'); g.addColorStop(1, 'rgba(90,150,20,0)');
-          c.fillStyle = g; c.beginPath(); c.ellipse(p.x, GY, r, r * 0.78, 0, Math.PI, 0); c.fill();
-          c.strokeStyle = 'rgba(240,255,170,' + (1 - u) + ')'; c.lineWidth = 10; c.beginPath(); c.ellipse(p.x, GY, r, r * 0.78, 0, Math.PI, 0); c.stroke();
           break;
         }
       }
@@ -622,15 +610,19 @@
     const b = fx.banner; if (!b) return;
     const t = b.t, u = t / b.max;
     if (u > 0.9 && (t & 1)) return;
-    const k = b.txt.length <= 7 ? 6 : b.txt.length <= 16 ? 4 : 3;
-    const sw = snap(Math.min(1, t / 7) * (view().w + 6));
-    c.fillStyle = 'rgba(17,0,17,0.72)'; c.fillRect(640 - sw / 2, 174, sw, 144);
-    c.fillStyle = b.style === 'ko' ? '#ff4422' : '#bbff33'; c.fillRect(640 - sw / 2, 174, sw, 6); c.fillRect(640 - sw / 2, 312, sw, 6);
-    const sc = t < 8 ? 2.5 - (t / 8) * 1.5 : 1;
-    c.save(); c.translate(640, 246); c.scale(sc, sc);
-    bigText(c, b.txt, 0, snap(7 * k * 1.5 + 3), k, b.style);
+    // Leave the space below the nameplates for the call and keep the
+    // full opening and victory poses visible, even during the first beat.
+    const k = b.sub || b.txt.length > 12 ? 3 : 4;
+    const impact = Math.max(0, 1 - t / 8) ** 2;
+    const sw = snap((1 - impact) * (view().w + 6));
+    c.fillStyle = 'rgba(17,0,17,0.76)'; c.fillRect(640 - sw / 2, 120, sw, 138);
+    c.fillStyle = b.style === 'ko' ? '#ff4422' : '#bbff33';
+    c.fillRect(640 - sw / 2, 120, sw, 3); c.fillRect(640 - sw / 2, 255, sw, 3);
+    c.save(); c.translate(640, b.sub ? 171 : 189);
+    c.scale(1 + impact * .16, 1 + impact * .08);
+    bigText(c, b.txt, 0, 9 * k, k, b.style);
     c.restore();
-    if (b.sub && t > 12) txt(c, b.sub, 640, 360, 26, GRAD.gas, 'center');
+    if (b.sub && t > 7) txt(c, b.sub, 640, 246, 26, GRAD.gas, 'center');
   }
 
   // super-move freeze: lights down, speed lines, move name

@@ -53,6 +53,12 @@ function run(S, frames, opponent = 0) {
   for (let t = 0; t < frames; t++) step(S, 0, opponent);
   return S;
 }
+for (const [id, input, height] of [['gas', B.S, 47.5], ['tit', B.D | B.S, 23]]) {
+  const shot = run(signature(id, 370, input), 60);
+  const impact = shot.ev.find(e => e.k === 'hit');
+  assert.equal(impact?.y, FF.sim.GY - height, id + ' ground impact should flash where the projectile meets the legs');
+  assert.equal(impact.dir, 1, id + ' sparks should follow projectile travel');
+}
 const swap = run(signature('sku'), 16);
 assert(swap.f[0].x > swap.f[1].x && swap.f[0].f === -1);
 const trap = run(signature('hon', 170), 40);

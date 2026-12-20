@@ -6,34 +6,65 @@
     return { clip, number, dx, lift };
   }
 
+  // Snapshots from a peer can omit this presentation hint.
+  function hitReaction(f, bodyLimit) {
+    const impact = f.reaction;
+    if (impact?.escape === true) return 'escape';
+    return Number.isFinite(impact?.height) && impact.height < bodyLimit ? 'body' : 'high';
+  }
+
   // Key = [first tick, drawing, horizontal correction?, lift?]. Numbering is
   // one-based within the packed clip. Negative numbers turn one drawing over.
   function sheet(name, keys) {
-    const poses = keys.map(([tick, number, x, y]) => [tick, cel(name, number, x, y)]);
+    return sequence(keys.map(([tick, ...drawing]) => [tick, name, ...drawing]));
+  }
+
+  // Mixed sheets include the clip name between the tick and cel number.
+  function sequence(keys) {
+    const poses = keys.map(([tick, ...drawing]) => [tick, cel(...drawing)]);
     return t => {
       for (let i = poses.length - 1; i > 0; i--) if (t >= poses[i][0]) return poses[i][1];
       return poses[0][1];
     };
   }
 
+  async function decode(id, src) {
+    // Decode embedded WebP bytes once. Loading the data URL into an Image
+    // first adds a second full-size decode on some canvas implementations.
+    const prefix = 'data:image/webp;base64,';
+    if (src.startsWith(prefix) && Uint8Array.fromBase64 && typeof createImageBitmap === 'function') {
+      const bytes = Uint8Array.fromBase64(src.slice(prefix.length));
+      return createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    }
+    // Draft previews use blob URLs. Older browsers can still draw the Image.
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(Error('Failed to load the ' + id + ' atlas'));
+      img.src = src;
+    });
+    return typeof createImageBitmap === 'function' ? createImageBitmap(image) : image;
+  }
+
   function register(id, frames, actions) {
     let atlas, loading;
     function load() {
-      if (loading) return loading;
-      loading = new Promise((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(Error('Failed to load the ' + id + ' atlas'));
-        image.src = frames.src || id + '.webp';
-      }).then(async image => {
-        // Make the canvas-ready texture before the combat clock starts. Some
-        // browsers decode an HTML image again when first drawn on the CPU.
-        atlas = typeof createImageBitmap === 'function' ? await createImageBitmap(image) : image;
+      if (!loading) loading = decode(id, frames.src || id + '.webp').then(image => {
+        atlas = image;
+      }, cause => {
+        const error = new Error('Failed to decode the ' + id + ' atlas', { cause });
+        if (!actions.optional) throw error;
+        console.warn(error);
       });
       return loading;
     }
     // Keep one backing texture. Mirror matches cache only the drawings in use.
     const alternate = new Map();
+    function dispose() {
+      atlas?.close?.();
+      alternate.clear();
+      atlas = loading = null;
+    }
     function recolor(rect) {
       if (alternate.has(rect)) return alternate.get(rect);
       const [x, y, w, h] = rect;
@@ -78,11 +109,21 @@
       c.restore();
     }
 
-    const art = { ...actions, draw, effect, load, get ready() { return !!atlas; } };
+    const art = { ...actions, draw, effect, load, dispose, get ready() { return !!atlas; } };
     artists.set(id, art);
     return art;
   }
 
-  FF.cels = { cel, sheet, register, get: id => artists.get(id),
-    load: () => Promise.all([...artists.values()].map(art => art.load())) };
+  async function load(ids = artists.keys()) {
+    // Wait for late decoders too, so no texture can arrive after cleanup.
+    const batch = Array.from(ids, id => artists.get(id));
+    const results = await Promise.allSettled(batch.map(art => art.load()));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) {
+      for (const art of batch) art.dispose();
+      throw failed.reason;
+    }
+  }
+  FF.cels = { cel, sheet, sequence, hitReaction, register, load, get: id => artists.get(id),
+    get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();

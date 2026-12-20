@@ -46,6 +46,97 @@ test('the impact drawing holds through hit stop, then the buffered cross connect
   assert.notDeepEqual(actors[0].pose, contact);
 });
 
+test('a standing normal preserves the incoming guard on its first tick', () => {
+  for (const [input, move] of [[B.P, 'jab'], [B.K, 'kick']]) {
+    const { red, actors, step } = match();
+    for (let tick = 0; tick < 25; tick++) step();
+    const guard = actors[0].pose;
+    step(input);
+    assert.equal(red.mv, move);
+    assert.deepEqual(actors[0].pose, guard);
+    step();
+    assert.notDeepEqual(actors[0].pose, guard);
+  }
+});
+
+test('late cancels carry the recovered glove through the next move without a second strike', () => {
+  for (const [input, move] of [[B.P, 'jab2'], [B.K, 'kick']]) {
+    const { red, actors, step } = match(120);
+    step(B.P);
+    for (let i = 0; i < 16; i++) step();
+    assert.equal(red.mv, 'jab');
+    assert.equal(red.t, 12);
+    const retracted = actors[0].pose;
+    step(input);
+    assert.equal(red.mv, move);
+    assert.deepEqual(actors[0].pose, retracted);
+  }
+});
+
+test('a standing kick holds the rear plant in street space until the front shoe lands', () => {
+  for (const side of [0, 1]) {
+    const { state, actors, step } = match();
+    const fighter = state.f[side], start = fighter.x;
+    for (let tick = 0; tick <= 22; tick++) {
+      step(!side && !tick ? B.K : 0, side && !tick ? B.K : 0);
+      assert.equal(fighter.mv, 'kick');
+      const root = fighter.x + fighter.f * actors[side].pose.dx;
+      assert.equal(root, tick < 22 ? start : fighter.x, 'side ' + side + ', tick ' + tick);
+    }
+    assert.ok((fighter.x - start) * fighter.f > 14);
+  }
+});
+
+test('a reversal midway through a shuffle keeps the supporting shoe fixed', () => {
+  for (const side of [0, 1]) {
+    const { state, actors, step } = match();
+    const f = state.f[side];
+    const direction = forward => {
+      const input = forward === (side === 0) ? B.R : B.L;
+      step(side ? 0 : input, side ? input : 0);
+    };
+    step();
+    for (let i = 0; i < 9; i++) direction(true);
+    const stride = actors[side].pose, plant = f.x + f.f * stride.dx;
+    direction(false);
+    const reverse = actors[side].pose;
+    assert.equal(f.st, 'walk');
+    assert.equal(reverse.clip, stride.clip);
+    assert.equal(reverse.number, stride.number);
+    assert.equal(f.x + f.f * reverse.dx, plant);
+  }
+});
+
+test('a dash holds each planted drawing still as the fighter advances or reaches a wall', () => {
+  for (const atWall of [true, false]) {
+    const { red, blue, actors, step } = match();
+    if (atWall) { blue.x = sim.XR; red.x = blue.x - 180; }
+    step(B.R);
+    step();
+    let plant;
+    for (let tick = 0; tick <= 10; tick++) {
+      step(tick ? 0 : B.R);
+      assert.equal(red.st, 'dash');
+      const x = red.x + actors[0].pose.dx;
+      if (tick === 0 || tick === 2 || tick === 8) plant = x;
+      if (tick < 4 || tick >= 8) assert.equal(x, plant);
+    }
+  }
+});
+
+test('landing behind the opponent carries the landing pose across the facing change', () => {
+  const { red, blue, actors, step } = match(155);
+  step(B.U | B.R);
+  for (let n = 0; n < 70 && red.st === 'jump'; n++) step();
+  assert.ok(red.x > blue.x, 'Rex must land on the other side');
+  const pose = actors[0].pose, face = red.f;
+  step();
+  const turning = actors[0].pose;
+  assert.equal(red.f, -face);
+  assert.equal(turning.clip, pose.clip);
+  assert.equal(red.f * turning.number, face * pose.number);
+});
+
 test('a frozen grab loads into the throw, while a miss and escape have separate recoveries', () => {
   const success = match(100), escape = match(100), miss = match();
   for (const duel of [success, escape, miss]) {
@@ -69,6 +160,28 @@ test('a frozen grab loads into the throw, while a miss and escape have separate 
   assert.notDeepEqual(success.actors[0].pose, miss.actors[0].pose);
 });
 
+test('a close or extended grab pulls the same two gloves together from either side', () => {
+  const roots = [];
+  for (const gap of [96, 129]) for (const side of [0, 1]) {
+    const { state, actors, step } = match(gap);
+    const grab = B.P | B.K;
+    step(side ? 0 : grab, side ? grab : 0);
+    for (let i = 0; i < 8; i++) step();
+    assert.equal(state.grab.i, side);
+    const first = actors[1 - side].pose;
+    const separation = () => {
+      const [a, b] = state.f.map((f, i) => f.x + actors[i].pose.dx * f.f);
+      return Math.round(b - a);
+    };
+    const contact = separation();
+    for (let i = 0; i < 4; i++) step();
+    assert.notDeepEqual(actors[1 - side].pose, first, 'the defender strains against the hold');
+    assert.equal(separation(), contact);
+    roots.push(contact);
+  }
+  assert.equal(new Set(roots).size, 1);
+});
+
 test('Cannon attaches effects to the release drawing before recoil on both sides', () => {
   for (const side of [0, 1]) {
     const { state, actors, step } = match();
@@ -84,6 +197,28 @@ test('Cannon attaches effects to the release drawing before recoil on both sides
     const ball = state.pr[0];
     assert.ok(Math.hypot(origin.x - ball.x, origin.y - ball.y) <= ball.w / 2, 'projectile touches emission point');
   }
+});
+
+test('Megaton Blast relaxes after the final hit while a missed beam is still firing', () => {
+  const hit = match(120), miss = match(120);
+  for (const duel of [hit, miss]) {
+    const { red, state, actors, step } = duel;
+    red.mt = 100;
+    step(B.X);
+    for (let i = 0; i < 160 && red.t < 73; i++) {
+      step(0, duel === miss && !red.t ? B.U | B.L : 0);
+      if (red.t === 31) {
+        const beam = state.pr[0];
+        assert.equal(beam.k, 'beam');
+        const origin = beam.x - red.f * beam.w / 2;
+        assert.ok(Math.hypot(origin - actors[0].butt.x, beam.y - actors[0].butt.y) < 4);
+      }
+    }
+    assert.equal(red.t, 73);
+  }
+  assert.equal(hit.state.pr.length, 0);
+  assert.equal(miss.state.pr[0].k, 'beam');
+  assert.notDeepEqual(hit.actors[0].pose, miss.actors[0].pose);
 });
 
 test('landing recovery can be interrupted immediately and a held low guard stays low', () => {

@@ -112,46 +112,76 @@
     return accept => finish?.(accept);
   }
 
-  // Run real inputs against Rex. A new match clears history, afterimages,
+  // Run real combat inputs. A new match clears history, afterimages,
   // projectiles and the input buffer between takes.
-  function play({ game, sim, stages }, ch, slot) {
+  function play({ game, sim, cpu, stages }, ch, slot) {
     const fighter = sim.CH[ch], left = q.has('left');
     const toward = left ? 'A' : 'D', away = left ? 'D' : 'A';
+    const opponent = sim.CH.findIndex(c => c.id === (q.get('opponent') || 'rex'));
+    if (opponent < 0) throw Error('Unknown opponent');
+    const guard = q.get('guard');
+    if (guard && guard !== 'high' && guard !== 'low') throw Error('Expected guard=high or guard=low');
+    const round = slot === 'round';
+    const seeds = (q.get('seeds') || '1,2').split(',');
+    if (round && (seeds.length !== 2 || seeds.some(n => !/^\d+$/.test(n) || Number(n) > 0xffffffff))) {
+      throw Error('Expected two unsigned 32-bit CPU seeds, for example seeds=1,2');
+    }
+    if (round && guard) throw Error('Use guard with a single move or a string');
+    // Same random sequence as test/cpu-benchmark.js, one stream per player.
+    function seeded(seed) {
+      return () => {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      };
+    }
+    let players;
+    // Each entry is [first simulation tick, ticks held, simultaneous keys].
+    const tap = (keys, tick = 0, ticks = 4) => [tick, ticks, keys];
     const actions = new Map(Object.entries({
-      idle: '', basics: '', chain: '', walk: toward, retreat: away, jump: 'W', crouch: 'S',
-      jab: 'F', kick: 'G', cp: 'SF', sweep: 'SG', sn: 'H', ss: toward + 'H', sd: 'SH', sx: 'T'
+      round: [], idle: [], walk: [tap(toward, 0, 48)], retreat: [tap(away, 0, 48)],
+      dash: [tap(toward, 0, 2), tap(toward, 5, 2)], jump: [tap('W')], crouch: [tap('S', 0, 48)],
+      basics: [tap('F', 60, 6), tap('G', 100, 6)], chain: [tap('F', 60, 6), tap('G', 66, 6)],
+      combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
+      jab: [tap('F')], jab2: [tap('F'), tap('F', 6)], kick: [tap('G')],
+      cp: [tap('SF')], sweep: [tap('SG')], jp: [tap('W'), tap('F', 24)], jk: [tap('W'), tap('G', 24)],
+      sn: [tap('H')], ss: [tap(toward + 'H')], sd: [tap('SH')], sx: [tap('T')]
     }));
-    if (fighter.mv.sb) actions.set('sb', away + 'H');
+    if (fighter.mv.sb) actions.set('sb', [tap(away + 'H')]);
     if (fighter.id === 'rex') {
-      actions.set('rex_overhead', toward + 'G');
-      actions.set('rex_throw', 'FG');
+      actions.set('rex_overhead', [tap(toward + 'G')]);
+      actions.set('rex_throw', [tap('FG')]);
+      actions.set('backdash', [tap(away, 0, 2), tap(away, 5, 2)]);
     }
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
+    const inputs = actions.get(slot);
     const move = sim.M[fighter.mv[slot] || slot];
-    const pair = slot === 'basics' || slot === 'chain';
-    const kickAt = slot === 'chain' ? 66 : 100;
-    const defaultGap = move?.hit || move?.grabAt ? 104 : 420;
-    const gap = Number(q.get('gap') ?? (pair ? 140 : defaultGap));
+    const string = ['basics', 'chain', 'combo', 'low'].includes(slot);
+    const defaultGap = round ? 480 : string ? 140 : move?.hit || move?.grabAt ? 104 : 420;
+    const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
-    const duration = pair ? kickAt + 90 : (move?.dur || 70) + (move?.sup ? 125 : 65);
+    const duration = string ? inputs.at(-1)[0] + 90 : (move?.dur || 70) + (move?.sup ? 125 : 65);
     const street = stages.findIndex(scene => scene.id === 'street');
-    const held = ['walk','crouch','retreat'].includes(slot) ? 48 : 4;
     let playing, updateId, interrupted;
 
     // The iframe may run several steps per render. Queue the next keys while
     // still on the simulation clock, including the steps frozen on contact.
     function queueKeys(tick) {
       game.keys.clear();
-      if (pair) {
-        if (tick >= 60 && tick < 66) game.keys.add('KeyF');
-        if (tick >= kickAt && tick < kickAt + 6) game.keys.add('KeyG');
-      } else if (tick < held) {
-        for (const key of actions.get(slot)) game.keys.add('Key' + key);
+      for (const [start, length, keys] of inputs) {
+        if (tick < start || tick >= start + length) continue;
+        for (const key of keys) game.keys.add('Key' + key);
       }
     }
     const step = sim.step;
     sim.step = (state, a, b) => {
       if (state === playing && interrupted) return;
+      if (state === playing && round) {
+        a = players[0](state, 0);
+        b = players[1](state, 1);
+      } else if (state === playing && guard) {
+        b = state.f[1].f > 0 ? sim.B.L : sim.B.R;
+        if (guard === 'low') b |= sim.B.D;
+      }
       step(state, a, b);
       if (state === playing) queueKeys(state.frame);
     };
@@ -166,10 +196,11 @@
 
     function take() {
       interrupted = false;
-      game.startFight(ch, 0, street);
+      game.startFight(ch, opponent, street);
       game.setScreen('fight');
       playing = game.S;
-      game.S.phase = 'fight';
+      if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
+      else playing.phase = 'fight';
       const [a,b] = game.S.f;
       a.f = left ? -1 : 1; b.f = -a.f;
       a.x = 640 - a.f * gap / 2; b.x = 1280 - a.x;
@@ -185,7 +216,7 @@
         return;
       }
       if (game.paused) finishRecording?.(false);
-      else if (interrupted || playing.frame >= duration) {
+      else if (interrupted || (round ? playing.phase === 'ko' && playing.pt >= 226 : playing.frame >= duration)) {
         finishRecording?.(!interrupted);
         return take();
       }

@@ -4,7 +4,7 @@
 
 The goal is an arcade fighter that people learn in a minute, keep playing for the competition, and show their friends because of what happened in a match. The first milestone is two people voluntarily playing ten consecutive rematches with the same two characters on the same stage.
 
-This is a design proposal. The baseline is revision `8921311`. The review applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. The character sheets are concept art. Gameplay changes, animation, modes and targets below describe proposed work.
+The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston and Titan now use whole-body cel animation in matches. Viper and Major Kira still use the skeletal renderer. The roadmap below describes the broader design goals.
 
 [Baseline](#what-works-today) · [Combat](#combat) · [Gas](#gas-as-a-tactical-resource) · [Character art](#character-art-direction) · [Roster](#roster-briefs) · [Presentation](#impact-camera-and-sound) · [Modes](#reasons-to-play-again) · [Delivery](#delivery-order) · [Verification](#verification)
 
@@ -170,11 +170,11 @@ Rex is a pressure fighter who thinks every camera is pointed at him. His swept b
 | Megaton Blast | Spread the feet, fold forward and lock both gloves against the ribs. | Hold the stance through the beam. Straighten slowly and check whether anyone saw it. |
 | Rising Stink | Sink low, coil the torso and lower one glove. | A downward burst launches the uppercut. Let the scarf trail below the fist, then fold the knees for landing. |
 
-Play the [Rex training match on Bean Street](../index.html#bean-street). The [fighter animation guide](fighter-animation.md) covers the source sheets, contact timing, atlas export and checks for the rest of the cast.
+Play the [Rex training match on Bean Street](../index.html#bean-street) or select **Training** to choose both fighters. The [fighter animation guide](fighter-animation.md) covers the source sheets, contact timing, atlas export and checks for the rest of the cast.
 
 #### Sir Gaston | The duelist
 
-Gaston treats a duel as a lesson in etiquette. Hold his chin high and his rear glove behind his back. His hands stay empty. The [lime blade](design/gaston-specials.png) forms from gas at his rear. The silver curls and navy coat tails catch up after a lunge. After victory he straightens his moustache, adjusts his cuffs and bows.
+Gaston treats a duel as a lesson in etiquette. Hold his chin high and his rear glove behind his back. His hands stay empty. The [lime blade](design/gaston-specials.png) forms from gas at his rear. His silver curls and purple coat tails catch up after a lunge. The second Gaston wears a peacock-blue coat. He greets the opponent with a glove adjustment and bows after a win.
 
 #### Viper | The assassin
 
@@ -272,7 +272,7 @@ The current [HUD](../src/fx.js#L510) divides the bar into quarters while regular
 
 Support two independent players on one machine. The [current input path](../src/main.js#L64) merges both keyboard layouts and uses the first pad for solo play. Preserve that convenience in solo mode. In local versus let each side claim a keyboard layout or gamepad. Check simultaneous diagonals, disconnects, remapping, pause ownership and rematches.
 
-Build training from the existing inactive opponent, deterministic steps and snapshots. Include instant position reset, configurable guard and recovery, infinite health and gas, input history, hitbox and hurtbox overlays, frame advantage, combo damage, dummy recording and playback, and fighter-specific challenges. A player should be able to fail a reflection, reset, land it twice and then try the same situation from the other side.
+Training on Bean Street supports any pairing, instant position reset, gas refill, move lists and CPU sparring. Knockouts restart the same matchup. Extend it with configurable guard and recovery, infinite health and gas, input history, hitbox and hurtbox overlays, frame advantage, combo damage, dummy recording and playback, and fighter-specific challenges. A player should be able to fail a reflection, reset, land it twice and then try the same situation from the other side.
 
 ### Arcade mode | The World Gas Championship
 

@@ -1,6 +1,6 @@
 # From model sheet to playable fighter
 
-Start with the [Modern Arcade art direction](game-design.md#character-art-direction) and open **Rex Training** in the [game](../index.html#bean-street). Rex is the reference for rendering quality, timing and integration. Each new fighter gets a different stance, rhythm, attack shapes and recovery.
+Start with the [Modern Arcade art direction](game-design.md#character-art-direction). Open **Training** in the [game](../index.html) to choose both fighters, or open [Rex against Rex](../index.html#bean-street) directly. The game starts silent. Compare the three finished performances on Bean Street. Rex bobs on his toes, Sir Gaston fences with one glove tucked away and Titan carries his weight low under the cape.
 
 **For a new fighter**, start with a looping guard, a jab and a standing kick against Rex on Bean Street. Those three shots test identity, reach and balance on one leg. Keep the fighter in the [draft preview](#audition-a-draft-on-bean-street) while a move is missing. Tackle the character’s signature shot once the basics read at phone size in both directions.
 
@@ -12,20 +12,20 @@ From the repository root run `python3 -m http.server 8000 --bind 127.0.0.1`. Use
 
 1. **Before drawing**, open the [strike measurements](http://127.0.0.1:8000/test/animation.html?fighter=tit&check). Replace `tit` with the fighter’s ID. This runs the simulation against a standing Rex. Record the strike’s height, reach and last starting distance that connects. Check the [Rex reference](http://127.0.0.1:8000/test/animation.html?fighter=rex&check) for comparison.
 2. **After packing the drawings and [registering the controller](#time-the-drawings)**, open [the draft check](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&check). It checks both facings at the closest miss and the farthest hits. The striking limb should reach the end of the orange rectangle. The contact drawing should hold while the game pauses on impact. A simulation-only result means the page found no cel controller.
-3. **Watch the exchange** at normal speed. Compare [Rex](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=basics&gap=155) and [Titan](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=basics&gap=155). With `play=basics`, the fighter breathes for a second, jabs, returns to guard, kicks and settles. Watch [Titan miss from the other side](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=basics&gap=350&left) to see the whole silhouette without hit sparks.
-4. **Keep one take for comparison.** Open [the recorder](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=basics&gap=155&record) or append `&record` to a `play` link. Click **Record take** to restart the sequence. Keep the tab visible, then click **Download take** for a silent clip of the game canvas. Pausing or leaving the fight discards a partial recording. Click **Retry** to start again. If the game loses focus, the replay starts over on resume. Save the URL with the video.
+3. **Watch the exchange** at normal speed. Compare [Rex](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=basics&gap=155) and [Titan](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=basics&gap=155). With `play=basics`, the fighter breathes for a second, jabs, returns to guard, kicks and settles. Watch [Titan miss from the other side](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=basics&gap=350&left) to see the whole silhouette without hit sparks.
+4. **Keep one take for comparison.** Open [the recorder](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=basics&gap=155&record) or append `&record` to a `play` link. Click **Record take** to restart the sequence. Keep the tab visible, then click **Download take** for a silent clip of the game canvas. Pausing or leaving the fight discards a partial recording. Click **Retry** to start again. If the game loses focus, the replay starts over on resume. Save the URL with the video.
 
 ### Titan on Bean Street
 
-Titan’s drawn guard, jab and standing kick are available in the draft preview. Regular matches still use the complete original Titan. The fighter’s **root** is the simulated position between the feet. Measure reach forward from the current root and height up from the foot line. The preview parameter `gap` sets the starting distance between the two roots. All distances use logical game units.
+The examples use the same Titan as a regular match. Add `&draft` to compare a local repack before rebuilding the game. The fighter’s **root** is the simulated position between the feet. Measure reach forward from the current root and height up from the foot line. The preview parameter `gap` sets the starting distance between the two roots. All distances use logical game units.
 
 | Shot | Target for Titan | Replays against Rex |
 | --- | --- | --- |
-| Guard | Open taped hands, broad base, shoulders rising slowly. Watch the cape settle after the chest. | [Inspect at rest](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=idle) |
-| Jab | On ticks 4–7, put the knuckles at +146.2 and 190.4–244.8 above the floor. The root stays still. | [Hit at 185](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=jab&gap=185) · [Miss at 186](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=jab&gap=186&left) |
-| Standing kick | On ticks 8–13, put the boot at +193.8 and 149.6–234.6 above the floor. Track the other sole against the street. | [Hit on 8 at 242](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=kick&gap=242) · [Late hit at 246](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=kick&gap=246&left) · [Miss at 247](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=kick&gap=247) |
+| Guard | Open taped hands, broad base, shoulders rising slowly. Watch the cape settle after the chest. | [Inspect at rest](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=idle) |
+| Jab | On ticks 4–7, put the knuckles at +146.2 and 190.4–244.8 above the floor. The root stays still. | [Hit at 185](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=jab&gap=185) · [Miss at 186](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=jab&gap=186&left) |
+| Standing kick | On ticks 8–13, put the boot at +193.8 and 149.6–234.6 above the floor. Track the other sole against the street. | [Hit on 8 at 242](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=kick&gap=242) · [Late hit at 246](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=kick&gap=246&left) · [Miss at 247](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=kick&gap=247) |
 
-The fourth column of the [draft check](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&check) shows the first active drawing for both strikes. Read across the bottom row from the toe lift through the knee raise, extension, contact, recoil and landing.
+The fourth column of the [packaged strike check](http://127.0.0.1:8000/test/animation.html?fighter=tit&check) shows the first active drawing for both strikes. Read across the bottom row from the toe lift through the knee raise, extension, contact, recoil and landing.
 
 ![Titan’s jab and kick on separate timelines, with the knuckles and boot reaching the outer orange edge](design/titan-contact-check.png)
 
@@ -37,7 +37,7 @@ Titan’s jab reaches `(14 + 72) × 1.7 = 146.2`. Half of Rex’s standing hurtb
 
 **Follow the weight through recovery.** On a miss, watch the rear sole stay put until the front toe touches down on tick 20. At 21 the front foot bears the weight and the rear heel lifts. Track the ball of a raised foot against a mark on the street. The center of its shrinking contact patch will move even when the toe stays put. Follow the head, belt and cape into guard. A sudden jump in all three points to a missing weight transfer.
 
-Inspect [jab startup through return](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&moves=jab&ticks=0,1,3,4,7,8,11,14,15&boxes), [the reversed kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&moves=kick&ticks=0,1,3,5,7,8,13,14&left&boxes) and [the landing](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&moves=kick&ticks=16,18,20,21,23,25,26,28&left&boxes). The page follows the root. Check the support boot in the moving replay too. Test close contact at `gap=110`. Near the boundary, a visible glove can cross clothing outside Rex’s hurtbox. The orange strike box must agree with the striking limb. The hit spark and Rex’s reaction must agree with the simulation.
+Inspect [jab startup through return](http://127.0.0.1:8000/test/animation.html?fighter=tit&moves=jab&ticks=0,1,3,4,7,8,11,14,15&boxes), [the reversed kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&moves=kick&ticks=0,1,3,5,7,8,13,14&left&boxes) and [the landing](http://127.0.0.1:8000/test/animation.html?fighter=tit&moves=kick&ticks=16,18,20,21,23,25,26,28&left&boxes). The page follows the root. Check the support boot in the moving replay too. Test close contact at `gap=110`. Near the boundary, a visible glove can cross clothing outside Rex’s hurtbox. The orange strike box must agree with the striking limb. The hit spark and Rex’s reaction must agree with the simulation.
 
 ## What to reuse
 
@@ -57,7 +57,7 @@ Inspect [jab startup through return](http://127.0.0.1:8000/test/animation.html?f
 | Sir Gaston `gas` | [Turnaround](design/gaston-turnaround.png) · [Face](design/gaston-expressions.png) · [Poses](design/gaston-poses.png) · [Specials](design/gaston-specials.png) | Keep both hands empty. In Crescent Cut the lime gas itself forms the blade at his rear. Show a clear side silhouette and let the coat tails trail. Test the blade on ticks 6–24 and the wave spawned on tick 16. |
 | Viper `vip` | [Turnaround](design/viper-turnaround.png) · [Face](design/viper-expressions.png) · [Poses](design/viper-poses.png) · [Specials](design/viper-specials.png) | Keep a low, still guard. Take Jet Kick from ground to flight and back with the ponytail following late. Check hits on ticks 6–24. Silent But Deadly needs distinct miss and successful ambush sequences. |
 | Major Kira `kir` | [Turnaround](design/kira-turnaround.png) · [Face](design/kira-expressions.png) · [Poses](design/kira-poses.png) · [Specials](design/kira-specials.png) | Preserve the lean muscular build, square shoulders and khaki combat shorts. In Stink Grenade the capsule launches from the back of the shorts on tick 14. Check the muzzle point in both directions. |
-| Titan `tit` | [Turnaround](design/titan-turnaround.png) · [Face](design/titan-expressions.png) · [Poses](design/titan-poses.png) · [Specials](design/titan-specials.png) | Preserve the broad palms, low center of gravity and cape. Prove Bunker Buster’s backward drive from tick 12, then Seismic Toot’s airborne arc, floor impact and recovery. |
+| Titan `tit` | [Turnaround](design/titan-turnaround.png) · [Face](design/titan-expressions.png) · [Poses](design/titan-poses.png) · [Specials](design/titan-specials.png) | Preserve the broad palms, low center of gravity and cape. Lead Bunker Buster with the shoulder from tick 12 and trail the exhaust behind him. Turn away for Fog Bank. Check Seismic Toot’s airborne arc, floor impact and recovery. |
 
 ## Draw the performance
 
@@ -75,12 +75,12 @@ A prompt pattern for a single move follows. Replace every bracketed phrase and g
 
 Use Node and the `cwebp` and `dwebp` commands from libwebp to author art. Playing the game and rebuilding the HTML from a committed atlas only require the existing game and build files.
 
-Store accepted lossless masters in `art/<id>/<clip>.webp`. Keep rejected takes out of the build. The clip name must match the key in `art/<id>/layout.json`. This example imports a new Gaston guard from a transparent PNG and measures Rex for comparison.
+Store accepted lossless masters in `art/<id>/<clip>.webp`. Keep rejected takes out of the build. The clip name must match the key in `art/<id>/layout.json`. For a new fighter, import the first transparent guard and measure Rex for comparison. This example assumes an eight-drawing Viper sheet with four drawings per row.
 
 ```sh
-mkdir -p art/gas
-cwebp -lossless -z 5 idle.png -o art/gas/idle.webp
-node tools/pack-fighter.js --measure art/gas/idle.webp 4 2
+mkdir -p art/vip
+cwebp -lossless -z 5 idle.png -o art/vip/idle.webp
+node tools/pack-fighter.js --measure art/vip/idle.webp 4 2
 node tools/pack-fighter.js --measure art/rex/idle.webp 4 2
 ```
 
@@ -97,7 +97,7 @@ Expect one measured rectangle per drawing. Check the silhouettes over a dark bac
 node tools/pack-fighter.js tit
 ```
 
-The atlas must fit within 4096 × 4096. Check decoded memory as well as file size. Each pixel needs four bytes in RGBA. Rex’s 3,768 × 3,714 atlas takes about 53 MiB decoded. It contains 232 body drawings and 18 effect drawings. Trim unused keys before sacrificing silhouette detail. Measure phone memory as the cast grows.
+The atlas must fit within 4096 × 4096. Check decoded memory as well as file size. Each pixel needs four bytes in RGBA. Titan’s 4,080 × 4,060 atlas has 157 body and 18 effect drawings and uses about 63 MiB when decoded. Count unused keys before reducing silhouette detail. At this size each new fighter adds significant memory even when the compressed file is small. Check startup and the first mirror match on a phone.
 
 The packer reserves the names `density` and `src`. It stages the bitmap and frame file together. The [build check](../tools/fighter-atlas.js) and draft preview verify that the two match. Different fighters can export in parallel. A busy output means another writer has claimed `src/.<id>-packing`. If a crash left that directory behind, confirm the writer has stopped, move the directory aside, repack the fighter from the masters and rebuild both editions.
 
@@ -112,21 +112,31 @@ Use the [local server](#run-the-first-comparison). Open [the Rex draft example](
 | Kira | [Stink Grenade](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sn&gap=420) | Set `meter=0` to check the empty-tank attempt. |
 | Titan | [Bunker Buster](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=ss&gap=270&left) | Use `play=sd` to compare the grounded drive with Seismic Toot. |
 
-1. Pack the guard and normals. Write the controller in `src/<id>.js` using the interface below. A registration takes over the entire fighter. Cover idle, the chosen moves and their recovery. A draft may hold guard on an unexpected state. Restrict draft replays to the authored moves. The special links above use the original roster.
+1. Pack the guard and normals. Write the controller in `src/<id>.js` using the interface below. A registration takes over the entire fighter. Cover idle, the chosen moves and their recovery. A draft may hold guard on an unexpected state. Restrict draft replays to the authored moves. The links above use the latest build.
 2. Add `&draft` to the preview URL. The preview loads the local rectangles, atlas and controller for that fighter into an isolated copy of the game. The game builds stay unchanged. Repack after editing a drawing or its pivot. Reload after changing timing.
 3. Check the release in the [frame viewer](#inspect-a-move) with `&draft`. Review a hit, a miss and a reversed take in motion. Keep rejected sheets and exploratory videos outside the checkout. Save the accepted guard and strike sheets, layout, controller and packed pair. Record the replay URL, difficult ticks and what to inspect in a worked example here, as for Titan.
 4. Expand in groups. Finish walking, stopping, turning, jumping and landing. Then normals and cancels, guard and reactions, knockdown and recovery, specials and effects, entrance and victory. Confirm every group at game speed before adding the fighter to the build.
 
-Use `play=basics`, `idle`, `walk`, `retreat`, `jump`, `crouch`, `jab`, `kick`, `cp`, `sweep` or a special slot. For Rex, `rex_throw` and `rex_overhead` also work. The spacing parameter `gap` takes the distance between fighter roots, from 90 to 1000. Each take starts with enough gas unless you specify `meter`. The viewer uses the game’s normal slot mapping, so moving toward the opponent still works after a side swap.
+The preview plays one action or string in a loop. Set `gap` from 90 to 1000 and use `&left` to reverse the take. Choose `opponent=<id>` for a different matchup or a mirror. Add `guard=high` to hold away or `guard=low` to crouch and hold away. Standing guard walks backward before contact, so start close. Each take starts with enough gas unless you specify `meter`.
+
+| Playback | What to inspect |
+| --- | --- |
+| `idle`, `walk`, `retreat`, `dash`, `jump`, `crouch` | The push into motion, support foot and return to guard. |
+| `jab`, `jab2`, `kick`, `cp`, `sweep`, `jp`, `jk` | The second punch requires the first one to land. Jump punch and jump kick start with a real jump. |
+| `basics`, `chain`, `combo`, `low` | Separate jab and kick, jab into kick, [jab → cross → kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&opponent=gas&play=combo&gap=139) and [crouch punch → sweep](http://127.0.0.1:8000/test/animation.html?fighter=gas&opponent=tit&play=low&gap=120&left). |
+| `sn`, `ss`, `sd`, `sx` | Neutral, side, down and super. Use `sb` where the roster defines an away move. |
+| `backdash`, `rex_throw`, `rex_overhead` | Rex’s moves. Every opponent can escape his grab. |
 
 ## Time the drawings
 
-Start with [Titan’s controller](../src/tit.js) and [layout](../art/tit/layout.json). A move can use several sheets. Titan’s kick has separate drawings for the toe lift, extension, contact and landing. In `src/<id>.js`, register the fighter once. For Titan the call is `FF.cels.register('tit', FF.titFrames, { pose, advance, releaseOrigin })`. Look up the move by `f.mv` while `f.st === 'atk'`. Sample it at `f.t`, which stops on impact. For the first three actions, default to guard and skip effects.
+Start with [Titan’s controller](../src/tit.js) and [layout](../art/tit/layout.json). In `src/<id>.js`, register the fighter once. The minimum for a strike study is `FF.cels.register('tit', FF.titFrames, { pose, advance, releaseOrigin })`, substituting the new ID in both places. Look up the move by `f.mv` while `f.st === 'atk'`. Sample it at `f.t`, which stops on impact. For the first three actions, default to guard and skip effects.
 
-- `pose(f, S, motion)` returns a drawing using `FF.cels.cel` or a sampled `FF.cels.sheet`. It must also work without history for previews. Support idle and victory in the menus.
+- `pose(f, S, motion)` returns a drawing. Use `FF.cels.cel` for one drawing, `sheet` for a sequence from one master, and `sequence` for several masters. Titan’s kick uses `[7, 'kickPass', 1]` followed by `[8, 'kickContact', 1]`. The pose must also work without history for previews. Support idle and victory in the menus.
 - `advance(actor, f, S)` selects the drawing once per combat step and sets `actor.pose` plus the world-space head, hip and gas coordinates. Keep visual history on the actor. Leave the network snapshot untouched.
 - `releaseOrigin(event)` handles emissions with a recorded pre-recoil position. Use the release drawing and the event’s position. Reading the last displayed pose can put a cloud on the wrong side after a pivot.
-- `palette(pixels)` remaps a distinctive material for the second corner. `jet(ctx, actor, f)` draws attached propulsion behind the fighter. Both are optional. Projectiles follow simulation objects in [fx.js](../src/fx.js).
+- `palette(pixels)` remaps a distinctive material for the second corner. Compare both colors during selection, the fight and victory. Preserve skin, white wraps, metal and gold. Check the edges of cloth in motion.
+- `jet(ctx, actor, f)` draws attached effects behind the body. `foreground(ctx, actor, f)` draws the near edge after the body. [Gaston’s Whirlwind](../src/gas.js) clips one painted ellipse into two passes at the same height. Check his coat between them during a turn.
+- `projectiles` maps a projectile kind to a function taking `(ctx, projectile, art)`. In [fx.js](../src/fx.js) a redirected shot keeps the original fighter’s drawing and follows the new velocity. Test it against PU 3000’s Return Code. Titan’s expanding super draws behind him. The traveling quake, Fog Bank and Crescent Cut draw in front.
 
 Measure each attachment from the drawing’s pivot with positive x forward and positive height upward. For pose `p`, a point `[x, height]` lands at `f.x + f.f * (p.dx + Math.sign(p.number) * x)` and `f.y - p.lift - height`. Check the head, hip, seat and emission direction after a flip. For a planted kick, remember the starting x on the actor and set `p.dx` to `(startX - f.x) * f.f` until support changes. Reset the saved position when the move restarts.
 
@@ -134,11 +144,11 @@ Use the 60 Hz simulation tick. A key such as `[4, 4]` starts drawing 4 on tick 4
 
 Start an attack from the top and bottom of the guard loop. Replaying guard drawing 1 for a single tick can make the head pop down and back up. If the first beat is a hold, carry the actual incoming drawing through tick 0.
 
-Check a [jab into kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&play=chain&gap=175) separately. With `play=chain` the kick input arrives during the jab’s hit stop. Follow the extended fist into the kick’s wind-up. For a late cancel on jab ticks 12–14, Titan has already opened his hands. Start from that guard so the fist stays open.
+Check a [jab into kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=chain&gap=175) separately. With `play=chain` the kick input arrives during the jab’s hit stop. Follow the extended fist into the kick’s wind-up. For a late cancel on jab ticks 12–14, Titan has already opened his hands. Start from that guard so the fist stays open.
 
 Rex’s standard guard lasts 48 ticks. In order, the exposures are `8, 5, 3, 2, 3, 4, 7, 4, 2, 3, 4, 3` for `idle 1, idle 2, settle, shift, idle 3, idle 4, idle 5, idle 6, shift, settle, idle 7, idle 8`. Hold weight at the extremes. Pass quickly through the change of direction. Give the next fighter their own rhythm.
 
-Titan takes 52 ticks per breath. In [the guard loop](http://127.0.0.1:8000/test/animation.html?fighter=tit&draft&moves=idle&ticks=0,9,15,22,32,37,43,52), compare ticks 22, 32 and 37. The clasps stay on his shoulders. As his chest starts to drop on 32, the crest of the cape hangs high for five more ticks and the hem swings outward. Check the attachment, crest and hem separately when drawing loose cloth.
+Titan takes 52 ticks per breath. In [the guard loop](http://127.0.0.1:8000/test/animation.html?fighter=tit&moves=idle&ticks=0,9,15,22,32,37,43,52), compare ticks 22, 32 and 37. The clasps stay on his shoulders. As his chest starts to drop on 32, the crest of the cape hangs high for five more ticks and the hem swings outward. Check the attachment, crest and hem separately when drawing loose cloth.
 
 For a walk, use distance travelled in the stage. In Rex’s forward shuffle, the rear foot starts at −71. The lead foot plants at +114. The rear foot lands at +15, exactly one 86-unit stride ahead of its starting point. Each drawing records the supporting shoe’s offset. Subtract that offset and the distance already travelled from the intended plant position. Change support only when both soles touch. Shorten the step if the feet cross or the back knee hitches. Check the stop between every pair of keys and while pushing against a wall.
 
@@ -154,6 +164,18 @@ For a walk, use distance travelled in the stage. In Rex’s forward shuffle, the
 
 The difference between a spawn tick and the displayed tick comes from the simulation updating motion and incrementing `f.t` before the renderer runs. Melee tests already use the incremented value. Never shift every event by one. Check the actual release tick and contact window separately.
 
+### Moving effects and reactions
+
+The approved silhouette determines how the body turns. A legacy `turn` or `spin` range describes a skeletal pose. For [Bunker Buster](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=ss&opponent=rex&gap=270), Titan drives his shoulder toward the opponent and the plume trails from the rear. For [Fog Bank](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sn&gap=347&left) he turns away and looks back. Measure his cape and the emission point separately.
+
+In [Crescent Cut](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=sn&opponent=tit&gap=370), follow the blade down from the seat, overlap the traveling wave for a beat, then let it separate. The spark should appear on the shin. For [Excali-Butt](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=sx&opponent=tit&gap=405&left), check the ascent, the point where the blade crosses the coat, and the tip meeting the ground ahead of the landing boot. Repeat at `gap=900` for a miss.
+
+Compare [Gaston’s three blade paths](http://127.0.0.1:8000/test/animation.html?fighter=gas&moves=sn,ss,sd&ticks=6,9,12,14,16,20&boxes). Read down the rows for Crescent Cut, Butt Blade and Whirlwind. The bottom row shows why a spinning effect needs to pass both behind and in front of the fighter.
+
+![Sir Gaston’s three blade paths with emission landmarks and strike windows](design/gaston-contact-check.png)
+
+Check the recoil of the other fighter. A guarded hit opens a blue arc. A clean hit throws gold shards in the direction of impact. Both use [one transparent sheet](../art/impact/contact.webp) registered at the central flash. To change the artwork or anchors, edit [the layout](../art/impact/layout.json), run `node tools/pack-fighter.js impact`, then rebuild. Check [a standing block](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=kick&gap=120&opponent=tit&guard=high&left) and [a low block](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=sweep&gap=124&opponent=tit&guard=low).
+
 ## Inspect a move
 
 With the local server running, open the [exposure sheet](http://127.0.0.1:8000/test/animation.html). The page reads the built game unless you add `&draft`. These examples show [Rex’s strike windows](http://127.0.0.1:8000/test/animation.html?fighter=rex&moves=jab,jab2,kick,sweep&ticks=0,3,4,6,8,10,13&boxes) and [Gaston facing left](http://127.0.0.1:8000/test/animation.html?fighter=gas&moves=idle,sn,ss,sd,sx&ticks=0,6,8,14,16,24&left&boxes).
@@ -164,13 +186,25 @@ In this [reference sheet](http://127.0.0.1:8000/test/animation.html?fighter=rex&
 
 ![Rex jab, kick, sweep, rush and uppercut with collision windows at six samples](design/rex-contact-check.png)
 
-One video frame can cover multiple simulation ticks. For a one-tick transition, run `node --test test/titan-animation.test.js test/rex-animation.test.js`. The [Titan checks](../test/titan-animation.test.js) step the game once per input sample. With punch on tick 0 and kick on tick 6 at a gap of 175, the kick begins on input tick 9. Its first drawing carries the fist back from the jab. An isolated kick in the frame viewer starts from guard.
+One video frame can cover multiple simulation ticks. For a one-tick transition, run `node --test test/*-animation.test.js`. The [Titan checks](../test/titan-animation.test.js) step the game once per input sample. With punch on tick 0 and kick on tick 6 at a gap of 175, the kick begins on input tick 9. Its first drawing carries the fist back from the jab. An isolated kick in the frame viewer starts from guard.
 
-Open the [Rex rendering check](http://127.0.0.1:8000/test/rex-render.html) to verify both soles through guard, a planted foot through 50 ticks of walking in each direction, and the outer edge of the striking limb in both packaged editions.
+Run `node build.js`, then open the [fighter rendering check](http://127.0.0.1:8000/test/fighter-render.html). Wait for the pass or failure line. It loads both editions in turn and checks the training picker, mirror colors, guard and walking soles, the outer strike window for every normal, reflected shots and input buffering. For a new fighter, add its ID and measured sole centers to the check. Use the single-fighter strike check while the kit is still in progress.
+
+### Replay a full round
+
+Use `play=round` to exercise the transitions between attacks, reactions and footwork. Each link starts two CPU opponents with separate random seeds, Hard on the left and Normal on the right. The simulation starts from the usual round positions and meter. The same CPU code and seeds repeat the decisions. Cosmetic particles can vary. Add `&record` to save a silent take.
+
+| Match | What to watch |
+| --- | --- |
+| [Rex against Gaston](http://127.0.0.1:8000/test/animation.html?fighter=rex&opponent=gas&play=round&seeds=19439,45230) | Gaston’s airborne hits, the Ripper Rush recovery, then the final connections of Megaton Blast. |
+| [Gaston against Titan](http://127.0.0.1:8000/test/animation.html?fighter=gas&opponent=tit&play=round&seeds=22259,51810) | A shoulder charge, low blades, the two Seismic Toot waves and Excali-Butt across a side change. |
+| [Titan against Rex](http://127.0.0.1:8000/test/animation.html?fighter=tit&opponent=rex&play=round&seeds=9674,22445) | Fog Bank, a falling kick, Rising Stink and the expanding ring of The Big One. |
+
+When testing a network restore, take a simulation snapshot during stun, clear the actor’s motion history and advance it against the restored state. The snapshot carries the contact height or throw escape in `f.reaction`. A drawing that depends on a transient event can change after a peer resync.
 
 ### Reproduce the reference exchange
 
-Start Rex Training with the CPU off. The roots start at 430 and 850 with 30 gas. Tick 0 is the first input sample after Reset. The following inputs produced the 1,005-tick reference take. Each pair gives the first tick and the number of ticks held. Release every other key. Use the same take to check animation changes. Adjust distances and timing for a different fighter’s reach.
+Open [Rex against Rex](../index.html#bean-street) with the CPU off. The roots start at 430 and 850 with 30 gas. Tick 0 is the first input sample after Reset. The following inputs produced the 1,005-tick reference take. Each pair gives the first tick and the number of ticks held. Release every other key. Use the same take to check animation changes. Adjust distances and timing for a different fighter’s reach.
 
 | Beat | Keys with start and duration | Check |
 | --- | --- | --- |

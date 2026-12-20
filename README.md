@@ -9,9 +9,11 @@ Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 
 Each launch starts silent. Press **M** or select **Sound Off** on the title screen to enable music, effects and the announcer. On a gamepad, press Up from **VS CPU** and confirm. If your browser asks for a tap or a keypress, tap the sound button or press a direction key. On a phone, you can also toggle sound from the pause menu.
 
-Choose **Rex Training** to start on Bean Street, or open [the training match](index.html#bean-street) directly. The red gloves are yours. Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset, and **P** for moves. On phones, tap the controls under the health bars.
+Choose **Training**, then pick your fighter and a partner. You start on the left on Bean Street. Try Titan against Sir Gaston, or pick Titan twice to see his blue cape. The [instant practice link](index.html#bean-street) starts Rex against Rex with you in red gloves.
 
-Try Punch, Punch, Kick as each hit connects. Hold forward and kick for an overhead, hold down and kick for a sweep, or press Punch and Kick together to grab or escape. Double-tap away for a backdash.
+Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset the same pair, and **P** for moves. On phones, tap the controls under the health bars.
+
+Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Rex can also use forward + Kick for an overhead, double-tap away to backdash, and press Punch + Kick together to grab. Anyone can press Punch + Kick to escape a grab.
 
 | | Keys | Or |
 |---|---|---|
@@ -74,7 +76,7 @@ See [From model sheet to playable fighter](docs/fighter-animation.md) for the ed
 - `src/sim.js`: deterministic fight simulation (moves, hit boxes, projectiles, rounds)
 - `src/anim.js` selects the fighter renderer and draws skeletal fighters
 - `src/cels.js` draws whole-body animation and separate effects from an atlas
-- `src/rex.js` controls Rex’s timing, transitions and attachment points
+- `src/rex.js`, `src/gas.js` and `src/tit.js` control each fighter’s timing, transitions and effects
 - `src/font.js`: built-in bitmap fonts
 - `src/fx.js`: particles, projectiles, HUD, announcer
 - `src/stages.js`: the three stages

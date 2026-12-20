@@ -22,9 +22,10 @@
   const LOGO = ['#ffffff', '#ffff99', '#ffdd33', '#ff9911', '#992200', '#ffbb33', '#ffee99'];
 
   // ---------- screen sizing ----------
-  let startup = 'WARMING UP...';
+  let startup = null;
   function drawStartup() {
-    mainCtx.setTransform(1 / PX, 0, 0, 1 / PX, OX, 0);
+    const scale = canvas.height / H;
+    mainCtx.setTransform(scale, 0, 0, scale, -view.x0 * scale, 0);
     mainCtx.clearRect(view.x0, 0, view.w, H);
     txt(mainCtx, startup, 640, 360, 26, GAS, 'center');
   }
@@ -80,8 +81,8 @@
     return b;
   }
   function pads() { const all = navigator.getGamepads ? navigator.getGamepads() : [], list = []; for (const p of all) if (p && p.connected) list.push(p); return list; }
-  function padBits(idx) {
-    const p = pads()[idx]; if (!p) return 0;
+  function padBits(p) {
+    if (!p) return 0;
     let b = 0; const bt = (n) => p.buttons[n] && p.buttons[n].pressed, ax = p.axes;
     if (bt(14) || ax[0] < -0.5) b |= B.L; if (bt(15) || ax[0] > 0.5) b |= B.R;
     if (bt(12) || ax[1] < -0.6) b |= B.U; if (bt(13) || ax[1] > 0.6) b |= B.D;
@@ -98,7 +99,7 @@
     // discard a tap that has yet to get its first simulation step.
     if (taps.length && tick - lastPress > 7) taps.length = 0;
     const before = held;
-    held = keyboard() | padBits(0) | (FF.touch?.peek() || 0);
+    held = keyboard() | padBits(pads()[0]) | (FF.touch?.peek() || 0);
     const pressed = held & ~before;
     if (!pressed) return;
     const previous = taps.length ? taps[taps.length - 1] : sampled;
@@ -123,12 +124,12 @@
   let navQ = [];
   let rawKey = null; // screens that want typed characters
   window.addEventListener('keydown', function (e) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (startup || e.ctrlKey || e.metaKey || e.altKey) return;
     AU().unlock();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab'].indexOf(e.code) >= 0) e.preventDefault();
     if (e.repeat) { if (rawKey && e.code === 'Backspace') rawKey(e); return; }
     if (mode === 'practice' && screen === 'fight' && !paused) {
-      if (e.code === 'KeyR') { train(); return; }
+      if (e.code === 'KeyR') { resetTraining(); return; }
       if (S.phase === 'fight' && e.code === 'KeyC') { toggleCpu(); return; }
       if (S.phase === 'fight' && e.code === 'KeyQ') { fillTank(); return; }
     }
@@ -149,12 +150,14 @@
     if (S.phase === 'fight') { paused = true; pauseSel = 0; hot = []; }
   });
   let padPrev = [0, 0], padStart = [false, false];
-  function pollPadNav() {
+  function pollPadNav(syncOnly = false) {
     const list = pads();
     for (let i = 0; i < 2; i++) {
-      const b = padBits(i), ed = b & ~padPrev[i]; padPrev[i] = b;
-      const st = !!(list[i] && list[i].buttons[9] && list[i].buttons[9].pressed);
-      if (st && !padStart[i]) navQ.push({ a: 'pause', pl: i }); padStart[i] = st;
+      const b = padBits(list[i]), ed = b & ~padPrev[i];
+      const st = !!list[i]?.buttons[9]?.pressed, startPressed = st && !padStart[i];
+      padPrev[i] = b; padStart[i] = st;
+      if (syncOnly) continue;
+      if (startPressed) navQ.push({ a: 'pause', pl: i });
       if (!ed) continue;
       AU().unlock();
       if (ed & B.U) navQ.push({ a: 'up', pl: i }); if (ed & B.D) navQ.push({ a: 'down', pl: i });
@@ -170,7 +173,7 @@
   }
   canvas.addEventListener('pointermove', function (e) { mouse = toGame(e); mouseDirty = true; });
   canvas.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0) return;
+    if (startup || e.button !== 0) return;
     AU().unlock(); mouse = toGame(e);
     for (let i = hot.length - 1; i >= 0; i--) { const h = hot[i]; if (mouse.x >= h.x && mouse.x <= h.x + h.w && mouse.y >= h.y && mouse.y <= h.y + h.h) { h.fn(); return; } }
   });
@@ -217,13 +220,18 @@
 
   // ---------- Bean Street training ----------
   let sparring = false;
-  function train() {
+  function train(player = 0, partner = 0) {
     mode = 'practice';
-    startFight(0, 0, stages().findIndex(stage => stage.id === 'street'));
+    startFight(player, partner, stages().findIndex(stage => stage.id === 'street'));
     S.phase = 'fight';
     S.f[0].x = 430;
     S.f[1].x = 850;
     go('fight');
+    // Locking in a training partner with Punch can leave the key held.
+    S.f[0].pin = soloBits();
+  }
+  function resetTraining() {
+    train(S.f[0].ch, S.f[1].ch);
   }
   function toggleCpu() {
     sparring = !sparring;
@@ -237,17 +245,17 @@
   function trainingControls() {
     const mobile = touching();
     const controls = [
-      [360, mobile ? 'RESET' : 'R RESET', train],
-      [501, mobile ? '+GAS' : 'Q GAS', fillTank],
-      [780, mobile ? 'MOVES' : 'P MOVES', () => navQ.push({ a: 'pause' })],
-      [921, mobile ? 'CPU' : sparring ? 'C CPU ON' : 'C CPU OFF', toggleCpu]
+      [384, mobile ? 'RESET' : 'R RESET', resetTraining],
+      [516, mobile ? '+GAS' : 'Q GAS', fillTank],
+      [764, mobile ? 'MOVES' : 'P MOVES', () => navQ.push({ a: 'pause' })],
+      [896, mobile ? 'CPU' : sparring ? 'C CPU ON' : 'C CPU OFF', toggleCpu]
     ];
     for (const [x, label, action] of controls) {
-      if (S.phase !== 'fight' && action !== train) continue;
-      panel(x - 66, 72, 132, mobile ? 45 : 36, .88);
+      if (S.phase !== 'fight' && action !== resetTraining) continue;
+      panel(x - 60, 72, 120, mobile ? 45 : 36, .88);
       txt(ctx, label, x, mobile ? 105 : 99, mobile ? 26 : 18, action === toggleCpu && sparring ? GAS : BONE, 'center');
-      hotspot(x - 70, 42, 140, 111, () => {
-        if (screen === 'fight' && mode === 'practice' && !paused && (S.phase === 'fight' || action === train)) action();
+      hotspot(x - 66, 42, 132, 111, () => {
+        if (screen === 'fight' && mode === 'practice' && !paused && (S.phase === 'fight' || action === resetTraining)) action();
       });
     }
   }
@@ -298,7 +306,7 @@
         }
       }
       sim.step(S, a, b); drain(false);
-      if (training && S.phase === 'ko' && S.pt >= 215) { train(); return; }
+      if (training && S.phase === 'ko' && S.pt >= 215) { resetTraining(); return; }
     }
     if (!paused || online()) fx.update(S, actors);
     if (S.phase === 'over' && S.pt > 70) { result = { t: 0, sel: 0, w: S.win }; paused = false; go('result'); AU().music('win'); }
@@ -308,7 +316,16 @@
     if (net.conn) { try { net.conn.send({ t: 'bye' }); } catch (e) {} try { net.conn.close(); } catch (e) {} net.conn = null; }
     net.state = 'menu'; net.err = msg || ''; net.typed = ''; net.remotePick = -1;
   }
-  function toTitle() { if (net.conn) leaveNet(); if (mode === 'practice') mode = 'cpu'; S = null; paused = false; go('title'); AU().music('menu'); }
+  async function toTitle() {
+    if (net.conn) leaveNet();
+    if (mode === 'practice') mode = 'cpu';
+    fx.reset();
+    S = null; paused = false; go('title'); AU().music('menu');
+    if (!FF.cels.ready) {
+      await prepareArt();
+      startLoop();
+    }
+  }
 
   // ---------- drawing helpers ----------
   function fullRect() { ctx.fillRect(view.x0 - 30, -30, view.w + 60, H + 60); } // the whole visible screen, in the current fill
@@ -354,14 +371,14 @@
 
   // ---------- TITLE ----------
   let titleSel = 0, titleActors = null;
-  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS', 'PRACTICE AS REX ON BEAN STREET'];
-  function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel], 'REX TRAINING']; }
+  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS', 'PRACTICE ON BEAN STREET'];
+  function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel], 'TRAINING']; }
   function titlePick(i) {
     AU().sfx('confirm');
     if (i === 0) { mode = 'cpu'; openSelect(); }
     else if (i === 1) { mode = 'online'; net.state = 'menu'; onlineSel = 0; go('online'); }
     else if (i === 2) go('help');
-    else if (i === 4) { sparring = false; train(); }
+    else if (i === 4) { mode = 'practice'; sparring = false; openSelect(); }
     else { cpuLevel = (cpuLevel + 1) % 3; }
   }
   function drawLogo(cx, y) {
@@ -375,10 +392,10 @@
     if (!titleActors) titleActors = [anim.makeActor(0), anim.makeActor(4), anim.makeActor(2), anim.makeActor(1), anim.makeActor(3)];
     if (tick % 4 === 0) fx.gas(rnd(0, W), H + 30, 0, -1, 1, { sp: 3.4, r: 34, life: 170, grow: 0.25 });
     fx.drawParts(ctx);
-    shadow(180, GY + 40, 100); shadow(1090, GY + 40, 120);
+    shadow(170, GY + 40, 100); shadow(1111, GY + 18, 120); shadow(985, GY + 38, 78);
     beginSprites();
     previewActor(titleActors[2], 54, GY + 10, 0.9, 1); previewActor(titleActors[4], 290, GY + 8, 0.9, 1); previewActor(titleActors[0], 170, GY + 34, 1.05, 1);
-    previewActor(titleActors[3], 1226, GY + 10, 0.9, -1); previewActor(titleActors[1], 1080, GY + 34, 0.92, -1);
+    previewActor(titleActors[1], 1111, GY + 12, .99, -1); previewActor(titleActors[3], 985, GY + 34, .96, -1);
     endSprites();
     drawLogo(652, 183);
     txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 363, 26, fx.GRAD.gas, 'center');
@@ -394,11 +411,11 @@
       else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
-    menuList(items, 640, 432, 54, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
+    menuList(items, 640, 429, 54, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
     if (screen === 'title') soundControl(1140, 63, titleSel === sound);
     const help = titleSel === sound ? 'TOGGLE MUSIC, EFFECTS AND VOICE' : TITLE_HELP[titleSel];
-    txt(ctx, AU().needsGesture?.() ? SOUND_PROMPT : help, 640, 675, 18, GAS, 'center');
-    hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND');
+    txt(ctx, AU().needsGesture?.() ? SOUND_PROMPT : help, 640, 681, 18, GAS, 'center');
+    hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND', 711);
   }
 
   // ---------- HOW TO PLAY ----------
@@ -460,6 +477,7 @@
   function openSelect() {
     sel = { cur: [0, 2], lock: [false, false], pick: [-1, -1], t: 0, sent: false };
     if (mode === 'cpu') sel.cur[1] = CH.length;
+    if (mode === 'practice') sel.cur[1] = 0;
     if (!tileActors) { tileActors = CH.map(function (c, i) { return anim.makeActor(i); }); bigActors = [CH.map(function (c, i) { return anim.makeActor(i); }), CH.map(function (c, i) { return anim.makeActor(i); })]; }
     net.remotePick = -1;
     go('select'); AU().music('menu');
@@ -487,9 +505,9 @@
     sel.t++;
     for (const n of navQ) {
       if (n.a === 'pause') continue;
-      if (n.a === 'esc') { if (online()) { leaveNet(); toTitle(); return; } if (mode === 'cpu') { selBack(0); if (screen !== 'select') return; } else { toTitle(); return; } continue; }
+      if (n.a === 'esc' && online()) { leaveNet(); toTitle(); return; }
       const s = selWho();
-      if (n.a === 'back') { selBack(s); if (screen !== 'select') return; continue; }
+      if (n.a === 'back' || n.a === 'esc') { selBack(s); if (screen !== 'select') return; continue; }
       if (sel.lock[s]) continue;
       let c = sel.cur[s];
       const row = c - c % TILE.cols, count = Math.min(TILE.cols, CH.length + 1 - row);
@@ -503,8 +521,9 @@
     }
     navQ = [];
     const cols = [RED, mode === 'cpu' ? GREY : BLUE];
-    const tags = mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', 'CPU - ' + LEVELS[cpuLevel]];
-    const shown = [true, !(mode === 'cpu' && !sel.lock[0])];
+    const partner = mode === 'practice' ? 'TRAINING PARTNER' : 'CPU - ' + LEVELS[cpuLevel];
+    const tags = online() ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', partner];
+    const shown = [true, online() || sel.lock[0]];
     if (mode === 'online') shown[1 - net.local] = net.remotePick >= 0;
     big(ctx, 'CHOOSE YOUR FIGHTER', 640, 78, 2, 'gold');
     // tile backgrounds
@@ -537,10 +556,15 @@
       ctx.fillStyle = cols[s];
       const g = blink ? 6 : 3;
       ctx.fillRect(r.x - g, r.y - g, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y + TILE.h + g - 6, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y - g, 6, TILE.h + g * 2); ctx.fillRect(r.x + TILE.w + g - 6, r.y - g, 6, TILE.h + g * 2);
-      const lab = mode === 'online' ? (s === net.local ? 'YOU' : 'OPP') : s ? 'CPU' : 'YOU';
-      // your tab sits above the tile, the opponent's below it, so neither hides the other
-      ctx.fillRect(s ? r.x + TILE.w - 42 : r.x - 6, s ? r.y + TILE.h + 3 : r.y - 24, 48, 21);
-      txt(ctx, lab, s ? r.x + TILE.w - 18 : r.x + 18, s ? r.y + TILE.h + 21 : r.y - 6, 18, INK, 'center', null);
+    }
+    // Draw both tags above the borders when players choose adjacent tiles.
+    for (let s = 0; s < 2; s++) {
+      if (!shown[s]) continue;
+      const r = tileRect(sel.cur[s]);
+      const x = s ? r.x + TILE.w - 42 : r.x - 6, y = s ? r.y + TILE.h - 12 : r.y - 9;
+      const lab = online() ? (s === net.local ? 'YOU' : 'OPP') : s ? (mode === 'practice' ? 'P2' : 'CPU') : 'YOU';
+      ctx.fillStyle = cols[s]; ctx.fillRect(x, y, 48, 21);
+      txt(ctx, lab, x + 24, y + 18, 18, INK, 'center', null);
     }
     // names + move lists
     for (let s = 0; s < 2; s++) {
@@ -561,7 +585,7 @@
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '));
-    if (mode === 'cpu' && sel.lock[0] && !sel.lock[1]) txt(ctx, 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
+    if (!online() && sel.lock[0] && !sel.lock[1]) txt(ctx, mode === 'practice' ? 'PICK A PARTNER' : 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     const pick = CH[sel.cur[selWho()]];
     if (pick && pick.mv.sb) {
@@ -570,7 +594,8 @@
     }
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
-      if (mode !== 'online') { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
+      if (mode === 'practice') train(sel.pick[0], sel.pick[1]);
+      else if (!online()) { if (!sel.go) sel.go = sel.t; if (sel.t - sel.go > 40) startFight(sel.pick[0], sel.pick[1], (Math.random() * 97) | 0); }
       else if (net.local === 0 && !sel.sent) { sel.sent = true; const st = (Math.random() * 97) | 0; net.delay = pickDelay(); net.conn.send({ t: 'start', c: sel.pick, stage: st, d: net.delay }); startFight(sel.pick[0], sel.pick[1], st); }
     } else sel.go = 0;
   }
@@ -611,10 +636,7 @@
     let x = f.x, hide = false;
     if (S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block')) x += tick % 2 ? 3 : -3;
     const grounded = !sim.airborne(f);
-    let blade = 0, ba = 1;
     if (f.st === 'atk') {
-      const m = M[f.mv];
-      if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
       if (!A.art && f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
@@ -626,7 +648,8 @@
     // Keep the last get-up drawing connected to guard during wake-up immunity.
     const waking = f.inv > 0 && f.st === 'idle';
     const fade = A.art ? 1 - Math.min(f.inv, 5) * .07 : tick % 4 < 2 ? 0 : 1;
-    anim.drawActor(ctx, A, { x, y: f.y, face: f.f, pose, grounded, tick, blade, bladeAlpha: ba, alpha: hide ? 0 : waking ? fade : undefined });
+    anim.drawActor(ctx, A, { x, y: f.y, face: f.f, pose, grounded, tick, alpha: hide ? 0 : waking ? fade : undefined });
+    if (!hide) A.art?.foreground?.(ctx, A, f);
   }
   // Leave room for a fallen body at either wall. At very long range on a
   // phone, fit the combat plane between the pads. Keep the HUD at full size.
@@ -664,6 +687,7 @@
     ctx.restore();
     // Let a high jump cross the nameplates. Health and time stay on top.
     fx.nameplates(ctx, S);
+    fx.drawBanner(ctx);
     if (training && !paused) trainingControls();
     if (!training && !paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
     ctx.save();
@@ -671,6 +695,7 @@
     fx.drawProjectiles(ctx, S, 0);
     for (let i = 0; i < 2; i++) { const f = S.f[i], h = Math.max(0, GY - f.y); shadow(f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520))); }
     if (detailedFrame) fx.drawParts(ctx, 'smoke');
+    if (detailedFrame && !fx.superT && !fx.banner) fx.drawWords(ctx, pan, true);
     const first = S.f[0].st === 'atk' && S.f[1].st !== 'atk' ? 1 : 0;
     for (let i = 0; i < 2; i++) actors[i].art?.jet?.(ctx, actors[i], S.f[i]);
     drawTrail(first); drawTrail(1 - first);
@@ -684,7 +709,6 @@
     if (training && !sparring) tags[1] = 'TRAINING';
     fx.hud(ctx, S, { tags, practice: training });
     fx.drawSuperFront(ctx, S);
-    fx.drawBanner(ctx);
     if (online() && net.ls && net.ls.stalled > 45) { panel(view.x0, 300, view.w + 6, 120, 0.85); big(ctx, 'WAITING FOR OPPONENT…', 640, 381, 2, 'gas'); }
     // pause: P, ENTER, ESC or the gamepad START button
     const pick = function (i) { if (i === 0) paused = false; else toTitle(); };
@@ -704,7 +728,7 @@
       if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 201, 18, RED, 'center');
       menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 273, 60, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
       for (let s = 0; s < 2; s++) {
-        if (training && s === 0) {
+        if (training && s === 0 && S.f.every(f => CH[f.ch].id === 'rex')) {
           txt(ctx, 'REX COMBOS', 320, 432, 26, RED, 'center');
           const tips = ['PUNCH, PUNCH, KICK', 'FORWARD + KICK   OVERHEAD', 'PUNCH + KICK   THROW / ESCAPE', 'DOWN + KICK   SWEEP', 'TAP TWICE   DASH / BACKDASH'];
           tips.forEach((label, i) => txt(ctx, label, 320, 468 + i * 30, 18, BONE, 'center'));
@@ -877,7 +901,7 @@
 
   // ---------- main loop ----------
   const STEP = 1000 / 60;
-  let last = 0, acc = 0;
+  let last = 0, acc = 0, nextFrame = null;
   function logicTick() {
     tick++;
     pollPadNav();
@@ -915,7 +939,7 @@
     if (!detailedFrame) arcadePalette();
   }
   function loop(now) {
-    requestAnimationFrame(loop);
+    nextFrame = requestAnimationFrame(loop);
     if (!last) last = now;
     let dt = now - last; last = now;
     if (dt > 250) dt = 250;
@@ -926,26 +950,44 @@
     if (n > 0) draw();
   }
 
+  function startLoop() {
+    last = acc = 0;
+    pollPadNav(true); // A button held through loading is not a new menu press.
+    draw();
+    nextFrame = requestAnimationFrame(loop);
+  }
+
+  async function prepareArt(ids) {
+    if (nextFrame != null) cancelAnimationFrame(nextFrame);
+    hot = []; navQ = []; keys.clear(); resetInputs();
+    for (;;) {
+      startup = 'LOADING FIGHTERS...';
+      drawStartup();
+      try {
+        await FF.cels.load(ids);
+        startup = null;
+        return;
+      } catch (error) {
+        console.error('Could not prepare fighter art', error);
+        startup = 'FIGHTER ART COULD NOT LOAD. TAP TO RETRY.';
+        drawStartup();
+        await new Promise(resolve => canvas.addEventListener('pointerdown', resolve, { once: true }));
+      }
+    }
+  }
+
   async function boot() {
     resize(); fx.initSprites();
-    try {
-      await FF.cels.load();
-    } catch (error) {
-      console.error('Could not prepare fighter art', error);
-      startup = 'FIGHTER ART COULD NOT LOAD. TAP TO RETRY.';
-      drawStartup();
-      canvas.addEventListener('pointerdown', () => location.reload(), { once: true });
-      return;
-    }
-    startup = null;
     const h = (location.hash || '').replace('#', '').toUpperCase();
+    // The instant practice link needs neither the title lineup nor the rest
+    // of the roster. Prepare them only if this player returns to the menu.
+    await prepareArt(h === 'BEAN-STREET' ? ['rex', 'impact'] : undefined);
     if (h === 'BEAN-STREET') train();
     else {
       if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
       AU().music('menu');
     }
-    draw();
-    requestAnimationFrame(loop);
+    startLoop();
   }
 
   // Art checks use isolated actors and state. Opening a contact sheet during
@@ -988,9 +1030,10 @@
           c.fillStyle = '#635676'; c.fillRect(f.x - 230, GY, 460, 3);
           const pose = actor.pose || anim.targetPose(f, state);
           const move = f.st === 'atk' ? M[f.mv] : null;
-          const blade = move?.blade && f.t >= move.blade[0] && f.t <= move.blade[1] ? (move.big ? 300 : 125) : 0;
+          fx.drawProjectiles(c, state, 0);
           actor.art?.jet?.(c, actor, f);
-          anim.drawActor(c, actor, { hard: true, x: f.x, y: f.y, face: f.f, pose, grounded: !sim.airborne(f), tick: n, blade });
+          anim.drawActor(c, actor, { hard: true, x: f.x, y: f.y, face: f.f, pose, grounded: !sim.airborne(f), tick: n });
+          actor.art?.foreground?.(c, actor, f);
           fx.drawProjectiles(c, state, 1);
           if (options.boxes) {
             c.lineWidth = 2;

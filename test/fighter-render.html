@@ -1,0 +1,389 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fighter rendering check</title>
+<!-- Serve the repository root over HTTP and open /test/fighter-render.html. -->
+<pre id="status">Checking both game bundles…</pre>
+<script src="strike-check.js"></script>
+<script>
+function verifyContact(file, { sim, anim }, ch) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 480; canvas.height = 400;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const state = sim.newMatch(ch, ch, 1);
+  state.phase = 'fight';
+  const f = state.f[0], actor = anim.makeActor(ch);
+  const id = sim.CH[ch].id;
+  const shoes = { rex: [-70, 63], gas: [-79, 85], tit: [-114, 83] }[id];
+  const moves = ['jab','jab2','kick','cp','sweep','jp','jk'];
+  if (id === 'rex') moves.push('rex_overhead','rex_ss','rex_sd');
+  f.x = 240; f.y = 360;
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    anim.drawActor(ctx, actor, { x: f.x, y: f.y, face: f.f, pose: anim.targetPose(f, state) });
+  }
+  function ink(x, y, width, height) {
+    const rgba = ctx.getImageData(x, y, width, height).data;
+    let count = 0;
+    for (let i = 3; i < rgba.length; i += 4) if (rgba[i] >= 160) count++;
+    return count;
+  }
+  for (const face of [1, -1]) {
+    f.f = face;
+    actor.blue = face < 0;
+    f.st = 'idle';
+    for (f.t = 0; f.t < 56; f.t++) {
+      render();
+      for (const shoe of shoes) {
+        if (ink(f.x + face * shoe - 8, f.y - 5, 16, 5) < 30) {
+          throw Error(file + ' lost floor contact at ' + f.t + ', shoe ' + shoe + ', facing ' + face);
+        }
+      }
+    }
+    f.st = 'atk';
+    for (const move of moves) {
+      f.mv = move;
+      const hit = sim.M[move].hit[0];
+      const [start, end] = hit.a;
+      for (f.t = start; f.t <= end; f.t++) {
+        render();
+        // The actual fist or shoe must be in the outer end of the active box.
+        const [x, y, w, h] = sim.hitBox(f, hit);
+        const pixels = ink(face > 0 ? x + w - 18 : x, y, 18, h);
+        if (pixels < 45) throw Error(file + ' missed ' + move + ' on tick ' + f.t + ', facing ' + face + ', ink ' + pixels);
+      }
+    }
+  }
+}
+
+function verifyFootwork(file, { sim, anim }, ch) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 720; canvas.height = 320;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  // Detect the center of each opaque patch touching the street, in stage
+  // coordinates. Either shoe may lift, but one must stay put on a shuffle.
+  function contacts() {
+    const width = canvas.width, strip = ctx.getImageData(0, 292, width, 8).data;
+    const soles = [];
+    let start = -1;
+    for (let x = 0; x <= width; x++) {
+      let ink = false;
+      for (let row = 0; row < 8 && x < width; row++) {
+        if (strip[(row * width + x) * 4 + 3] >= 160) ink = true;
+      }
+      if (ink && start < 0) start = x;
+      if (!ink && start >= 0) {
+        if (x - start >= 8) soles.push((x + start - 1) / 2);
+        start = -1;
+      }
+    }
+    return soles;
+  }
+  for (const side of [0, 1]) for (const input of [sim.B.L, sim.B.R]) {
+    const state = sim.newMatch(ch, ch, 1);
+    state.phase = 'fight';
+    const f = state.f[side], actor = anim.makeActor(ch), start = f.x;
+    actor.blue = side === 1;
+    let last;
+    for (let tick = 0; tick < 50; tick++) {
+      sim.step(state, side ? 0 : input, side ? input : 0);
+      actor.art.advance(actor, f, state);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      anim.drawActor(ctx, actor, { x: 360 + f.x - start, y: 300, face: f.f, pose: actor.pose });
+      const now = contacts();
+      if (last && !now.some(x => last.some(prev => Math.abs(x - prev) <= 4))) {
+        throw Error(file + ' slipped at walk tick ' + tick + ', side ' + side + ', input ' + input + ' (' + last + ' to ' + now + ')');
+      }
+      last = now;
+    }
+  }
+}
+
+async function verifyControls(file, win, direct) {
+  const { game, sim, stages, audio } = win.FF;
+  function press(code, down) {
+    win.dispatchEvent(new win.KeyboardEvent(down ? 'keydown' : 'keyup', { code: 'Key' + code }));
+  }
+  async function until(done) {
+    const start = performance.now();
+    while (!done()) {
+      if (performance.now() - start > 3000) throw Error(file + ' stopped responding');
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  }
+  function reset() {
+    game.startFight(0, 0, 1, 'practice');
+    game.setScreen('fight');
+    game.S.phase = 'fight';
+  }
+  function tap(key) { press(key, true); press(key, false); }
+  async function withHeldButton(check) {
+    const pad = { connected: true, axes: [], buttons: [{ pressed: true }] };
+    Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+    try { await check(); } finally { delete win.navigator.getGamepads; }
+  }
+  if (direct) {
+    await until(() => game.screen === 'fight' && game.S?.frame > 0);
+    const cels = win.FF.cels;
+    if (!cels.get('rex').ready || cels.get('gas').ready || cels.get('tit').ready) {
+      throw Error(file + ' instant practice should load only the Rex matchup');
+    }
+    tap('P');
+    await until(() => game.paused);
+    // A failed full-roster decode must retry the menu in place. Reloading
+    // the direct link would strand the player in Rex practice again.
+    const { gasFrames } = win.FF;
+    const src = gasFrames.src, report = win.console.error;
+    let failed = false;
+    try {
+      gasFrames.src = 'data:image/webp;base64,AA==';
+      win.console.error = (...args) => {
+        if (args[1]?.message === 'Failed to decode the gas atlas') failed = true;
+        else report(...args);
+      };
+      tap('S'); tap('F');
+      await until(() => failed);
+    } finally {
+      gasFrames.src = src;
+      win.console.error = report;
+    }
+    await withHeldButton(async () => {
+      tap('F'); // Ignore both keyboard and gamepad confirm during the retry.
+      const tick = win.FF.fx.tick;
+      win.document.getElementById('game').dispatchEvent(new win.PointerEvent('pointerdown'));
+      await until(() => win.FF?.game !== game || (cels.ready && win.FF.fx.tick > tick));
+      if (win.FF.game !== game) throw Error(file + ' retry reopened the Rex practice link');
+      if (game.screen !== 'title') throw Error(file + ' a held confirm selected VS CPU after loading');
+    });
+  }
+  for (let i = 0; i < 4; i++) tap('S');
+  tap('F');
+  await until(() => game.screen === 'select');
+  tap('S'); tap('F'); // Titan
+  tap('D'); press('F', true); // Confirm Gaston and hold through the transition.
+  await until(() => game.screen === 'fight' && game.S.frame >= 3);
+  press('F', false);
+  if (game.S.f[0].mv || game.S.phase !== 'fight' || stages[game.S.stage]?.id !== 'street') {
+    throw Error(file + ' training did not open in guard on Bean Street');
+  }
+  function checkPair() {
+    const pair = game.S.f.map(f => sim.CH[f.ch].id).join('/');
+    if (pair !== 'tit/gas') throw Error(file + ' lost the chosen training pair: ' + pair);
+  }
+  checkPair();
+  tap('Q');
+  if (game.S.f[0].mt !== 100) throw Error(file + ' training refill failed');
+  tap('R');
+  checkPair();
+  if (game.S.f[0].mt !== 30) throw Error(file + ' training reset kept a full tank');
+  const match = game.S;
+  match.phase = 'ko'; match.pt = 214;
+  await until(() => game.S !== match);
+  checkPair();
+  if (!audio.isMuted() || audio._ctx) throw Error(file + ' training opened an audio device');
+
+  for (const [events, expected] of [
+    ['FfGg', 'jab'], ['FGfg', 'rex_throw'], ['DdHh', 'rex_sn'], ['DHdh', 'rex_ss'], ['SsHh', 'rex_sn']
+  ]) {
+    reset();
+    // Uppercase presses and lowercase releases all happen within one tick.
+    const start = performance.now();
+    for (const key of events) press(key.toUpperCase(), key === key.toUpperCase());
+    await until(() => game.S.frame >= 2);
+    const actual = game.S.f[0].mv;
+    if (actual !== expected) throw Error(file + ' ' + events + ' gave ' + actual + ', expected ' + expected +
+      ' on tick ' + game.S.frame + ' after ' + Math.round(performance.now() - start) + ' ms');
+  }
+  reset();
+  press('F', true); press('F', false);
+  await withHeldButton(async () => {
+    await until(() => game.S.frame >= 2);
+    if (game.S.f[0].mv !== 'jab') throw Error(file + ' combined a released punch with a gamepad kick');
+  });
+
+  reset();
+  const touch = win.FF.touch;
+  touch.setOn(true);
+  await until(() => game.S.frame >= 3);
+  const { btn, dc } = touch.rects;
+  function finger(event, identifier, point) {
+    const e = new win.Event(event, { cancelable: true });
+    e.changedTouches = [{ identifier, clientX: point.x, clientY: point.y }];
+    win.document.dispatchEvent(e);
+  }
+  const punch = btn.find(button => button.k === 'P'), right = { x: dc.x + dc.r * .7, y: dc.y };
+  const afterTouch = game.S.frame + 2;
+  finger('touchstart', 1, punch);
+  finger('touchend', 1, punch);
+  finger('touchstart', 2, right);
+  await until(() => game.S.frame >= afterTouch);
+  if (game.S.f[0].mv !== 'jab' || game.S.f[0].in !== win.FF.sim.B.R) {
+    throw Error(file + ' lost the touch punch or the following movement');
+  }
+  finger('touchend', 2, right);
+  touch.setOn(false);
+  const before = game.S;
+  press('P', true); press('P', false);
+  await until(() => game.paused);
+  const canvas = win.document.getElementById('game'), rect = canvas.getBoundingClientRect();
+  canvas.dispatchEvent(new win.PointerEvent('pointerdown', {
+    clientX: rect.x + rect.width * (360 - game.view.x0) / game.view.w,
+    clientY: rect.y + rect.height * 90 / 720
+  }));
+  if (!game.paused || before !== game.S) throw Error(file + ' allowed reset through the pause screen');
+}
+
+async function verifyMatch(file, FF, ch) {
+  const { game, sim, cels, anim } = FF;
+  const art = cels.get(sim.CH[ch].id);
+  if (!art?.ready) throw Error(file + ' did not load its atlas');
+  game.startFight(ch, ch, 1, 'test');
+  game.skipVs();
+  const original = art.draw;
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(file + ' skipped the fighter renderer')), 8000);
+      art.draw = function (...args) {
+        original(...args);
+        if (game.screen === 'fight') { clearTimeout(timeout); resolve(); }
+      };
+    });
+  } finally {
+    art.draw = original;
+  }
+  // Same pose and facing to isolate the second player's colors.
+  const canvas = document.createElement('canvas');
+  canvas.width = 480; canvas.height = 400;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const pose = anim.targetPose(game.S.f[0], game.S);
+  const [a, b] = game.actors.map(actor => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    anim.drawActor(ctx, actor, { x: 240, y: 360, face: 1, pose });
+    return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  });
+  let changed = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i+3] >= 160 && b[i+3] >= 160 && Math.abs(a[i] - b[i]) + Math.abs(a[i+1] - b[i+1]) + Math.abs(a[i+2] - b[i+2]) > 60) changed++;
+  }
+  if (changed < 500) throw Error(file + ' mirror fighters look identical');
+}
+
+function verifyReflection(file, { sim, fx, cels }, ch) {
+  const { B, CH } = sim;
+  const duel = sim.newMatch(CH.findIndex(f => f.id === 'bot'), ch, 0);
+  duel.phase = 'fight';
+  duel.f[0].x = 360;
+  duel.f[1].x = 680;
+  sim.step(duel, B.L | B.S, 0);
+  sim.step(duel, 0, B.S);
+  for (let t = 0; t < 60 && !duel.pr.some(p => p.source === 1); t++) sim.step(duel, 0, 0);
+  const restored = sim.snapshot(duel);
+  const shot = restored.pr.find(p => p.source === 1 && p.o === 0);
+  if (!shot) throw Error(file + ' lost the projectile source after reflection');
+  restored.pr = [shot];
+  // Compare a reflected shot with the original artist's drawing at the same
+  // position and velocity. PU 3000 owns the damage, not the artwork.
+  const canvas = document.createElement('canvas');
+  canvas.width = sim.W; canvas.height = sim.H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const art = cels.get(CH[ch].id);
+  art.projectiles[shot.k](ctx, shot, art);
+  const expected = ctx.getImageData(0, 0, sim.W, sim.H).data;
+  ctx.clearRect(0, 0, sim.W, sim.H);
+  fx.drawProjectiles(ctx, restored, 1);
+  const actual = ctx.getImageData(0, 0, sim.W, sim.H).data;
+  if (!expected.some(value => value) || actual.some((value, i) => value !== expected[i])) {
+    throw Error(file + ' changed or lost the reflected ' + shot.k);
+  }
+}
+
+function verifyImpacts(file, { sim, fx }) {
+  const { B, GY } = sim;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 240;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  for (const [face, block] of [[1, false], [-1, true]]) {
+    const duel = sim.newMatch(0, 1, 1);
+    duel.phase = 'fight';
+    duel.f[0].x = 640 - face * 52; duel.f[1].x = 640 + face * 52;
+    duel.f[0].f = face; duel.f[1].f = -face;
+    for (let t = 0; t <= 4; t++) sim.step(duel, t ? 0 : B.P, block ? B.L : 0);
+    const hit = duel.ev.find(e => e.k === 'hit');
+    if (!hit || !!hit.blk !== block) throw Error(file + ' missing jab contact');
+    fx.reset();
+    fx.onEvent(hit, duel, []);
+    fx.update(null); fx.update(null);
+    ctx.clearRect(0, 0, 240, 240);
+    ctx.save();
+    ctx.translate(120 - hit.x, 120 - hit.y);
+    fx.drawParts(ctx, 'impact');
+    ctx.restore();
+    const rgba = ctx.getImageData(0, 0, 240, 240).data;
+    let color = 0, spread = 0;
+    for (let i = 0; i < rgba.length; i += 4) {
+      const contrast = block ? rgba[i+2] - rgba[i] : rgba[i] - rgba[i+2];
+      if (rgba[i+3] < 160 || contrast < 100) continue;
+      color++;
+      spread += ((i / 4) % 240 - 120) * face;
+    }
+    if (rgba[(120 * 240 + 120) * 4 + 3] < 200 || color < 150 || spread < color * 5) {
+      throw Error(file + ' missing or reversed ' + (block ? 'blue block' : 'gold hit') + ' at contact');
+    }
+  }
+
+  const quake = sim.newMatch(4, 0, 1);
+  quake.phase = 'fight';
+  sim.step(quake, B.D | B.S, 0);
+  const frames = new Set([1, 3, 7]);
+  for (let tick = 0; tick < 60 && frames.size; tick++) {
+    sim.step(quake, 0, 0);
+    const wave = quake.pr.find(p => p.k === 'quake' && p.vx > 0);
+    if (!wave || !frames.delete(wave.t)) continue;
+    ctx.clearRect(0, 0, 240, 240);
+    ctx.save(); ctx.translate(120 - wave.x, 180 - GY);
+    fx.drawProjectiles(ctx, quake, 1);
+    ctx.restore();
+    for (const y of [180 - wave.h, 175]) {
+      const band = ctx.getImageData(80, y, 80, 5).data;
+      if (!band.some((v, i) => i % 4 === 3 && v >= 160)) {
+        throw Error(file + ' quake does not reach its collision height on tick ' + wave.t);
+      }
+    }
+  }
+  if (frames.size) throw Error(file + ' missing quake frames');
+  fx.reset();
+}
+
+async function check(file) {
+  const frame = document.createElement('iframe');
+  frame.width = 640;
+  frame.height = 360;
+  const loaded = new Promise(resolve => { frame.onload = resolve; });
+  const direct = file === 'fart-fighters.html';
+  frame.src = '../dist/' + file + (direct ? '#bean-street' : '');
+  document.body.append(frame);
+  try {
+    await loaded;
+    const FF = frame.contentWindow.FF;
+    if (!direct) await FF.cels.load();
+    await verifyControls(file, frame.contentWindow, direct);
+    verifyImpacts(file, FF);
+    for (const id of ['rex','gas','tit']) {
+      const ch = FF.sim.CH.findIndex(f => f.id === id);
+      const label = file + ' ' + id;
+      statusLine.textContent = 'Checking ' + label;
+      await verifyMatch(label, FF, ch);
+      checkStrikes(FF, ch);
+      verifyContact(label, FF, ch);
+      verifyFootwork(label, FF, ch);
+      verifyReflection(label, FF, ch);
+    }
+  } finally {
+    frame.remove();
+  }
+}
+const statusLine = document.getElementById('status');
+check('artifact.html').then(() => check('fart-fighters.html')).then(
+  () => { statusLine.textContent = 'PASS — Rex, Sir Gaston and Titan in both builds'; },
+  error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
+);
+</script>

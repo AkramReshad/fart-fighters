@@ -90,15 +90,15 @@
     ev: [{ t: 30, k: 'fart', sz: 5, w: 'BRRRAAAAAP!!!' }] };
 
   // --- SIR GASTON: the butt blade ---
-  M.gas_sn = { dur: 44, cost: 20, sp: 1, nm: 'CRESCENT CUT', blade: [6, 24], spawn: [{ t: 16, k: 'wave', x: 56, y: 22, vx: 12.5 }],
+  M.gas_sn = { dur: 44, cost: 20, sp: 1, nm: 'CRESCENT CUT', spawn: [{ t: 16, k: 'wave', x: 56, y: 22, vx: 12.5 }],
     ev: [{ t: 14, k: 'fart', sz: 1, w: 'FWEET!' }] };
-  M.gas_ss = { dur: 200, le: 12, cost: 30, sp: 1, nm: 'BUTT BLADE', blade: [4, 188], vel: [[6, 8.5, -13.5]],
+  M.gas_ss = { dur: 200, le: 12, cost: 30, sp: 1, nm: 'BUTT BLADE', vel: [[6, 8.5, -13.5]],
     hit: [hb(8, 14, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }), hb(16, 22, -80, 0, 160, 175, 5, 18, 4, { hs: 5 }),
       hb(24, 36, -80, 0, 160, 175, 7, 20, 10, { kd: 1, la: -9, hs: 8 })], ev: [{ t: 6, k: 'fart', sz: 2, w: 'SHWIIING!' }] };
-  M.gas_sd = { dur: 42, cost: 25, sp: 1, nm: 'WHIRLWIND', cloud: 'disperse', blade: [5, 30], vel: [[6, 5, null], [16, 5, null]],
+  M.gas_sd = { dur: 42, cost: 25, sp: 1, nm: 'WHIRLWIND', cloud: 'disperse', vel: [[6, 5, null], [16, 5, null]],
     hit: [hb(8, 13, -108, 36, 216, 100, 6, 20, 3, { hs: 5 }), hb(18, 24, -108, 36, 216, 100, 8, 20, 10, { kd: 1, la: -10, hs: 8 })],
     ev: [{ t: 7, k: 'fart', sz: 2, w: 'FWOOSH!' }] };
-  M.gas_sx = { dur: 200, le: 28, cost: 100, sup: 1, nm: 'EXCALI-BUTT', blade: [6, 186], big: 1, vel: [[10, 6.5, -21]],
+  M.gas_sx = { dur: 200, le: 28, cost: 100, sup: 1, nm: 'EXCALI-BUTT', vel: [[10, 6.5, -21]],
     hit: [hb(34, 62, -40, -40, 290, 310, 36, 30, 10, { kd: 1, la: -14, hs: 16 })], ev: [{ t: 10, k: 'fart', sz: 4, w: 'SHHHWIIIING!!!' }],
     land: function (S, f) { S.ev.push({ k: 'slam', x: f.x + f.f * 120, y: GY, sz: 3 }); } };
 
@@ -375,7 +375,7 @@
   // ---------- state ----------
   function newFighter(ch, i) {
     return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
-      stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, bufferedOverhead: false, backTap: 0, backTapFrame: -DASH_TAP_FRAMES - 1, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
+      reaction: null, stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, bufferedOverhead: false, backTap: 0, backTapFrame: -DASH_TAP_FRAMES - 1, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
   }
   function newMatch(c0, c1, stage) {
     return { frame: 0, phase: 'intro', pt: 0, round: 1, timer: ROUND_FRAMES, stop: 0, sf: -1, f: [newFighter(c0, 0), newFighter(c1, 1)],
@@ -440,7 +440,7 @@
       d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
       gainMeter(S, ai, (h.g || 0) * 0.5); gainMeter(S, 1 - ai, 2);
       S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
-      S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 1, sp: special });
+      S.ev.push({ k: 'hit', x: cx, y: cy, dir, p: h.d, blk: 1, sp: special });
       if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
       return 2;
     }
@@ -450,7 +450,7 @@
     d.hp -= dmg; a.dealt += dmg;
     gainMeter(S, ai, h.g); gainMeter(S, 1 - ai, dmg * 0.5);
     S.stop = Math.max(S.stop, h.hs || 5);
-    S.ev.push({ k: 'hit', x: cx, y: cy, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
+    S.ev.push({ k: 'hit', x: cx, y: cy, dir, p: h.d, blk: 0, sp: special, sup: !!h.sup, v: 1 - ai, n: d.cmb + 1 });
     if (armored && d.hp > 0) { S.ev.push({ k: 'armor', x: d.x, y: d.y - 100 }); return 1; }
     d.cmb++; d.mv = null; d.t = 0; d.hm = 0; d.cr = 0;
     const air = airborne(d) || d.st === 'airhit';
@@ -465,6 +465,8 @@
     } else {
       d.st = 'hit'; d.stun = h.st; d.vx = dir * h.kb;
     }
+    // Events are transient. Restoring mid-stun needs the last contact height.
+    d.reaction = d.st === 'hit' ? { height: d.y - cy } : null;
     if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.6;
     return 1;
   }
@@ -601,7 +603,7 @@
       }
       case 'hit': case 'block': {
         f.x += f.vx; f.vx *= 0.84; f.stun--; f.t++;
-        if (f.stun <= 0) { f.st = 'idle'; f.t = 0; f.vx = 0; if (f.st === 'idle') f.cmb = 0; }
+        if (f.stun <= 0) { f.st = 'idle'; f.t = 0; f.vx = 0; f.cmb = 0; f.reaction = null; }
         break;
       }
       case 'airhit': case 'ko': {
@@ -648,7 +650,7 @@
   function throwEscape(S, i) {
     const a = S.f[i], d = S.f[1 - i];
     for (const f of [a, d]) {
-      f.st = 'hit'; f.mv = null; f.t = 0; f.stun = 11; f.cmb = 0;
+      f.st = 'hit'; f.mv = null; f.t = 0; f.stun = 11; f.cmb = 0; f.reaction = { escape: true };
       clearAttackBuffer(f);
     }
     a.vx = -a.f * 6;
@@ -803,15 +805,16 @@
         if (p.x < -380 || p.x > W + 380) { p.life = 0; continue; }
       }
       if (p.hits > 0 && p.cd <= 0 && d.d > 0) {
-        const box = projectileBox(p);
-        if (overlap(box, hurt(def))) {
+        const box = projectileBox(p), target = hurt(def);
+        if (overlap(box, target)) {
           const dir = p.vx > 0 ? 1 : p.vx < 0 ? -1 : (def.x >= p.x ? 1 : -1);
           const last = p.hits === 1;
           const h = { d: d.d, st: d.st, kb: d.kb, la: (d.hits > 1 && !last) ? 0 : (d.la || 0), kd: (d.hits > 1 && !last) ? 0 : (d.kd || 0),
             hs: d.hs, lv: d.lv || 'm', sp: 1, sup: d.sup, soft: d.soft };
           if (p.k === 'beam' && last) { h.kd = 1; h.la = -10; h.kb = 14; }
           const cx = Math.max(box[0], Math.min(def.x, box[0] + box[2]));
-          const r = hitF(S, p.o, h, { dir: dir, x: cx, y: def.y - 95 * CH[def.ch].sc, proj: 1 });
+          const cy = (Math.max(box[1], target[1]) + Math.min(box[1] + box[3], target[1] + target[3])) / 2;
+          const r = hitF(S, p.o, h, { dir: dir, x: cx, y: cy, proj: 1 });
           if (r) {
             p.hits--; p.cd = d.cdm || 0;
             if (p.k === 'nade') { explode(S, p); continue; }
@@ -856,7 +859,7 @@
     if (!k0 && !k1) return;
     for (const f of S.f) {
       if (f.hp <= 0 && f.st !== 'ko') {
-        f.hp = 0; f.st = 'ko'; f.mv = null; f.t = 0; f.vy = -9; f.vx = -f.f * 5;
+        f.hp = 0; f.st = 'ko'; f.mv = null; f.t = 0; f.vy = -9; f.vx = -f.f * 5; f.reaction = null;
       }
     }
     endRound(S, k0 && k1 ? -1 : k0 ? 1 : 0, 'ko');
