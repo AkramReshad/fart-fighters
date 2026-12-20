@@ -5,14 +5,15 @@
 <pre id="status">Checking both game bundles…</pre>
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
+<script src="motion-check.js"></script>
 <script>
 // Guard contacts are [center from root, height above street]. The far boot
 // sits a little higher for a fighter standing at an angle to the camera.
 const guardSoles = {
-  rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], tit: [[-114], [83]]
+  rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], kir: [[-36], [76]], tit: [[-114], [83]]
 };
 const drawn = Object.keys(guardSoles);
-const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'] };
+const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'], kir: ['kir_ss'] };
 
 async function verifyControls(file, win, direct) {
   const { game, sim, stages, audio } = win.FF;
@@ -303,6 +304,48 @@ function verifyImpacts(file, { sim, anim, fx }) {
   fx.reset();
 }
 
+// Feed the shipped frame loop display timestamps rounded to 0.1 ms. A
+// precise 60 Hz stream must not drop and double ticks in a repeating pattern.
+// This runs last, before the test discards the iframe and its pending frames.
+async function verifyCadence(file, win) {
+  const { game, sim } = win.FF;
+  const original = win.requestAnimationFrame;
+  let queue = [];
+  win.requestAnimationFrame = callback => queue.push(callback);
+  function refresh(now) {
+    const callbacks = queue;
+    queue = [];
+    for (const callback of callbacks) callback(now);
+  }
+  try {
+    await new Promise(resolve => original.call(win, resolve));
+    let start = Math.ceil(win.performance.now()) + 500;
+    const ch = sim.CH.findIndex(c => c.id === 'kir'), poses = [];
+    for (const rate of [60, 30, 90, 120, 144]) {
+      refresh(start); // A long gap clears any fractional time from the previous take.
+      game.startFight(ch, 0, 1, 'test');
+      game.setScreen('fight');
+      game.S.phase = 'fight';
+      game.keys.add('KeyG');
+      for (let i = 1; i <= rate / 2; i++) {
+        refresh(start + Math.round(i * 10000 / rate) / 10);
+        const tick = Math.floor(i * 60 / rate);
+        const label = file + ' at ' + rate + ' Hz, refresh ' + i;
+        if (game.S.frame !== tick) throw Error(label + ' expected tick ' + tick + ', saw ' + game.S.frame);
+        if (!tick) continue;
+        const pose = game.actors[0].pose;
+        if (tick === 10 && game.S.f[0].mv !== 'kick') throw Error(label + ' missed the kick');
+        if (rate === 60) poses[tick] = JSON.stringify(pose);
+        else if (JSON.stringify(pose) !== poses[tick]) throw Error(label + ' changed the drawing at tick ' + tick);
+      }
+      game.keys.delete('KeyG');
+      start += 1000;
+    }
+  } finally {
+    win.requestAnimationFrame = original;
+  }
+}
+
 async function check(file) {
   const frame = document.createElement('iframe');
   frame.width = 640;
@@ -330,9 +373,10 @@ async function check(file) {
       await verifyMatch(label, FF, ch);
       checkStrikes(FF, ch);
       checkContactDrawings(FF, ch, normalMoves.concat(extraContacts[id] || []), guardSoles[id]);
-      checkFootwork(FF, ch);
+      checkMotion(FF, ch);
       verifyReflection(label, FF, ch);
     }
+    await verifyCadence(file, frame.contentWindow);
   } catch (error) {
     throw Error(file + ' — ' + error.message, { cause: error });
   } finally {
@@ -341,7 +385,7 @@ async function check(file) {
 }
 const statusLine = document.getElementById('status');
 check('artifact.html').then(() => check('fart-fighters.html')).then(
-  () => { statusLine.textContent = 'PASS — roster footwork and both builds of Rex, Sir Gaston, Viper and Titan'; },
+  () => { statusLine.textContent = 'PASS — roster footwork, motion for ' + drawn.length + ' hand-drawn fighters and 30–144 Hz timing in both builds'; },
   error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
 );
 </script>

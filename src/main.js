@@ -924,6 +924,9 @@
 
   // ---------- main loop ----------
   const STEP = 1000 / 60;
+  // Allow a tenth of a millisecond for quantized display timestamps. Keep
+  // the fractional debt so a slightly early refresh never speeds up play.
+  const CLOCK_TOLERANCE = 0.1;
   let last = 0, acc = 0, nextFrame = null;
   function logicTick() {
     tick++;
@@ -968,7 +971,7 @@
     if (dt > 250) dt = 250;
     acc += dt;
     let n = 0;
-    while (acc >= STEP && n < 5) { acc -= STEP; logicTick(); n++; }
+    while (acc + CLOCK_TOLERANCE >= STEP && n < 5) { acc -= STEP; logicTick(); n++; }
     if (n >= 5) acc = 0;
     if (n > 0) draw();
   }

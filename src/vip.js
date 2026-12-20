@@ -178,6 +178,10 @@
       [-75, 47, 4, 31, -31, 24], [5, 67, 6, 28, -31, 20],
       [16, 112, -3, 58, -38, 48], [12, 138, -2, 75, -40, 68]
     ],
+    tumble: [
+      [-53, 130, -3, 70, -11, 55], [-58, 110, 0, 60, -11, 47],
+      [-64, 84, 1, 43, -7, 31], [-71, 63, -5, 32, -7, 17]
+    ],
     riseTurn: [[9, 103, -25, 49, -45, 45], [17, 127, -16, 56, -45, 50], [32, 142, -7, 69, -40, 60]],
     risePivot: [[-1, 113, -3, 47, -25, 40]],
     grabbed: [
@@ -481,8 +485,15 @@
     if (f.st === 'airhit' || f.st === 'ko') {
       const fallSide = motion?.fallSide ?? 1;
       if (!sim.airborne(f)) return cel('fall', fallSide * 3);
-      if (f.st === 'airhit' && !motion?.thrown && f.t < 8) return cel('hurt', fallSide * 5);
-      return cel('fall', fallSide * 1);
+      // Start a throw already tipped back. A strike catches the shoulders
+      // first. Time the last two drawings to the floor even on a high launch.
+      if (sim.rebounding(f)) return cel('tumble', fallSide * 4);
+      const age = f.t - (f.st === 'airhit' && !motion?.thrown ? 5 : 0);
+      if (age < 0) return cel('hurt', fallSide * 5);
+      if (age < 3 || f.vy < -6) return cel('fall', fallSide);
+      if (age < 5 || f.vy < -2) return cel('tumble', fallSide);
+      if (age < 7 || f.vy < 2 || sim.GY - f.y > 60) return cel('tumble', fallSide * 2);
+      return cel('tumble', fallSide * (sim.GY - f.y > 10 ? 3 : 4));
     }
     if (f.st === 'down') return cel('fall', (motion?.fallSide ?? 1) * 2);
     if (f.st === 'getup') {
@@ -722,7 +733,7 @@
   const projectiles = {
     shot(c, p, art) {
       const dir = Math.sign(p.vx) || 1;
-      const age = Number.isSafeInteger(p.t) && p.t >= 0 ? p.t : 0;
+      const age = FF.cels.projectileAge(p);
       const key = Math.floor(age / 3) % 4;
       const scale = p.w / 30;
       c.globalAlpha *= Math.min(1, p.life / 9);

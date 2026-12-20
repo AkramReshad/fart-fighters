@@ -143,7 +143,7 @@
   function falling(f, motion) {
     const side = motion.fallSide ?? 1;
     if (!sim.airborne(f)) return cel('fall', side * (f.st === 'ko' && f.t < 8 ? 4 : 6));
-    if (f.aa && f.st === 'ko') return cel('fall', side * (f.vy < 1 ? 5 : 4));
+    if (sim.rebounding(f)) return cel('fall', side * (f.vy < 1 ? 5 : 4));
     const n = f.t < 4 ? 1 : f.vy < 2 ? 2 : f.vy < 7 ? 3 : 4;
     return cel('fall', side * n);
   }
@@ -272,7 +272,7 @@
     if (changed) {
       motion.landing = sameRound && (motion.state === 'jump' || sim.M[motion.move]?.air);
       motion.fromLow = sameRound && (motion.state === 'crouch' || sim.M[motion.move]?.low ||
-        motion.lowBlock || (motion.fromLow && motion.state === 'idle' && !!(f.in & sim.B.D)));
+        motion.lowBlock || (motion.fromLow && motion.state === 'idle' && motion.down));
       motion.rise = sameRound && f.st === 'walk' ? standIntoWalk(actor.pose) : null;
       motion.dashPlant = null;
       if (f.st === 'airhit' || f.st === 'ko') motion.fallSide = Math.sign(f.vx) === f.f ? -1 : 1;
@@ -335,6 +335,7 @@
     motion.face = f.f;
     motion.x = f.x;
     motion.lowBlock = f.st === 'block' && f.cr;
+    motion.down = !!(f.in & sim.B.D);
     motion.state = f.st;
     motion.move = f.mv;
     motion.tick = f.t;
@@ -407,13 +408,15 @@
   const projectiles = {
     fog(c, p, art) {
       const dir = Math.sign(p.vx) || 1;
-      const key = Math.floor(p.t / 6) % 4;
-      const grow = .7 + .3 * Math.min(1, p.t / 8);
+      const age = FF.cels.projectileAge(p);
+      const key = Math.floor(age / 6) % 4;
+      const grow = .7 + .3 * Math.min(1, age / 8);
       c.globalAlpha *= Math.min(1, p.life / 18);
       art.effect(c, 'fogFx', key * 2, p.x, p.y, 0, 1.42 * grow * p.h / 146, dir * grow * p.w / 116);
     },
     quake(c, p, art) {
-      const n = p.t < 3 ? 0 : 1 + Math.floor((p.t - 3) / 4) % 2;
+      const age = FF.cels.projectileAge(p);
+      const n = age < 3 ? 0 : 1 + Math.floor((age - 3) / 4) % 2;
       c.globalAlpha *= Math.min(1, p.life / 12);
       // Match each painted crest to the top of the hitbox while the wave
       // stays rooted at street level. The packed border is two pixels.
@@ -421,7 +424,8 @@
       art.effect(c, 'seismicFx', n * 2, p.x, p.y + p.h / 2, 0, p.h / crest, Math.sign(p.vx) || 1);
     },
     nuke(c, p, art) {
-      const n = p.t < 5 ? 0 : p.t < 14 ? 1 : p.t < 25 ? 2 : 3;
+      const age = FF.cels.projectileAge(p);
+      const n = age < 5 ? 0 : age < 14 ? 1 : age < 25 ? 2 : 3;
       c.globalAlpha *= Math.min(1, p.life / 9);
       const spread = ringScale(n, p.w);
       art.effect(c, 'nukeFx', n * 2, p.x, p.y + 106, 0, spread, spread);

@@ -71,12 +71,12 @@ node build.js
 
 Bundles `src/` into `dist/fart-fighters.html` (the standalone game; `index.html` is a copy of it).
 
-See [From model sheet to playable fighter](docs/fighter-animation.md) for the editable art, animation timing, atlas build and contact checks.
+See [From model sheet to playable fighter](docs/fighter-animation.md) for editable art, timing and atlas builds. Run the [motion checks](docs/fighter-animation.md#check-motion-automatically) on a single draft move or both game builds.
 
 - `src/sim.js`: deterministic fight simulation (moves, hit boxes, projectiles, rounds)
 - `src/anim.js` selects the fighter renderer and draws skeletal fighters
 - `src/cels.js` draws whole-body animation and separate effects from an atlas
-- `src/rex.js`, `src/gas.js` and `src/tit.js` control each fighter’s timing, transitions and effects
+- `src/rex.js`, `src/gas.js`, `src/vip.js`, `src/kir.js` and `src/tit.js` control each fighter’s timing, transitions and effects
 - `src/font.js`: built-in bitmap fonts
 - `src/fx.js`: particles, projectiles, HUD, announcer
 - `src/stages.js`: the three stages

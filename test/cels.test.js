@@ -52,7 +52,7 @@ test('a failed impact sheet leaves the characters playable and draws the fallbac
   assert.ok(colors.includes('#88cfff'));
 });
 
-const drawn = ['rex', 'gas', 'vip', 'tit'];
+const drawn = ['rex', 'gas', 'vip', 'kir', 'tit'];
 const { sim, anim, cels } = runtime(['sim', 'cels', ...drawn.flatMap(id => [id + '-frames', id]), 'anim']);
 const { B, CH } = sim;
 test('each Viper has one readable Poot Shot caption through both releases', () => {
@@ -185,6 +185,90 @@ function restoredOpponent(state, actor, hint = anim.footworkHint(actor)) {
   return fresh;
 }
 
+test('Kira keeps her feet and attachment points through a corrected combo or rocket cancel', () => {
+  for (const [gap, inputs, moves] of [
+    [121, { 10: B.P, 16: B.P, 28: B.K }, ['jab', 'jab2', 'kick']],
+    [600, { 0: B.D | B.S, 20: B.K }, ['kir_sd', 'jk']]
+  ]) {
+    const state = duel('kir'), [rex, f] = state.f;
+    f.x = rex.x + gap;
+    const actor = anim.makeActor(f.ch), seen = new Set();
+    let previous;
+    for (let t = 0; t < 85; t++) {
+      state.ev.length = 0;
+      sim.step(state, 0, inputs[t] || 0);
+      if (f.mv) seen.add(f.mv);
+      anim.advance(actor, f, state);
+      // A restored drawing can agree on arrival and lose the plant one tick later.
+      if (previous) anim.advance(previous, f, state);
+      const fresh = restoredOpponent(state, actor);
+      for (const peer of [fresh, previous]) {
+        if (!peer) continue;
+        const frame = (f.mv || f.st) + ' at frame ' + state.frame;
+        assert.deepEqual(peer.pose, actor.pose, frame);
+        assert.deepEqual(peer.head, actor.head, frame);
+        assert.deepEqual(peer.butt, actor.butt, frame);
+      }
+      previous = fresh;
+    }
+    assert.deepEqual([...seen], moves);
+  }
+});
+
+test('a knockout rejoin preserves the bounce and the airborne approach without a step hint', () => {
+  for (const id of drawn) for (const spentKick of [false, true]) {
+    const state = duel(id), f = state.f[1], actor = anim.makeActor(f.ch);
+    f.x = state.f[0].x + 151;
+    f.hp = 1;
+    let bounced = false;
+    for (let t = 0; t < 154; t++) {
+      const vy = f.vy;
+      state.ev.length = 0;
+      sim.step(state, t === 0 ? B.K : 0, spentKick && t === 3 ? B.U : spentKick && t === 4 ? B.K : 0);
+      anim.advance(actor, f, state);
+      if (f.st !== 'ko') continue;
+      if (vy > 0 && f.vy < 0) bounced = true;
+      assert.equal(sim.rebounding(f), bounced && sim.airborne(f), id + ' at frame ' + state.frame);
+      assert.deepEqual(restoredPose(state), actor.pose, id + ' at frame ' + state.frame);
+    }
+    assert.equal(f.st, 'ko');
+    assert.equal(bounced, !spentKick, id);
+  }
+});
+
+test('a rear launch keeps its direction when a Kira correction omits the fall hint', () => {
+  for (const st of ['airhit', 'ko']) for (const face of [1, -1]) {
+    const state = duel('kir'), f = state.f[1], actor = anim.makeActor(f.ch);
+    f.f = face;
+    anim.advance(actor, f, state);
+    Object.assign(f, { st, t: 2, vx: 5 * face, vy: -7, y: sim.GY - 16 });
+    anim.advance(actor, f, state);
+    assert.ok(actor.pose.number < 0);
+    assert.deepEqual(restoredPose(state), actor.pose);
+    for (const hint of [{ travel: 0 }, { travel: 0, fallFace: 3 }]) {
+      assert.deepEqual(restoredOpponent(state, actor, hint).pose, actor.pose);
+    }
+  }
+});
+
+test('a legacy Kira correction keeps the stopping foot only on a matching frame', () => {
+  const state = duel('kir'), f = state.f[1], actor = anim.makeActor(f.ch);
+  for (let i = 0; i < 8; i++) {
+    sim.step(state, 0, i < 7 ? B.R : 0);
+    anim.advance(actor, f, state);
+  }
+  const legacy = { travel: -25, weight: .75, bend: 0 }, copy = sim.snapshot(state);
+  const step = hint => actor.art.restoreStep?.(actor, copy.f[1], copy, hint) ?? hint;
+  const authoritative = { travel: 0, stalled: 0, turn: 7 };
+  assert.equal(step(authoritative), authoritative);
+  assert.deepEqual(restoredOpponent(state, actor, step(legacy)).pose, actor.pose);
+  copy.f[1].x++;
+  assert.equal(step(legacy), legacy);
+  copy.f[1].x--;
+  copy.frame--;
+  assert.equal(step(legacy), legacy);
+});
+
 test('a correction keeps Viper low under a standing kick and tumbling out of a throw', () => {
   for (const [attack, input, reaction, clip, number] of [
     [B.K, B.D, 'hit', 'hurt', 4],
@@ -244,7 +328,7 @@ test('rejoining during grounded stun preserves a low strike and a throw escape',
     sim.step(escape, 0, B.P | B.K);
     sim.step(escape, 0, 0);
     const escaped = restoredPose(escape);
-    const expected = { tit: ['grabDud', 3], vip: ['grabbed', 3] }[id] || ['defense', 6];
+    const expected = { tit: ['grabDud', 3], vip: ['grabbed', 3], kir: ['release', 3] }[id] || ['defense', 6];
     assert.deepEqual([escaped.clip, escaped.number], expected, id);
   }
 });
@@ -268,7 +352,7 @@ test('a low guard stays down through a crossover and a restored crouch', () => {
 });
 
 test('an uninterrupted advance or retreat keeps its phase on rejoin', () => {
-  for (const id of [...drawn, 'kir']) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
+  for (const id of [...drawn, 'bee']) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
     const ch = CH.findIndex(c => c.id === id);
     const state = sim.newMatch(ch, ch, 1), actor = anim.makeActor(ch);
     state.phase = 'fight';

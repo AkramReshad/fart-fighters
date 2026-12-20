@@ -235,7 +235,7 @@
       case 'block': return f.cr ? cel('duck', t >= 2 && t < 6 ? 6 : 5) : cover(t);
       case 'airhit': case 'ko':
         if (!sim.airborne(f)) return cel('fall', 6);
-        if (motion.bounce) return cel('tumble', f.vy < 2 ? 5 : 6);
+        if (sim.rebounding(f)) return cel('tumble', f.vy < 2 ? 5 : 6);
         if (t < 2) return cel('fall', 1);
         if (t < 4) return cel('tumble', 1);
         if (t < 7) return cel('fall', 2);
@@ -349,11 +349,9 @@
       }
       m.thrown = false;
       m.beamEnd = null;
-      m.bounce = false;
     }
     if (f.st === 'idle' && (prev === 'jump' || m.move === 'jp' || m.move === 'jk')) m.sinceLanding = 0;
     else if (m.sinceLanding < 10 && !S.stop) m.sinceLanding++;
-    if (f.st === 'ko' && prev === 'ko' && m.vy > 0 && f.vy < 0) m.bounce = true;
     if (S.grab && S.f[S.grab.i] === f) m.thrown = true;
     if (f.st === 'dash' && (f.t === 0 || f.t === 2 || f.t === 8)) m.plant = f.x;
     // Six connections can spend the beam early. Keep the last hit frozen,
@@ -387,7 +385,6 @@
       m.stopping = hint.stopping === true ? stop(m.travel) : null;
     }
     m.state = f.st; m.t = f.t; m.move = f.mv; m.cr = f.cr; m.x = f.x; m.face = f.f;
-    m.vy = f.vy;
     m.blue = actor.blue;
     actor.pose = pose(f, S, m);
     locate(actor, actor.pose, f.x, f.y, f.f);
@@ -458,14 +455,16 @@
   const projectiles = {
     ball(c, p, art) {
       const dir = p.vx >= 0 ? 1 : -1;
-      const k = Math.min(1, .45 + p.t / 8);
-      art.effect(c, 'orb', p.t, p.x, p.y, 0, k, k * dir);
+      const age = FF.cels.projectileAge(p);
+      const k = Math.min(1, .45 + age / 8);
+      art.effect(c, 'orb', age, p.x, p.y, 0, k, k * dir);
     },
     beam(c, p, art) {
       const dir = p.vx >= 0 ? 1 : -1;
-      const k = Math.min(1, .32 + p.t / 4, p.life / 6);
+      const age = FF.cels.projectileAge(p);
+      const k = Math.min(1, .32 + age / 4, p.life / 6);
       const start = p.x - dir * p.w / 2;
-      art.effect(c, 'beam', p.t, start, p.y, 0, k * 1.22, dir * 2.7);
+      art.effect(c, 'beam', age, start, p.y, 0, k * 1.22, dir * 2.7);
     }
   };
 

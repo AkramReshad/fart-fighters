@@ -4,7 +4,7 @@
 
 The goal is an arcade fighter that people learn in a minute, keep playing for the competition, and show their friends because of what happened in a match. The first milestone is two people voluntarily playing ten consecutive rematches with the same two characters on the same stage.
 
-The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston, Viper and Titan now use whole-body cel animation in matches. Major Kira is the last of the original five using the skeletal renderer. The roadmap below describes the broader design goals.
+The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston, Viper, Major Kira and Titan use whole-body cel animation in matches. All five share the same [motion checks](fighter-animation.md#check-motion-automatically). The roadmap below describes the broader design goals.
 
 [Baseline](#what-works-today) · [Combat](#combat) · [Gas](#gas-as-a-tactical-resource) · [Character art](#character-art-direction) · [Roster](#roster-briefs) · [Presentation](#impact-camera-and-sound) · [Modes](#reasons-to-play-again) · [Delivery](#delivery-order) · [Verification](#verification)
 
@@ -128,7 +128,7 @@ Every fighter believes this is the most important tournament in the world. Keep 
 
 ![Baseline roster and Rex Stone selection preview](design/roster.png)
 
-Eleven fighters still share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
+Ten fighters still share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
 
 ### The visual standard
 
@@ -186,7 +186,9 @@ Her [jab and kick](design/viper-contact-check.png) start from the same open guar
 
 #### Major Kira | The tactician
 
-Kira treats each bout as a field exercise. Keep her boots firmly planted as she tightens a glove over the cyan forearm unit. She measures distance with two fingers, plants a trap and clicks her thumb to detonate it. At full pressure she checks the readout twice. After victory she logs the result with a perfectly straight face.
+Kira treats each bout as a field exercise. Her heavy boots hold the line as she checks the cyan readout on her wrist. At full pressure she checks twice. She gives the clock the same double take when time runs out on a tie. After victory she logs the result on her tablet with a perfectly straight face.
+
+In the [playable version](fighter-animation.md#major-kira-on-bean-street), she turns to fire Stink Grenade from the back of her shorts. She slides under attacks with Afterburner, launches into a controllable Rocket Jump and levels out for six drops during Carpet Bomber. Keep the hands free and the capsule visible as it leaves her shorts.
 
 #### Titan | The immovable heavyweight
 
@@ -217,7 +219,7 @@ The first five set the performance standard. The next ten are proposed identitie
 | Rex Stone · all-rounder | Obnoxious showoff who flexes his pecs for the crowd | Shirtless boxer, swept blond spikes, red gloves, orange scarf | Boxer’s bounce, pressure and gas-powered propulsion | Tight percussive pop with a clean tail |
 | Sir Gaston · duelist | Insufferable aristocrat who corrects his rival’s manners | Tall fencing line, raised chin, swept silver curls, navy split coat, ivory glove | Rear hand behind back, tiny wrist parry, blade counters and cloud clearing | Refined rising whistle and steel ring |
 | Viper · assassin | Cold perfectionist who resents leaving a trace | Long diagonal, severe fringe, magenta-tipped ponytail, violet suit and lime trim | Coiled stillness into sudden cross-ups, brief disappearance, precise landing | Compressed hiss and a nearly silent release |
-| Major Kira · tactical zoner | Dead-serious officer who files a report after every bout | Square shoulders, red angled bob, heavy field boots, cyan bracer, olive tank | Measure distance with two fingers, plant a trap, trigger it with a thumb click | Valve click and pressurized burst |
+| Major Kira · tactical zoner | Dead-serious officer who files a report after every bout | Square shoulders, red angled bob, heavy field boots, cyan bracer, olive tank | Check the wrist display twice. For a future trap, measure distance with two fingers and trigger it with a thumb click | Valve click and pressurized burst |
 | Titan · grappler | Stoic heavyweight who calmly straightens his belt | Low arch, sunken head, monumental palms, gold buckle and dark red cape | Slow weight shift, command grabs and seismic releases | Deep rumble followed by a long decay |
 | Gasdini · trickster | Stage magician who checks for applause before closing a portal | Crooked crescent hat, arched brows, tapered plum coat, staff with a hollow ring | Sleeve flourish hides a portal, staff redirects shots, hat settles late | Reversed echo and a glassy chime |
 | Hiccup · bruiser | Polite giant who covers his mouth one beat too late | Barrel-shaped hippo, massive lilac muzzle, tiny ears, turquoise trunks and coral gloves | Belly and cheeks inflate in sequence, alternating burps and rear blasts | Hollow gulp, popping bubbles and resonant burp |

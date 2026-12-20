@@ -32,6 +32,11 @@
     return Number.isInteger(t) && t >= 0 && t <= limit;
   }
 
+  // A missing age in a match snapshot must never select an invalid frame.
+  function projectileAge(p) {
+    return validTick(p.t, Number.MAX_SAFE_INTEGER) ? p.t : 0;
+  }
+
   // Sample the street, including pushback and partial steps at the walls.
   // Recover net travel from the walk origin on rejoin. Older snapshots
   // and isolated pose previews have only the clock and velocity.
@@ -152,6 +157,6 @@
       throw failed.reason;
     }
   }
-  FF.cels = { cel, sheet, sequence, validTick, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
+  FF.cels = { cel, sheet, sequence, validTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
     get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();

@@ -2,6 +2,7 @@
 (function (G) {
   const FF = (G.FF = G.FF || {});
   const W = 1280, H = 720, GY = 612, XL = 90, XR = 1190, GRAV = 0.9;
+  const FALL_GRAVITY = GRAV * 0.85;
   const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
   const ROUND_FRAMES = 99 * 60;
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
@@ -406,6 +407,14 @@
   }
   function neutral(f) { return f.st === 'idle' || f.st === 'walk' || f.st === 'crouch'; }
   function airborne(f) { return f.y < GY || f.vy < 0; }
+  // A spent air attack and a knockout bounce both set aa. Rewind the
+  // current arc by t steps of gravity. Only an intervening floor impact
+  // gives a launch point below the street, even on a cold snapshot.
+  function rebounding(f) {
+    if (f.st !== 'ko' || !f.aa || !airborne(f)) return false;
+    const launchY = f.y - f.t * f.vy + FALL_GRAVITY * f.t * (f.t - 1) / 2;
+    return launchY > GY + .5;
+  }
   function protectedTicks(f) {
     if (f.st === 'down') return DOWN_FRAMES - f.t + GETUP_FRAMES + WAKE_INV;
     if (f.st === 'getup') return GETUP_FRAMES - f.t + WAKE_INV;
@@ -621,7 +630,7 @@
       }
       case 'airhit': case 'ko': {
         if (f.y < GY || f.vy < 0) {
-          f.vy += GRAV * 0.85; f.y += f.vy; f.x += f.vx;
+          f.vy += FALL_GRAVITY; f.y += f.vy; f.x += f.vx;
           if (f.y >= GY && f.vy > 0) {
             f.y = GY;
             S.ev.push({ k: 'thud', x: f.x, y: GY });
@@ -1015,6 +1024,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
+    checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
     dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION, CLOUD_FUSE_TICKS: CLOUD_FUSE_TICKS, validCloudFuse: validCloudFuse };
 })(typeof window !== 'undefined' ? window : globalThis);

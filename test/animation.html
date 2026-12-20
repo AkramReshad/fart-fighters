@@ -12,6 +12,7 @@
 <iframe hidden title="Fighter motion preview"></iframe>
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
+<script src="motion-check.js"></script>
 <script>
   const frame = document.querySelector('iframe');
   const q = new URLSearchParams(location.search);
@@ -274,6 +275,21 @@
     const fighter = sim.CH[ch];
     if (q.has('draft')) await loadDraft(FF, fighter.id);
     await cels.load();
+    if (q.has('motion')) {
+      const report = document.createElement('pre');
+      const nodes = [report];
+      try {
+        report.textContent = checkMotion(FF, ch, q.get('motion') || 'all', (frames, fault) => {
+          nodes.push(motionStrip(FF, ch, frames, fault));
+        });
+        document.title = 'Motion check — ' + fighter.name;
+      } catch (error) {
+        report.textContent = 'FAIL — ' + error.message;
+        document.title = 'Motion check failed';
+      }
+      document.body.replaceChildren(...nodes);
+      return;
+    }
     if (q.has('feet')) {
       const report = document.createElement('pre');
       const sheet = footworkSheet(q.has('left'));
@@ -344,7 +360,9 @@
   }
   frame.onload = () => preview().catch(error => {
     document.title = 'Preview failed';
-    document.body.textContent = error.message;
+    const report = document.createElement('pre');
+    report.textContent = 'FAIL — ' + error.message;
+    document.body.replaceChildren(report);
   });
   frame.hidden = !q.has('play');
   frame.src = '../dist/fart-fighters.html';

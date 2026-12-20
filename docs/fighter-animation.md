@@ -1,6 +1,6 @@
 # From model sheet to playable fighter
 
-Start with the [Modern Arcade art direction](game-design.md#character-art-direction). Open **Training** in the [game](../index.html) to choose both fighters, or open [Rex against Rex](../index.html#bean-street) directly. The game starts silent. Compare the four finished performances on Bean Street. Rex bobs on his toes, Sir Gaston fences with one glove tucked away, Viper waits low with her lead hand open and Titan carries his weight low under the cape.
+Start with the [Modern Arcade art direction](game-design.md#character-art-direction). Open **Training** in the [game](../index.html) to choose both fighters, or open [Rex against Rex](../index.html#bean-street) directly. The game starts silent. Compare the original five on Bean Street. Rex bobs on his toes, Sir Gaston fences with one glove tucked away, Viper waits low with her lead hand open, Major Kira checks her wrist display and Titan carries his weight low under the cape.
 
 **For a new fighter**, prove one complete jab against Rex on Bean Street. A single held guard drawing is enough to start. Check the reach, impact and return in both directions at phone size before ordering more drawings. Then finish the guard loop, the standing kick and the [walk and stop](#build-a-fighting-step). Keep the fighter in the [draft preview](#audition-a-draft-on-bean-street) until the whole kit plays cleanly.
 
@@ -17,7 +17,7 @@ From the repository root run `python3 -m http.server 8000 --bind 127.0.0.1`. Use
 3. **Watch the hand travel.** For Viper, compare [a hit at 155](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=155) with [a miss at 156](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=156&left). Check the hand closing, each sole holding its place on the street, the hair following the strike and the return to open guard. Reject a pose that changes scale or slides to reach the target. Use the measured gaps for each new fighter.
 4. **Keep one take for comparison.** Open [the jab recorder](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=155&record) or append `&record` to a `play` link. Click **Record take** to restart the sequence. Keep the tab visible, then click **Download take** for a silent clip of the game canvas. Pausing or leaving the fight discards a partial recording. Click **Retry** to start again. If the game loses focus, the replay starts over on resume. Save the URL with the video.
 
-For the next fighter, run [Major Kira’s first check](http://127.0.0.1:8000/test/animation.html?fighter=kir&check=jab) before drawing. Her jab is active on ticks 4–7. Put the knuckles 119.5 units forward and 155.7–200.2 above the floor. Against a standing Rex, [158 connects](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=jab&gap=158) and [159 misses](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=jab&gap=159&left). After packing the first guard and jab, add `&draft` to these links. The same check should now report the positions of her hand, head and feet.
+Run the [jab motion check](http://127.0.0.1:8000/test/animation.html?fighter=kir&draft&motion=jab) before committing to a full set of drawings. It follows the hand into contact and back out. A punch can reach the target yet feel weak when it extends early or snaps straight back to guard.
 
 The solo jab and kick give both fighters half a second to settle before either receives input. The clock on the sheet starts at the attack. Examine the numbers on the miss alongside the same ticks on the sheet.
 
@@ -32,6 +32,40 @@ Once the jab reads cleanly, use `&check=kick` for the standing kick. In [Viper�
 ![Viper’s jab and standing kick. The fourth column shows the first contact on each move’s own clock.](design/viper-contact-check.png)
 
 Watch the complete exchange with `play=basics`. Compare [Rex](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=basics&gap=155) and [Titan](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=basics&gap=155). Each fighter breathes for a second, jabs, returns to guard, kicks and settles. Watch [Titan miss from the other side](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=basics&gap=350&left) to see the whole silhouette without hit sparks.
+
+## Check motion automatically
+
+One **tick** is 1/60 of a second of game time. The [motion check](../test/motion-check.js) drives the real fight with inputs and samples each drawing on every tick, in both directions. Start with one group on a packed draft. Use the full check before integrating the fighter.
+
+With Node and the `browser-use` CLI on your path, run any of these from the repository root. Each command opens its own muted browser session, serves the required files on a temporary loopback port and exits with a nonzero status on failure. Use the Node version that built the CLI’s native modules. For a Node 24 installation with nvm, prefix the command with `nvm exec 24`.
+
+```sh
+node scripts/browser-use/motion.js kir jab
+node scripts/browser-use/motion.js kir
+node build.js && node scripts/browser-use/motion.js
+```
+
+In a browser, use the [local server](#run-the-first-comparison) and open [one move](http://127.0.0.1:8000/test/animation.html?fighter=kir&draft&motion=jab), [the entire draft](http://127.0.0.1:8000/test/animation.html?fighter=kir&draft&motion) or [both built games](http://127.0.0.1:8000/test/fighter-render.html). Omit `&draft` to inspect the bundled art. The last page also feeds the game loop rounded display timestamps at 30, 60, 90, 120 and 144 Hz and checks that the same game tick shows the same kick drawing.
+
+| Group | What a failure points to |
+| --- | --- |
+| `jab`, `kick`, `basics` | Early extension, missed reach, sliding support foot, missing recoil or a long hold. |
+| `guard`, `movement` | Breath and pressure poses, foot plants, changes of direction, stops, a second crouch after rising, dash, jump and crossover landing. |
+| `normals`, `transitions` | Live contact in combos and air attacks, held Down, low block, a throw escape, an interrupted special and an empty tank. |
+| `reactions`, `finish` | Hit stop, block, sweep, throw, wake-up, knockout during a kick, ground contact and victory. |
+| `sn`, `ss`, `sd`, `sx`, `specials` | Neutral, side, down and super moves at close and long range. Check the end of the super freeze, changes of scale, flight, propulsion angle, holds and recovery. |
+
+**Read the first failed transition.** The frame number counts from the start of the input sequence. The `t` number is the fighter’s current move or state tick. The preview marks the failed frame in orange with neighboring drawings on the same grid. The blue marks show the controller’s head position and the center of the visible silhouette. For a walk or stop failure, use [the footwork sheet](http://127.0.0.1:8000/test/animation.html?fighter=kir&draft&feet) to see the support points.
+
+Measure the body relative to the moving fighter, and a grounded boot relative to the street. A lifted foot can change silhouette area. A jump can carry the same drawing through space. Check the reported transition before changing a limit. Rerun the affected group and the full cast. Reserve playback for the first move, flagged transitions and the finished fight at player size. The numbers cannot tell whether a thumb is on the right side, whether a fist reads clearly behind a spark or whether the performance feels like the character.
+
+### Major Kira on Bean Street
+
+[Kira’s jab](http://127.0.0.1:8000/test/animation.html?fighter=kir&check=jab) is active on ticks 4–7. Against a standing Rex, [158 connects](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=jab&gap=158) and [159 misses](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=jab&gap=159&left). The hand reaches +81 on tick 3, +120 on contact and +81 on tick 8. Both boots stay at −36 and +76. Use [the live combo](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=combo&gap=121) to check the cross. Holding the boot in place originally pulled the fist almost 19 units short. A longer contact drawing kept the punch in range.
+
+![Major Kira’s jab and kick with their active windows highlighted](design/kira-contact-check.png)
+
+In [Carpet Bomber](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sx&gap=310), watch the diagonal drawings carry her from takeoff into level flight. The original change on tick 29 shifted the body center 105 units in one tick. Check [the turn into flight](http://127.0.0.1:8000/test/animation.html?fighter=kir&moves=sx&ticks=17,22,26,29,32,36) and [the descent](http://127.0.0.1:8000/test/animation.html?fighter=kir&moves=sx&ticks=72,77,81,85,88,92&left). The simulation drops six bombs eight ticks apart from 32 through 72.
 
 ### Titan on Bean Street
 
@@ -67,6 +101,7 @@ Inspect [jab startup through return](http://127.0.0.1:8000/test/animation.html?f
 | [Simulation](../src/sim.js) | Read the fighter's `CH` entry, move definitions in `M`, `hurt`, `hitBox` and state updates before drawing. This is the authority for scale, movement, active frames and interrupts. |
 | [Shared drawing code](../src/cels.js) and [Rex animation](../src/rex.js) | Reuse the exposure-sheet convention, transitions and event ordering. An exposure is the number of ticks a drawing stays on screen. |
 | [Viper’s drawings](../art/vip), [controller](../src/vip.js) and [tests](../test/viper-animation.test.js) | Follow a held guard into a jab, a moving kick or a jump. Use the ambush to study a move that changes sides after contact. |
+| [Kira’s drawings](../art/kir), [controller](../src/kir.js) and [tests](../test/kira-animation.test.js) | Follow a planted cross, a slide, a launch into a controllable jump and a six-drop flight. |
 | [Effects](../src/fx.js) and [match loop](../src/main.js) | Sample the pose during the simulation step, place the effects, then draw the stage, trails, fighters and foreground. |
 
 ## Start with the right four references
@@ -94,12 +129,13 @@ A prompt pattern for a single move follows. Replace every bracketed phrase and g
 
 Use Node and the `cwebp` and `dwebp` commands from libwebp to author art. Playing the game and rebuilding the HTML from a committed atlas only require the existing game and build files.
 
-Store accepted lossless masters in `art/<id>/<clip>.webp`. Keep the original PNGs, prompts and reference order with the production archive. The clip name must match the key in `art/<id>/layout.json`. This example starts Major Kira with a single transparent guard. Compare it with Viper’s guard and six jab drawings.
+Store accepted lossless masters in `art/<id>/<clip>.webp`. Keep the original PNGs, prompts and reference order with the production archive. The clip name must match the key in `art/<id>/layout.json`. Convert the new guard in a scratch directory before installing it. Compare it with Kira’s guard in the first cell of her jab and Viper’s separate guard.
 
 ```sh
-mkdir -p art/kir
-cwebp -lossless -z 5 idle.png -o art/kir/idle.webp
-node tools/pack-fighter.js --measure art/kir/idle.webp 1 1
+study=$(mktemp -d)
+cwebp -lossless -z 5 idle.png -o "$study/guard.webp"
+node tools/pack-fighter.js --measure "$study/guard.webp" 1 1
+node tools/pack-fighter.js --measure art/kir/jab.webp 3 2
 node tools/pack-fighter.js --measure art/vip/idle.webp 1 1
 node tools/pack-fighter.js --measure art/vip/jab.webp 3 2
 ```
@@ -292,8 +328,11 @@ Use `play=round` to exercise the transitions between attacks, reactions and foot
 | [Gaston against Titan](http://127.0.0.1:8000/test/animation.html?fighter=gas&opponent=tit&play=round&seeds=22259,51810) | A backward hip check, low blades, the seated drop and its two waves, then a forward flip across a side change. |
 | [Titan against Rex](http://127.0.0.1:8000/test/animation.html?fighter=tit&opponent=rex&play=round&seeds=9674,22445) | Fog Bank, a falling kick, Rising Stink and the expanding ring of The Big One. |
 | [Viper against Titan](http://127.0.0.1:8000/test/animation.html?fighter=vip&opponent=tit&play=round&seeds=1030215,287377) | All seven normal attacks and two changes of side. Watch Silent But Deadly at 11 seconds, Poot Shot at 19, Cyclone at 27 and Jet Kick at 30. |
+| [Kira against Rex](http://127.0.0.1:8000/test/animation.html?fighter=kir&opponent=rex&play=round&seeds=30244,61711) | All seven normals and four specials. Watch Stink Grenade, Afterburner, Rocket Jump and Carpet Bomber in that order. |
 
 Test network recovery throughout a move. On each tick, take a simulation snapshot, create a fresh actor and advance it against the restored state. Compare the contact drawing, attachment point and tip of a weapon with the uninterrupted performance. The snapshot carries the contact height or throw escape in `f.reaction`. A drawing that depends on a transient event can change after a peer resync.
+
+For knockouts, use `sim.rebounding(f)` to distinguish a launch from a bounce. Both a spent air attack and a rebound set `f.aa`. The simulation can reconstruct the current arc from position, speed and elapsed ticks, even after a correction from an older game. For a walk stop, reuse local history only if the frame, fighter, round and motion still match. A valid hint from the host takes priority.
 
 If a correction needs extra history outside a step, implement `actionHint(motion)` alongside `footworkHint`. Viper carries the incoming stance into the first tick of a cancel, the signed distance of a planted kick, the direction of a fall and the last confirmed ambush contact. Rebuild the drawing locally from validated measurements. Keep an ordinary pose available when a hint is absent or malformed. The [correction tests](../test/cels.test.js) cover a standing kick into a crouching opponent, a throw and both sides of a corner wake-up.
 

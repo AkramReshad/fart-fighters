@@ -78,9 +78,9 @@
     return beat >= 39 ? flutter(beat) : breath(beat);
   }
 
-  function tumble(f, bounce) {
+  function tumble(f) {
     if (!sim.airborne(f)) return cel('flung', 6);
-    if (bounce) return drop(f.vy + 4);
+    if (sim.rebounding(f)) return drop(f.vy + 4);
     if (f.t < 3) return cel('flung', 1);
     if (f.t < 6 || f.vy < -3) return cel('flung', 2);
     if (f.vy < 2) return cel('flung', 3);
@@ -191,7 +191,7 @@
         if (f.stun <= 3) return cel('defense', 1);
         return reaction === 'body' ? bodyHit(t) : faceHit(t);
       }
-      case 'airhit': case 'ko': return tumble(f, motion.bounce);
+      case 'airhit': case 'ko': return tumble(f);
       case 'down': return t < 12 ? drop(t) : cel('flung', 6);
       case 'getup': return rise(t);
       case 'win': return victory(t % 144);
@@ -222,7 +222,6 @@
       m.start = f.x;
       m.plant = null;
       m.afterLunge = m.move === 'jab2' && m.t <= 10;
-      m.bounce = false;
       m.low = (m.state === 'crouch' && m.t >= 4) || m.move === 'cp' || m.move === 'sweep' ||
         (m.state === 'block' && m.cr) || (m.low && m.state === 'idle' && m.t < 3);
       const leavingStep = m.state === 'walk' && !m.arrival;
@@ -234,7 +233,6 @@
       m.stop = leavingStep && f.st === 'idle' ? m.entry : null;
     }
     if (f.mv === 'jab2' && f.t === 6) m.plant = f.x;
-    if (f.st === 'ko' && m.state === 'ko' && m.vy > 0 && f.vy < 0) m.bounce = true;
     if (m.face !== f.f) m.pivot = 0;
     else if (!state.stop && m.pivot < 9) m.pivot++;
     if (f.st === 'idle' && (m.state === 'jump' || m.move === 'jp' || m.move === 'jk')) m.landing = 0;
@@ -263,7 +261,7 @@
     if (f.mv === 'gas_sx' && f.t >= 31 && f.t < 177) {
       m.point = bladePoint(f, state.f[f === state.f[0] ? 1 : 0]);
     }
-    m.x = f.x; m.vy = f.vy; m.face = f.f;
+    m.x = f.x; m.face = f.f;
     m.state = f.st; m.move = f.mv; m.t = f.t; m.cr = f.cr;
     actor.pose = pose(f, state, m);
     locate(actor, f);
@@ -518,7 +516,7 @@
 
   const projectiles = {
     wave(ctx, p, art) {
-      art.effect(ctx, 'wave', p.t, p.x, p.y, 0, 1, Math.sign(p.vx) || 1);
+      art.effect(ctx, 'wave', FF.cels.projectileAge(p), p.x, p.y, 0, 1, Math.sign(p.vx) || 1);
     }
   };
   FF.cels.register('gas', frames, { pose, advance, footworkHint, releaseOrigin, jet, foreground, projectiles, palette });
