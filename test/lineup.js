@@ -3,7 +3,8 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1300, height: 760 } });
   p.on('pageerror', (e) => console.log('ERR', e.message));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/fart-fighters.html')); await p.waitForTimeout(400);
+  await p.goto('file://' + path.resolve(__dirname, '../dist/fart-fighters.html'));
+  await p.evaluate(() => FF.cels.load());
   const poses = (process.argv[2] || 'stance,kick,toot,win1').split(',');
   const out = await p.evaluate((poses) => {
     const A = FF.anim, CH = FF.sim.CH, res = [];
@@ -13,7 +14,14 @@ const { chromium } = require('playwright'); const path = require('path'), fs = r
       const c = cv.getContext('2d'); c.fillStyle = '#443355'; c.fillRect(0, 0, cv.width, cv.height); c.scale(k, k);
       poses.forEach((pn, row) => { for (let i = 0; i < 5; i++) {
         const act = A.makeActor(i);
-        A.drawActor(c, act, { x: i * cw + (pn === 'toot' ? 190 : 130), y: row * chh + chh - 20, face: pn === 'toot' ? -1 : 1, pose: { p: A.P[pn].slice(), rot: 0, turn: 1, spin: 0, expr: pn === 'win1' ? 'w' : pn === 'toot' ? 's' : 'n' }, grounded: true, tick: 0, hard: true, noRibbon: false });
+        const move = pn === 'toot' ? CH[i].mv.sn : pn;
+        const m = FF.sim.M[move];
+        const pose = act.art ? A.targetPose({ ch: i, st: m ? 'atk' : pn === 'win1' ? 'win' : 'idle',
+          mv: move, t: m ? m.hit?.[0].a[0] ?? m.spawn?.[0].t ?? 0 : 25 }, { phase: 'fight' })
+          : { p: A.P[pn].slice(), rot: 0, turn: 1, spin: 0, expr: pn === 'win1' ? 'w' : pn === 'toot' ? 's' : 'n' };
+        const reverse = pn === 'toot' && !act.art;
+        A.drawActor(c, act, { x: i * cw + (reverse ? 190 : 130), y: row * chh + chh - 20, face: reverse ? -1 : 1,
+          pose, grounded: true, tick: 0, hard: true, noRibbon: false });
       } });
       if (lo) { // threshold like the game does, then blow up 4x
         const big = document.createElement('canvas'); big.width = cv.width * 4; big.height = cv.height * 4; const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cv, 0, 0, big.width, big.height); res.push(big.toDataURL('image/png'));

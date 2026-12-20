@@ -23,8 +23,7 @@
     hb: 18, wb: 19, cb: 25, cf: 36, wf: 22, hf: 18, delt: 18, fist: 12, butt: 15 };
 
   const LOOK = {
-    rex: { bd: MALE, skin: '#e2a877', hair: '#f4d24c', top: 'bare', pants: '#2a2f3d', shin: '#2a2f3d', foot: '#5a2d22', fist: '#c8392b', band: '#c8392b',
-      belt: '#e8642c', hairStyle: 'spiky', acc: '#e8642c', ribbons: [{ at: 'neck', n: 6, seg: 9, w0: 9, w1: 4, col: '#e8642c' }] },
+    rex: {},
     gas: { bd: Object.assign({}, MALE, { rUA: [12, 9.5], rFA: [9.5, 7.5], cf: 24, cb: 17, delt: 12.5, T: 70, TH: 46, SH: 46 }), skin: '#f1cdb0', hair: '#dfe7f0', top: 'coat', coat: '#1c2a5c',
       pants: '#ece7da', shin: '#231a14', foot: '#231a14', fist: '#f6f2e8', band: '#e4b53e', belt: '#e4b53e', hairStyle: 'long', acc: '#e4b53e', ua: '#1c2a5c', fa: '#1c2a5c',
       ribbons: [{ at: 'headBack', n: 7, seg: 9, w0: 10, w1: 3, col: '#dfe7f0' }, { at: 'hipBack', n: 5, seg: 11, w0: 16, w1: 10, col: '#1c2a5c' }] },
@@ -43,12 +42,13 @@
     ribbons: [{ at: 'shoulder', n: 7, seg: 12, w0: 20, w1: 44, col: '#6622aa', tip: '#ffcc33' }] };
   LOOK.hip = { ...LOOK.tit, skin: '#cc8855', th: '#00aa99', pants: '#00aa99', fist: '#ff6644', shin: '#225577', foot: '#22ccbb', ribbons: [] };
   LOOK.bee = { ...LOOK.vip, hairStyle: 'bob', skin: '#995533', coat: '#ffbb00', pants: '#221133', acc: '#ffcc22', band: '#ffcc22', belt: '#ffcc22', ribbons: [] };
-  LOOK.bot = { ...LOOK.rex, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
+  const boxer = { bd: MALE, hair: '#f4d24c', top: 'bare', pants: '#2a2f3d', fist: '#c8392b', acc: '#e8642c' };
+  LOOK.bot = { ...boxer, skin: '#4499bb', top: 'suit', coat: '#335577', ua: '#55bbdd', fa: '#227799', fist: '#ffaa00', hairStyle: 'bald',
     shin: '#55bbdd', foot: '#ff9900', acc: '#44ffff', belt: '#44ffff', band: '#44ffff', ribbons: [] };
-  LOOK.pep = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
+  LOOK.pep = { ...boxer, skin: '#bb6633', hairStyle: 'bald', pants: '#ee2222', shin: '#33aa44', foot: '#ffcc22', band: '#33ee55', belt: '#ffcc22', bigBelt: 1,
     ribbons: [{ at: 'neck', n: 7, seg: 11, w0: 20, w1: 34, col: '#ee2222', tip: '#ffcc22' }] };
 
-  LOOK.pin = { ...LOOK.rex, skin: '#bb6633', hairStyle: 'bald', top: 'suit', coat: '#aa4422', ua: '#ffcc77', fa: '#ffcc77',
+  LOOK.pin = { ...boxer, skin: '#bb6633', hairStyle: 'bald', top: 'suit', coat: '#aa4422', ua: '#ffcc77', fa: '#ffcc77',
     pants: '#336699', shin: '#773311', foot: '#994422', band: '#ffcc33', fist: '#663311', belt: '#ffcc33',
     ribbons: [{ at: 'neck', n: 5, seg: 9, w0: 14, w1: 5, col: '#ee3311' }] };
   LOOK.bri = { ...LOOK.gas, bd: MALE, hairStyle: 'bald', coat: '#eeeeff', ua: '#eeeeff', fa: '#ffffff', fist: '#cc2233',
@@ -62,9 +62,6 @@
 
   // ---------- poses: [lean, head, frontArm s,e, backArm s,e, frontLeg h,k, backLeg h,k] ----------
   const P = {
-    rexGuard: [5, -4, 39, 104, -24, 126, 48, 36, -15, 27],
-    rexBounce: [9, -2, 43, 110, -18, 132, 52, 44, -12, 33],
-    rexFlex: [-5, -8, 58, -83, -58, 83, 25, 4, -17, 5],
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
     stance2: [13, 0, 38, 96, 8, 110, 27, 40, -12, 30],
     w1: [10, 0, 38, 98, 2, 112, 42, 18, -32, 12], w2: [10, 0, 34, 102, 6, 116, 12, 55, -6, 8],
@@ -74,10 +71,6 @@
     jabW: [12, 0, 30, 115, 10, 116, 30, 36, -25, 25], jab: [20, 0, 90, 3, -12, 124, 36, 36, -29, 22],
     jab2W: [4, 0, 40, 110, -30, 130, 30, 36, -25, 25], jab2: [27, 0, 15, 125, 94, 2, 42, 42, -32, 14],
     kickW: [-4, 0, 30, 100, -20, 100, 72, 95, -8, 10], kick: [-22, 4, 25, 85, -45, 60, 104, 3, -6, 12],
-    overheadWindup: [-10, -8, 150, 94, 16, 116, 28, 32, -27, 18],
-    overheadChop: [30, -10, 78, 64, -16, 107, 34, 38, -24, 20],
-    grab: [24, -3, 89, 6, 82, 12, 34, 30, -32, 25],
-    throwRelease: [48, 6, 108, 22, 75, 18, 45, 28, -45, 25],
     backdash: [-32, -5, 57, 119, 33, 115, -32, 35, -57, 72],
     cp: [32, -12, 86, 4, 16, 122, 78, 118, 22, 124],
     sweepW: [30, -14, 40, 80, -10, 60, 70, 80, 28, 126], sweep: [-28, -10, -30, 30, -70, 20, 84, 0, 30, 128],
@@ -108,7 +101,6 @@
 
   // keyframes: [t, poseName, rot?]
   const A = {
-    rexIdle: { loop: 42, k: [[0, 'rexGuard'], [13, 'rexBounce'], [24, 'rexGuard'], [31, 'rexBounce'], [42, 'rexGuard']] },
     idle: { loop: 56, k: [[0, 'stance'], [28, 'stance2'], [56, 'stance']] },
     walk: { loop: 32, k: [[0, 'w1'], [8, 'w2'], [16, 'w3'], [24, 'w4'], [32, 'w1']] },
     crouch: { k: [[0, 'stance'], [4, 'crouch']] },
@@ -119,17 +111,15 @@
     sweep: { k: [[0, 'crouch'], [5, 'sweepW'], [8, 'sweep'], [13, 'sweep'], [31, 'crouch']] },
     jp: { k: [[0, 'jumpUp'], [5, 'jp'], [60, 'jp']] },
     jk: { k: [[0, 'jumpUp'], [6, 'jk'], [60, 'jk']] },
-    rex_overhead: { k: [[0, 'stance'], [11, 'overheadWindup'], [17, 'overheadWindup'], [20, 'overheadChop'], [23, 'overheadChop'], [40, 'stance']] },
-    rex_throw: { k: [[0, 'stance'], [8, 'grab'], [10, 'throwRelease'], [17, 'throwRelease'], [30, 'stance']] },
     backdash: { k: [[0, 'backdash'], [7, 'backdash'], [12, 'land'], [19, 'stance']] },
     dud: { k: [[0, 'stance'], [6, 'tootC'], [14, 'tootC'], [22, 'stance']], turn: [2, 16] },
     getup: { k: [[0, 'down', -90], [6, 'getup', -30], [12, 'crouch', 0], [18, 'stance']] },
     dashgo: { k: [[0, 'stance'], [3, 'dashRun'], [11, 'dashRun'], [15, 'stance']] },
     win: { loop: 60, k: [[0, 'stance'], [10, 'win1'], [35, 'win2'], [60, 'win1']] },
+    // Shared motion templates for the fighters whose moves inherit these timings.
     rex_sn: { k: [[0, 'stance'], [9, 'toot'], [18, 'tootC'], [21, 'tootF'], [36, 'tootF'], [48, 'stance']] },
     rex_ss: { k: [[0, 'stance'], [6, 'crouch'], [9, 'rush'], [27, 'rush'], [36, 'land'], [44, 'stance']] },
     rex_sd: { k: [[0, 'stance'], [5, 'crouch'], [8, 'upper'], [30, 'upper'], [40, 'jumpDn'], [185, 'jumpDn'], [188, 'land'], [200, 'stance']] },
-    rex_sx: { k: [[0, 'stance'], [8, 'toot'], [28, 'tootC'], [31, 'tootF'], [86, 'tootF'], [100, 'toot'], [112, 'stance']] },
     gas_sn: { k: [[0, 'stance'], [7, 'swing', -30], [16, 'swing', 40], [26, 'swing', 30], [44, 'stance', 0]] },
     gas_ss: { k: [[0, 'stance'], [5, 'crouch'], [7, 'ball', 0], [37, 'ball', 720], [185, 'ball', 720], [188, 'land', 720], [200, 'stance', 720]] },
     gas_sd: { k: [[0, 'stance'], [6, 'spin'], [28, 'spin'], [42, 'stance']], spin: [6, 28] },
@@ -199,13 +189,11 @@
 
   // what the fighter should look like right now
   function targetPose(f, S) {
+    const art = FF.cels.get(CH[f.ch].id);
+    if (art) return art.pose(f, S);
     let an = null, t = f.t, r = null, turn = 1, spin = 0, expr = 'n', snap = false;
     switch (f.st) {
       case 'idle':
-        if (CH[f.ch].id === 'rex') {
-          r = S.phase === 'intro' && S.pt < 54 ? { p: P.rexFlex.slice(), rot: 0, flex: t } : sampleKeys(A.rexIdle, S.frame);
-          break;
-        }
         r = S.phase === 'intro' && S.pt < 40 ? { p: P.intro.slice(), rot: 0 } : sampleKeys(A.idle, S.frame + f.ch * 9); break;
       case 'walk': { const back = (f.vx > 0 ? 1 : -1) !== f.f; r = sampleKeys(A.walk, back ? 3200 - t * 0.9 : t * 1.15); break; }
       case 'crouch': r = sampleKeys(A.crouch, t); break;
@@ -227,19 +215,8 @@
       case 'down': r = { p: P.down.slice(), rot: -90 }; expr = 'h'; break;
       case 'ko': r = { p: P.koPose.slice(), rot: sim.airborne(f) ? Math.max(-100, -20 - f.t * 5) : -90 }; expr = 'h'; break;
       case 'getup': r = sampleKeys(A.getup, t); break;
-      case 'win': r = CH[f.ch].id === 'rex' ? { p: P.rexFlex.slice(), rot: 0, flex: t } : sampleKeys(A.win, t); expr = 'w'; break;
+      case 'win': r = sampleKeys(A.win, t); expr = 'w'; break;
       default: r = { p: P.stance.slice(), rot: 0 };
-    }
-    if (S.phase === 'fight' && f.st === 'idle') {
-      const pressure = sim.rexPressure(f);
-      if (pressure) {
-        r.p[0] -= pressure * 4;
-        r.p[1] += pressure * 3;
-        r.p[3] += pressure * 5;
-        r.p[5] += pressure * 8;
-        if (pressure >= 2) expr = 's';
-        if (pressure === 3) r.p[4] += 16;
-      }
     }
     r.turn = turn; r.spin = spin; r.expr = expr; r.snap = snap;
     return r;
@@ -355,8 +332,7 @@
     if (id === 'vip') along(c, sh, el, 0.1, 0.95, bd.rUA[0] * 0.1, shade(L.acc, k), 2.6);
     limb(c, el, ha, bd.rFA[0], pf.fa, faC, k, hi);
     if (!L.fa && !L.fem) along(c, el, ha, 0.12, 0.55, bd.rFA[0] * 0.25, shade(L.skin, k * 0.5));
-    if (id === 'rex') { band(c, el, ha, 0.52, 0.98, bd.rFA[1] + 1.4, '#eeeedd', k, hi); along(c, el, ha, 0.62, 0.62, 0, OUT); for (let i = 0; i < 3; i++) { const p = lerpP(el, ha, 0.6 + i * 0.13), dx = ha.y - el.y, dy = el.x - ha.x, n = Math.hypot(dx, dy) || 1, w = bd.rFA[1] + 1; line(c, { x: p.x + dx / n * w, y: p.y + dy / n * w }, { x: p.x - dx / n * w, y: p.y - dy / n * w }, shade('#eeeedd', k * 0.6)); } }
-    else if (id === 'gas') band(c, el, ha, 0.62, 0.98, bd.rFA[1] + 2.4, L.band, k, hi);
+    if (id === 'gas') band(c, el, ha, 0.62, 0.98, bd.rFA[1] + 2.4, L.band, k, hi);
     else if (id === 'tit') band(c, el, ha, 0.55, 0.95, bd.rFA[1] + 2.2, L.band, k, hi);
     else if (id === 'kir') band(c, el, ha, 0.72, 0.98, bd.rFA[1] + 1.6, L.band, k, hi);
     else if (id === 'vip') band(c, el, ha, 0.0, 0.14, bd.rFA[0] + 1, L.band, k, hi);
@@ -396,13 +372,11 @@
     const k = dark ? 0.58 : 1, hi = !dark, pf = PROF[L.fem ? 'f' : 'm'], id = L.id, thC = L.th || L.pants, r0 = bd.rTH[0], s0 = bd.rSH[0];
     limb(c, hip, kn, r0, pf.th, thC, k, hi);
     if (L.th) along(c, hip, kn, 0.3, 0.9, r0 * 0.15, shade(thC, k * 0.5)); // quad line on bare legs
-    if (id === 'rex') along(c, hip, kn, 0.05, 0.95, r0 * 0.62, shade(L.acc, k), 3);
     if (id === 'vip') along(c, hip, kn, 0.05, 0.98, r0 * 0.1, shade(L.acc, k), 2.8);
     if (id === 'kir' && !dark) { const p = lerpP(hip, kn, 0.34), q = lerpP(hip, kn, 0.72), dx = kn.y - hip.y, dy = hip.x - kn.x, n = Math.hypot(dx, dy) || 1, w = r0 * 0.85, nx = dx / n, ny = dy / n;
       poly(c, [{ x: p.x + nx * w, y: p.y + ny * w }, { x: q.x + nx * w * 0.9, y: q.y + ny * w * 0.9 }, { x: q.x - nx * w * 0.1, y: q.y - ny * w * 0.1 }, { x: p.x - nx * w * 0.1, y: p.y - ny * w * 0.1 }]); c.lineWidth = DL; fs(c, shade(L.pants, 0.82)); c.lineWidth = LW; }
     limb(c, kn, an, s0, pf.sh, L.shin, k, hi);
-    if (id === 'rex') { along(c, kn, an, 0.02, 0.6, s0 * 0.5, shade(L.acc, k), 3); band(c, kn, an, 0.62, 0.98, bd.rSH[1] + 2.2, '#eeeedd', k, hi); }
-    else if (id === 'gas') band(c, kn, an, 0.02, 0.3, s0 * 0.98, '#664422', k, hi);
+    if (id === 'gas') band(c, kn, an, 0.02, 0.3, s0 * 0.98, '#664422', k, hi);
     else if (id === 'vip') { band(c, kn, an, 0.04, 0.24, s0 * 0.96, L.band, k, hi); along(c, kn, an, 0.25, 0.95, s0 * 0.35, shade(L.band, k * 0.9), 2.4); }
     else if (id === 'kir') { limb(c, lerpP(kn, an, 0.48), an, bd.rSH[1] + 2.6, FLAT, L.boot, k, hi); disc(c, kn.x, kn.y, s0 * 0.85, '#333333', k, hi); }
     else if (id === 'tit') { band(c, kn, an, 0.05, 0.3, s0 * 1.0, L.acc, k, hi); disc(c, kn.x, kn.y, s0 * 0.72, L.acc, k, hi); }
@@ -471,7 +445,6 @@
       for (let i = 0; i < 3; i++) line(c, pt(0.43 - i * 0.125, wf * 0.2), pt(0.43 - i * 0.125, wf * 1.15), dk);
       line(c, pt(0.52, wf * 0.58), pt(0.05, wf * 0.58), dk);
       for (let i = 0; i < 2; i++) line(c, pt(0.52 - i * 0.1, -wb * 0.1), pt(0.44 - i * 0.1, wf * 0.12), dk); // serratus
-      if (id === 'rex') { line(c, pt(0.92, F * 0.2), pt(0.7, F * 0.7), '#aa3322', 2.6); line(c, pt(0.9, F * 0.62), pt(0.72, F * 0.25), '#aa3322', 2.6); }
       if (id === 'tit') { c.fillStyle = shade(L.skin, 0.72); for (let i = 0; i < 5; i++) { const q = pt(0.7 + (i % 2) * 0.12, F * (0.25 + i * 0.13)); c.fillRect(q.x - 1.5, q.y - 1.5, 3, 3); } }
     } else if (L.top === 'coat') {
       const cv = [pt(1.13, F * 0.05), pt(0.86, F * 0.8), pt(0.72, F * 0.42), pt(1.02, -B * 0.1)]; poly(c, cv); c.fillStyle = '#ffffee'; c.fill(); // cravat
@@ -497,7 +470,6 @@
     const b0 = pt(0.08, -hb - 1), b1 = pt(0.08, hf + 1), br = L.bigBelt ? 8 : 5.2;
     limb(c, b0, b1, br, FLAT, L.belt, 1, true);
     if (L.bigBelt) { const m = pt(0.08, hf * 0.45); disc(c, m.x, m.y, 11, '#ffee88', 1, true); c.fillStyle = L.belt; c.fillRect(m.x - 3, m.y - 3, 6, 6); }
-    else if (id === 'rex') { const kn = pt(0.08, hf * 0.9); disc(c, kn.x, kn.y, 5, L.belt, 1, true); limb(c, kn, { x: kn.x + 3, y: kn.y + 15 }, 3.2, FLAT, L.belt, 0.9, false); }
     else { const m = pt(0.08, hf * 0.7); c.fillStyle = id === 'vip' ? '#ffffee' : '#ccccbb'; c.fillRect(m.x - 3.5, m.y - 3.5, 7, 7); }
   }
 
@@ -1005,7 +977,7 @@
   for (const id in LOOK) { const L = LOOK[id]; for (const key in L) if (typeof L[key] === 'string' && /^#[0-9a-f]{6}$/i.test(L[key])) L[key] = shade(L[key], 1); (L.ribbons || []).forEach(function (r) { r.col = shade(r.col, 1); if (r.tip) r.tip = shade(r.tip, 1); }); }
   function makeActor(ch) {
     const L = LOOK[CH[ch].id]; L.id = CH[ch].id;
-    return { ch: ch, L: L, sm: null, rot: 0, ribbons: makeRibbons(L), butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
+    return { ch: ch, get art() { return FF.cels.get(L.id); }, L: L, sm: null, rot: 0, ribbons: makeRibbons(L), butt: { x: 0, y: 0 }, buttDir: 1, head: { x: 0, y: 0 }, J: null };
   }
 
   function projectRig(J, bd, o, sc) {
@@ -1023,8 +995,9 @@
   }
 
   function releaseOrigin(actor, event, S) {
+    if (actor.art) return actor.art.releaseOrigin(event);
     const { bd } = actor.L;
-    const pose = targetPose({ st: 'atk', mv: event.mv, t: event.t }, S);
+    const pose = targetPose({ ch: actor.ch, st: 'atk', mv: event.mv, t: event.t }, S);
     const J = skeleton(pose.p, bd, pose.rot);
     const { wx, wy } = projectRig(J, bd, { x: event.x, y: event.y, face: event.dir, grounded: event.grounded, pose }, CH[actor.ch].sc);
     return placeButt({}, J, bd, wx, wy);
@@ -1032,6 +1005,7 @@
 
   // o: {x,y,face,pose:{p,rot,turn,spin,expr,snap}, grounded, alpha, tick, blade, noRibbon, silhouette}
   function drawActor(c, A2, o) {
+    if (A2.art) return A2.art.draw(c, A2, o);
     const L = A2.L, bd = L.bd, sc = (o.scale || CH[A2.ch].sc), ps = o.pose;
     // smooth joint angles so transitions never pop
     if (!A2.sm || o.hard) { A2.sm = ps.p.slice(); A2.rot = ps.rot; }
@@ -1047,16 +1021,6 @@
     A2.buttDir = { x: J.buttN.x * (sx < 0 ? -1 : 1), y: J.buttN.y };
     A2.head.x = wx(J.hd.x); A2.head.y = wy(J.hd.y); A2.hip = { x: wx(0), y: wy(0) };
     A2.J = J;
-    if (L.id === 'rex' && FF.rex?.ready) {
-      c.save();
-      c.translate(wx(0), wy(0));
-      c.scale(sx * sc, sc);
-      if (o.alpha !== undefined) c.globalAlpha = o.alpha;
-      c.lineJoin = 'round';
-      FF.rex.draw(c, J, o, (o.y - wy(0)) / sc);
-      c.restore();
-      return;
-    }
     const back = sx > 0 ? -1 : 1;
     // ribbons (world space, behind the body)
     if (!o.noRibbon) {
@@ -1099,7 +1063,6 @@
     drawLeg(c, L, bd, J.hip, J.bk, J.ba, J.bt, true);
     drawTorso(c, L, bd, J);
     detail(c, L, J, 'body', o.tick || 0);
-    if (L.id === 'rex') tone(c, function (ox, oy) { c.beginPath(); c.ellipse(J.sh.x + ox, J.sh.y - 4 + oy, 13, 7.5, 0.2, 0, 7); }, L.acc, 1, 6, true);
     drawHead(c, L, bd, J, ps.expr, o.tick || 0);
     drawLeg(c, L, bd, J.hip, J.fk, J.fa, J.ft, false);
     if (L.id === 'wiz') {

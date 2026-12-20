@@ -77,7 +77,10 @@ for (const side of [0, 1]) {
       let reflected = false;
       for (let t = 0; t < 160; t++) {
         tick(S, side, t === 0 ? B.S : 0, t === reflect ? away | B.S : 0);
-        reflected ||= S.pr.some(p => p.k === 'ball' && p.o === 1 - side && p.vx * dir < 0);
+        if (!reflected && S.pr.some(p => p.k === 'ball' && p.o === 1 - side && p.vx * dir < 0)) {
+          reflected = true;
+          assert.equal(snapshot(S).pr.find(p => p.k === 'ball').source, side, 'preserve the Cannon emitter through a restore');
+        }
       }
       assert.equal(reflected, reflect === 45, `reflection tick ${reflect}`);
       assert.deepEqual([S.f[side].hp, S.f[1 - side].hp], hp, `reflection tick ${reflect}`);

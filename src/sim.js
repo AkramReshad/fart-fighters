@@ -757,6 +757,9 @@
         for (const q of pr) {
           if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
           if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
+          // Reflection changes who scores the hit. Keep the original emitter
+          // for the projectile artwork, including after a network restore.
+          if (q.source === undefined) q.source = q.o;
           q.vx *= -1; q.o = p.o; q.cd = 0;
           S.ev.push({ k: 'armor', x: q.x, y: q.y });
         }

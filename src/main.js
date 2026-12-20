@@ -22,6 +22,12 @@
   const LOGO = ['#ffffff', '#ffff99', '#ffdd33', '#ff9911', '#992200', '#ffbb33', '#ffee99'];
 
   // ---------- screen sizing ----------
+  let startup = 'WARMING UP...';
+  function drawStartup() {
+    mainCtx.setTransform(1 / PX, 0, 0, 1 / PX, OX, 0);
+    mainCtx.clearRect(view.x0, 0, view.w, H);
+    txt(mainCtx, startup, 640, 360, 26, GAS, 'center');
+  }
   function resize() {
     const box = canvas.parentElement.parentElement.getBoundingClientRect();
     let s = Math.max(0.5, Math.min(box.width / LW, box.height / LH));
@@ -30,6 +36,7 @@
     if (vw !== VW) { VW = vw; OX = (VW - LW) / 2; canvas.width = VW * (detailedFrame ? PX : 1); layer.width = VW; view.x0 = -OX * PX; view.w = VW * PX; }
     canvas.style.width = Math.floor(VW * s) + 'px'; canvas.style.height = Math.floor(LH * s) + 'px';
     canvas.parentElement.style.setProperty('--px', s + 'px');
+    if (startup) drawStartup();
   }
   window.addEventListener('resize', resize);
 
@@ -63,6 +70,8 @@
 
   // ---------- input ----------
   const keys = new Set();
+  const taps = [];
+  let held = 0, sampled = 0, lastPress = 0;
   const MAP_A = { L: ['KeyA'], R: ['KeyD'], U: ['KeyW'], D: ['KeyS'], P: ['KeyF'], K: ['KeyG'], S: ['KeyH'], X: ['KeyT'] };
   const MAP_B = { L: ['ArrowLeft'], R: ['ArrowRight'], U: ['ArrowUp'], D: ['ArrowDown'], P: ['KeyJ', 'Numpad1'], K: ['KeyK', 'Numpad2'], S: ['KeyL', 'Numpad3'], X: ['KeyI', 'Numpad0'] };
   function mapBits(m) {
@@ -80,7 +89,32 @@
     return b;
   }
   function clean(b) { if ((b & 3) === 3) b &= ~3; if ((b & 12) === 12) b &= ~8; return b; }
-  function soloBits() { return clean(mapBits(MAP_A) | mapBits(MAP_B) | (keys.has('Space') ? B.X : 0) | padBits(0) | (FF.touch ? FF.touch.bits() : 0)); } // touch: on-screen pad (src/touch.js)
+  function keyboard() { return mapBits(MAP_A) | mapBits(MAP_B) | (keys.has('Space') ? B.X : 0); }
+  function resetInputs() { taps.length = 0; held = sampled = 0; }
+  function observeInputs() {
+    // Snapshot every device together. Adding live gamepad buttons to a
+    // previously released touch or key would invent a throw.
+    // Age stalled network input in game ticks. A slow render must never
+    // discard a tap that has yet to get its first simulation step.
+    if (taps.length && tick - lastPress > 7) taps.length = 0;
+    const before = held;
+    held = keyboard() | padBits(0) | (FF.touch?.peek() || 0);
+    const pressed = held & ~before;
+    if (!pressed) return;
+    const previous = taps.length ? taps[taps.length - 1] : sampled;
+    // Extend a pending chord only if the keys were physically down together.
+    if (taps.length && previous === before && (held & before) === before) taps.pop();
+    else if (previous & pressed) taps.push(before); // release between two fast taps
+    taps.push(held);
+    lastPress = tick;
+    if (taps.length > 4) taps.splice(0, taps.length - 4); // bound input during network stalls
+  }
+  function soloBits() {
+    observeInputs();
+    sampled = taps.length ? taps.shift() : held;
+    return clean(sampled);
+  }
+  FF.touch?.onInput(observeInputs);
 
   // menu actions: [action, player, isStartButton]
   const NAV = { KeyW: ['up', 0], KeyS: ['down', 0], KeyA: ['left', 0], KeyD: ['right', 0], KeyF: ['ok', 0], KeyH: ['ok', 0], KeyG: ['back', 0],
@@ -93,17 +127,26 @@
     AU().unlock();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Backspace', 'Tab'].indexOf(e.code) >= 0) e.preventDefault();
     if (e.repeat) { if (rawKey && e.code === 'Backspace') rawKey(e); return; }
+    if (mode === 'practice' && screen === 'fight' && !paused) {
+      if (e.code === 'KeyR') { train(); return; }
+      if (S.phase === 'fight' && e.code === 'KeyC') { toggleCpu(); return; }
+      if (S.phase === 'fight' && e.code === 'KeyQ') { fillTank(); return; }
+    }
     keys.add(e.code);
+    if (screen === 'fight' && !paused) observeInputs();
     if (e.code === 'KeyM' && !rawKey) { AU().setMuted(!AU().isMuted()); toast(AU().isMuted() ? 'SOUND OFF' : 'SOUND ON'); return; }
     if (rawKey && rawKey(e)) return;
     const n = NAV[e.code]; if (n) navQ.push({ a: n[0], pl: n[1], st: !!n[2] });
   });
-  window.addEventListener('keyup', function (e) { keys.delete(e.code); });
+  window.addEventListener('keyup', function (e) {
+    keys.delete(e.code);
+    if (screen === 'fight' && !paused) observeInputs();
+  });
   window.addEventListener('blur', function () {
-    keys.clear();
+    keys.clear(); resetInputs();
     if (screen !== 'fight' || online() || !S) return;
     sim.clearAttackBuffer(S.f[0]);
-    if (S.phase === 'fight') { paused = true; pauseSel = 0; }
+    if (S.phase === 'fight') { paused = true; pauseSel = 0; hot = []; }
   });
   let padPrev = [0, 0], padStart = [false, false];
   function pollPadNav() {
@@ -139,14 +182,18 @@
   const LEVELS = ['EASY', 'NORMAL', 'HARD'];
   const online = () => mode === 'online';
   const stages = () => FF.stages && FF.stages.length ? FF.stages : [{ name: 'TRAINING HALL', draw(c) { c.fillStyle = '#332244'; c.fillRect(-40, -40, W + 80, H + 80); c.fillStyle = '#221133'; c.fillRect(-40, 552, W + 80, 300); } }];
-  function drawStage(i) {
-    sctx.setTransform(1 / PX, 0, 0, 1 / PX, 7, 5); sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
+  function drawStage(i, pan = 0) {
+    const scene = stages()[i % stages().length];
+    const width = (scene.wide ? VW : LW) + 14;
+    const origin = 7 + (scene.wide ? OX + pan / PX : 0);
+    if (sbuf.width !== width) sbuf.width = width;
+    sctx.setTransform(1 / PX, 0, 0, 1 / PX, origin, 5); sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
     sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
-    stages()[i % stages().length].draw(sctx, tick);
+    scene.draw(sctx, tick);
     const c = mainCtx, bw = sbuf.width * PX, bh = sbuf.height * PX;
     c.imageSmoothingEnabled = false; c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    c.drawImage(sbuf, -21, -15, bw, bh);
-    if (OX) { // wide screen: continue the scenery past both edges by mirroring it
+    c.drawImage(sbuf, -origin * PX, -15, bw, bh);
+    if (!scene.wide && (OX || pan)) { // Continue the scenery past the edges of the normal camera.
       c.save(); c.scale(-1, 1); c.drawImage(sbuf, 7, 0, LW, sbuf.height, 0, -15, LW * PX, bh); c.restore();
       c.save(); c.translate(2 * LW * PX, 0); c.scale(-1, 1); c.drawImage(sbuf, 7, 0, LW, sbuf.height, 0, -15, LW * PX, bh); c.restore();
     }
@@ -154,7 +201,44 @@
 
   function go(s) {
     if (screen === 'fight' && s !== 'fight') AU().cancelSpeech?.();
-    screen = s; navQ = []; rawKey = null;
+    screen = s; navQ = []; rawKey = null; resetInputs();
+  }
+
+  // ---------- Bean Street training ----------
+  let sparring = false;
+  function train() {
+    mode = 'practice';
+    startFight(0, 0, stages().findIndex(stage => stage.id === 'street'));
+    S.phase = 'fight';
+    S.f[0].x = 430;
+    S.f[1].x = 850;
+    go('fight');
+  }
+  function toggleCpu() {
+    sparring = !sparring;
+    cpuInput = FF.cpu.create(cpuLevel);
+    sim.clearAttackBuffer(S.f[1]);
+  }
+  function fillTank() {
+    S.f[0].mt = 100;
+    AU().sfx('pressure');
+  }
+  function trainingControls() {
+    const mobile = touching();
+    const controls = [
+      [360, mobile ? 'RESET' : 'R RESET', train],
+      [501, mobile ? '+GAS' : 'Q GAS', fillTank],
+      [780, mobile ? 'MOVES' : 'P MOVES', () => navQ.push({ a: 'pause' })],
+      [921, mobile ? 'CPU' : sparring ? 'C CPU ON' : 'C CPU OFF', toggleCpu]
+    ];
+    for (const [x, label, action] of controls) {
+      if (S.phase !== 'fight' && action !== train) continue;
+      panel(x - 66, 72, 132, mobile ? 45 : 36, .88);
+      txt(ctx, label, x, mobile ? 105 : 99, mobile ? 26 : 18, action === toggleCpu && sparring ? GAS : BONE, 'center');
+      hotspot(x - 70, 42, 140, 111, () => {
+        if (screen === 'fight' && mode === 'practice' && !paused && (S.phase === 'fight' || action === train)) action();
+      });
+    }
   }
 
   // ---------- match control ----------
@@ -163,10 +247,16 @@
     S = sim.newMatch(c0, c1, stage);
     actors = [anim.makeActor(c0), anim.makeActor(c1)];
     ghosts = [anim.makeActor(c0), anim.makeActor(c1)];
+    if (c0 === c1 && actors[1].art) actors[1].blue = ghosts[1].blue = true;
     fx.reset(); cpuInput = FF.cpu.create(cpuLevel); paused = false;
     if (online()) {
       net.ls = FF.net.lockstep({ conn: net.conn, sim: sim, S: S, local: net.local, sample: soloBits, delay: net.delay,
-        onStep: function (S2, silent) { drain(silent); } });
+        onStep: function (S2, silent) { drain(silent); },
+        onSync() {
+          // A restored snapshot can jump in either direction in the same round.
+          for (const actor of actors) actor.motion = null;
+          drain(true);
+        } });
       net.rematch = [false, false];
     }
     vs = { t: 0, c: [c0, c1] };
@@ -174,6 +264,7 @@
   }
   function drain(silent) {
     const ev = S.ev;
+    for (let i = 0; i < 2; i++) actors[i].art?.advance(actors[i], S.f[i], S);
     if (!silent) for (let i = 0; i < ev.length; i++) fx.onEvent(ev[i], S, actors);
     ev.length = 0;
   }
@@ -184,8 +275,19 @@
       if (adv && ls.behind > 2) ls.tick();
     } else if (!paused) {
       const a = soloBits(); // 'test' mode (test hook only): fighter 1 gets no input
-      const b = mode === 'cpu' ? cpuInput(S, 1) : 0;
+      const training = mode === 'practice';
+      const b = mode === 'cpu' || (training && sparring) ? cpuInput(S, 1) : 0;
+      if (training) {
+        S.timer = sim.ROUND_FRAMES;
+        if (!sparring) for (const f of S.f) {
+          if (f.st === 'idle' && f.t >= 40) {
+            f.hp = Math.min(100, f.hp + 1);
+            f.mt = Math.max(f.mt, 30);
+          }
+        }
+      }
       sim.step(S, a, b); drain(false);
+      if (training && S.phase === 'ko' && S.pt >= 215) { train(); return; }
     }
     if (!paused || online()) fx.update(S, actors);
     if (S.phase === 'over' && S.pt > 70) { result = { t: 0, sel: 0, w: S.win }; paused = false; go('result'); AU().music('win'); }
@@ -195,7 +297,7 @@
     if (net.conn) { try { net.conn.send({ t: 'bye' }); } catch (e) {} try { net.conn.close(); } catch (e) {} net.conn = null; }
     net.state = 'menu'; net.err = msg || ''; net.typed = ''; net.remotePick = -1;
   }
-  function toTitle() { if (net.conn) leaveNet(); S = null; paused = false; go('title'); AU().music('menu'); }
+  function toTitle() { if (net.conn) leaveNet(); if (mode === 'practice') mode = 'cpu'; S = null; paused = false; go('title'); AU().music('menu'); }
 
   // ---------- drawing helpers ----------
   function fullRect() { ctx.fillRect(view.x0 - 30, -30, view.w + 60, H + 60); } // the whole visible screen, in the current fill
@@ -216,10 +318,11 @@
     }
   }
   function previewActor(A, x, y, sc, face, an, hard) {
-    const ps = CH[A.ch].id === 'rex'
-      ? anim.targetPose({ ch: A.ch, st: an || 'idle', t: tick }, { frame: tick })
+    if (A.art && !A.art.ready) return;
+    const ps = A.art
+      ? A.art.pose({ ch: A.ch, st: an || 'idle', t: screen === 'result' ? result.t : tick }, { frame: tick })
       : anim.sampleKeys(anim.A[an || 'idle'], tick + A.ch * 9);
-    ps.turn = 1; ps.spin = 0; ps.expr = an === 'win' ? 'w' : 'n'; ps.snap = false;
+    if (ps.p) { ps.turn = 1; ps.spin = 0; ps.expr = an === 'win' ? 'w' : 'n'; ps.snap = false; }
     anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc / 1.2, hard: hard });
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
@@ -228,13 +331,14 @@
 
   // ---------- TITLE ----------
   let titleSel = 0, titleActors = null;
-  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS'];
-  function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel]]; }
+  const TITLE_HELP = ['FIGHT THE COMPUTER', 'TWO PLAYERS, ONE ROOM CODE', 'CONTROLS AND TIPS', 'HOW TOUGH THE COMPUTER IS', 'PRACTICE AS REX ON BEAN STREET'];
+  function titleItems() { return ['VS CPU', 'ONLINE', 'HOW TO PLAY', 'CPU: ' + LEVELS[cpuLevel], 'REX TRAINING']; }
   function titlePick(i) {
     AU().sfx('confirm');
     if (i === 0) { mode = 'cpu'; openSelect(); }
     else if (i === 1) { mode = 'online'; net.state = 'menu'; onlineSel = 0; go('online'); }
     else if (i === 2) go('help');
+    else if (i === 4) { sparring = false; train(); }
     else { cpuLevel = (cpuLevel + 1) % 3; }
   }
   function drawLogo(cx, y) {
@@ -253,8 +357,8 @@
     previewActor(titleActors[2], 54, GY + 10, 0.9, 1); previewActor(titleActors[4], 290, GY + 8, 0.9, 1); previewActor(titleActors[0], 170, GY + 34, 1.05, 1);
     previewActor(titleActors[3], 1226, GY + 10, 0.9, -1); previewActor(titleActors[1], 1080, GY + 34, 0.92, -1);
     endSprites();
-    drawLogo(652, 204);
-    txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 384, 26, fx.GRAD.gas, 'center');
+    drawLogo(652, 183);
+    txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 363, 26, fx.GRAD.gas, 'center');
     const items = titleItems();
     for (const n of navQ) {
       if (n.a === 'up') { titleSel = (titleSel + items.length - 1) % items.length; AU().sfx('select'); }
@@ -263,7 +367,7 @@
       else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
-    menuList(items, 640, 450, 57, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
+    menuList(items, 640, 432, 54, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
     txt(ctx, TITLE_HELP[titleSel], 640, 675, 18, GAS, 'center');
     hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND');
   }
@@ -390,7 +494,11 @@
       previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + (['wiz', 'bri', 'pin', 'mag'].includes(CH[i].id) ? 228 : 216), 1.2 / CH[i].sc, 1, 'idle');
       ctx.restore();
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) previewActor(bigActors[s][sel.cur[s]], s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) {
+      const actor = bigActors[s][sel.cur[s]];
+      actor.blue = s === 1 && shown[0] && sel.cur[0] === sel.cur[1];
+      previewActor(actor, s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
+    }
     endSprites();
     { const r = tileRect(CH.length); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 87, 4, 'gas'); }
     // cursors
@@ -461,7 +569,7 @@
   function drawTrail(i) {
     const f = S.f[i];
     if (f.st !== 'dash' && !(f.st === 'atk' && Math.abs(f.vx) > 10)) return;
-    const pose = anim.targetPose(f, S);
+    const pose = actors[i].pose || anim.targetPose(f, S);
     for (let k = 2; k >= 1; k--) {
       anim.drawActor(mainCtx, ghosts[i], {
         x: f.x - f.vx * k * 2.4, y: f.y, face: f.f, pose, grounded: !sim.airborne(f),
@@ -470,7 +578,7 @@
     }
   }
   function drawFighter(i) {
-    const f = S.f[i], o = S.f[1 - i], A = actors[i], pose = anim.targetPose(f, S);
+    const f = S.f[i], o = S.f[1 - i], A = actors[i], pose = A.pose || anim.targetPose(f, S);
     let x = f.x, hide = false;
     if (S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block')) x += tick % 2 ? 3 : -3;
     const grounded = !sim.airborne(f);
@@ -479,37 +587,75 @@
       const m = M[f.mv];
       if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) { blade = m.big ? 300 : 125; ba = Math.max(0.15, Math.min(1, (f.t - m.blade[0]) / 4)); }
       if (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14) hide = true;
-      if (f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
+      if (!A.art && f.mv === 'vip_sx' && f.hc === 1 && f.t >= 26 && f.t <= 66) {
         hide = true;
         const k = (f.t >> 1) % 4, off = [-78, 66, -44, 84][k], pn = ['jab', 'kick', 'jab2', 'jk'][k];
         anim.drawActor(ctx, ghosts[i], { x: o.x + off, y: o.y - (k === 3 ? 60 : 0), face: off < 0 ? 1 : -1, pose: { p: anim.P[pn].slice(), rot: 0, turn: 1, spin: 0, expr: 'n' }, grounded: k !== 3, tick: tick, noRibbon: true, hard: true });
         const a = (f.t * 2.4) % 6.28; ctx.strokeStyle = '#ffffcc'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * 110, o.y - 95 + Math.sin(a) * 90); ctx.lineTo(o.x - Math.cos(a) * 110, o.y - 95 - Math.sin(a) * 90); ctx.stroke();
       }
     }
-    if (f.inv > 0 && f.st === 'idle' && tick % 4 < 2) hide = true;
-    anim.drawActor(ctx, A, { x: x, y: f.y, face: f.f, pose: pose, grounded: grounded, tick: CH[f.ch].id === 'rex' ? S.frame : tick, blade: blade, bladeAlpha: ba, alpha: hide ? 0 : undefined });
+    // Keep the last get-up drawing connected to guard during wake-up immunity.
+    const waking = f.inv > 0 && f.st === 'idle';
+    const fade = A.art ? 1 - Math.min(f.inv, 5) * .07 : tick % 4 < 2 ? 0 : 1;
+    anim.drawActor(ctx, A, { x, y: f.y, face: f.f, pose, grounded, tick, blade, bladeAlpha: ba, alpha: hide ? 0 : waking ? fade : undefined });
+  }
+  // Leave room for a fallen body at either wall. At very long range on a
+  // phone, fit the combat plane between the pads. Keep the HUD at full size.
+  function framing() {
+    const inset = Math.min(300, FF.touch?.rects?.padInset ?? -OX * PX);
+    const margin = Math.max(0, Math.min(350, 86 + inset));
+    if (!detailedFrame || !margin) return { pan: 0, scale: 1 };
+    const [a, b] = S.f;
+    const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
+    const weight = d => {
+      const t = Math.max(0, 1 - d / Math.max(300, margin * 2));
+      return t * t * (3 - 2 * t);
+    };
+    let pan = (weight(left - sim.XL) - weight(sim.XR - right)) * margin;
+    if (inset <= 0) return { pan: snap(pan), scale: 1 };
+    const room = W - 2 * inset, span = right - left + 240;
+    const scale = Math.min(1, room / span);
+    const center = (W - left - right) * scale / 2;
+    const slack = Math.max(0, (room - span * scale) / 2);
+    pan = Math.max(center - slack, Math.min(center + slack, pan));
+    return { pan: snap(pan), scale };
   }
   function drawFight() {
-    ctx.save();
+    const training = mode === 'practice';
     const sh = paused ? 0 : fx.shake;
-    if (sh) ctx.translate(snap(rnd(-sh, sh)), snap(rnd(-sh, sh) * 0.6));
-    drawStage(stage);
+    const camera = framing();
+    const pan = camera.pan + (sh ? snap(rnd(-sh, sh)) : 0), bounce = sh ? snap(rnd(-sh, sh) * .6) : 0;
+    ctx.save();
+    ctx.translate(pan, bounce);
+    drawStage(stage, pan);
+    const scale = camera.scale;
+    const cx = W / 2 * (1 - scale), cy = (GY - 60) * (1 - scale);
+    ctx.transform(scale, 0, 0, scale, cx, cy);
     fx.drawSuperBack(ctx, S, actors);
+    ctx.restore();
+    // Let a high jump cross the nameplates. Health and time stay on top.
+    fx.nameplates(ctx, S);
+    if (training && !paused) trainingControls();
+    if (!training && !paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
+    ctx.save();
+    ctx.transform(scale, 0, 0, scale, pan + cx, bounce + cy);
     fx.drawProjectiles(ctx, S, 0);
     for (let i = 0; i < 2; i++) { const f = S.f[i], h = Math.max(0, GY - f.y); shadow(f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520))); }
+    if (detailedFrame) fx.drawParts(ctx, 'smoke');
     const first = S.f[0].st === 'atk' && S.f[1].st !== 'atk' ? 1 : 0;
+    for (let i = 0; i < 2; i++) actors[i].art?.jet?.(ctx, actors[i], S.f[i]);
     drawTrail(first); drawTrail(1 - first);
     beginSprites(); drawFighter(first); drawFighter(1 - first); endSprites();
-    fx.drawParts(ctx);
+    fx.drawParts(ctx, detailedFrame ? 'impact' : undefined);
     fx.drawProjectiles(ctx, S, 1);
-    fx.drawWords(ctx);
+    if (!fx.superT) fx.drawWords(ctx, pan);
     ctx.restore();
     fx.drawFlash(ctx);
     const tags = mode === 'online' ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', 'CPU'];
-    fx.hud(ctx, S, { tags: tags });
+    if (training && !sparring) tags[1] = 'TRAINING';
+    fx.hud(ctx, S, { tags, practice: training });
     fx.drawSuperFront(ctx, S);
     fx.drawBanner(ctx);
-    if (!paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
     if (online() && net.ls && net.ls.stalled > 45) { panel(view.x0, 300, view.w + 6, 120, 0.85); big(ctx, 'WAITING FOR OPPONENT…', 640, 381, 2, 'gas'); }
     // pause: P, ENTER, ESC or the gamepad START button
     const pick = function (i) { if (i === 0) paused = false; else toTitle(); };
@@ -522,11 +668,19 @@
     }
     navQ = [];
     if (paused && screen === 'fight') {
+      hot = [];
+      if (!online()) resetInputs();
       panel(view.x0, 0, view.w + 6, H, 0.78);
       big(ctx, online() ? 'LEAVE THE MATCH?' : 'PAUSED', 640, 168, online() ? 3 : 4, 'gold');
       if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 201, 18, RED, 'center');
       menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 273, 60, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
       for (let s = 0; s < 2; s++) {
+        if (training && s === 0) {
+          txt(ctx, 'REX COMBOS', 320, 432, 26, RED, 'center');
+          const tips = ['PUNCH, PUNCH, KICK', 'FORWARD + KICK   OVERHEAD', 'PUNCH + KICK   THROW / ESCAPE', 'DOWN + KICK   SWEEP', 'TAP TWICE   DASH / BACKDASH'];
+          tips.forEach((label, i) => txt(ctx, label, 320, 468 + i * 30, 18, BONE, 'center'));
+          continue;
+        }
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
         const rows = moveRows(mv);
@@ -705,9 +859,9 @@
   }
   let detailedFrame = false;
   function draw() {
-    const detailed = screen === 'result'
-      ? result.w >= 0 && actors[result.w].L.id === 'rex'
-      : (screen === 'vs' || screen === 'fight') && actors.some(actor => actor.L.id === 'rex');
+    const detailed = screen === 'title' || screen === 'select' || (screen === 'result'
+      ? result.w >= 0 && !!actors[result.w].art
+      : (screen === 'vs' || screen === 'fight') && actors.some(actor => actor.art));
     if (detailedFrame !== detailed) {
       detailedFrame = detailed;
       canvas.width = VW * (detailedFrame ? PX : 1);
@@ -743,43 +897,85 @@
     if (n > 0) draw();
   }
 
-  function boot() {
+  async function boot() {
     resize(); fx.initSprites();
+    try {
+      await FF.cels.load();
+    } catch (error) {
+      console.error('Could not prepare fighter art', error);
+      startup = 'FIGHTER ART COULD NOT LOAD. TAP TO RETRY.';
+      drawStartup();
+      canvas.addEventListener('pointerdown', () => location.reload(), { once: true });
+      return;
+    }
+    startup = null;
     const h = (location.hash || '').replace('#', '').toUpperCase();
-    if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
-    AU().music('menu');
+    if (h === 'BEAN-STREET') train();
+    else {
+      if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
+      AU().music('menu');
+    }
+    draw();
     requestAnimationFrame(loop);
   }
 
-  // test hook: hi-res contact sheet of every move for one fighter
-  function debugSheet(ch, list, cols) {
-    const cv = document.createElement('canvas'), cw = 230, chh = 190, k = 0.5; cv.width = cw * cols; cv.height = chh * list.length;
-    const c0 = ctx, S0 = S, a0 = actors, g0 = ghosts; ctx = cv.getContext('2d');
-    ctx.fillStyle = '#2a2438'; ctx.fillRect(0, 0, cv.width, cv.height);
-    for (let r = 0; r < list.length; r++) {
-      const mv = list[r][0], frames = list[r][1];
-      S = sim.newMatch(ch, 0, 0); S.phase = 'fight'; S.f[0].x = 200; S.f[1].x = 1205; S.f[0].mt = 100;
-      actors = [anim.makeActor(ch), anim.makeActor(0)]; ghosts = [anim.makeActor(ch), anim.makeActor(0)];
-      const f = S.f[0];
-      if (M[mv]) { if (M[mv].air) { f.y = GY - 170; f.vy = -5; } f.st = 'atk'; f.mv = mv; f.t = 0; } else if (mv === 'jump') { f.st = 'jump'; f.vy = -20; f.vx = 3; }
-      else { f.st = mv; f.stun = 999; if (mv === 'airhit' || mv === 'ko') { f.vy = -12; f.vx = -6; f.x = 500; } if (mv === 'walk') f.vx = 4; }
-      let col = 0;
-      for (let n = 0; n <= frames[frames.length - 1]; n++) {
-        if (frames.indexOf(n) >= 0) {
-          ctx.save(); ctx.beginPath(); ctx.rect(col * cw, r * chh, cw, chh); ctx.clip();
-          ctx.translate(col * cw + cw / 2 - f.x * k + (f.x - 200) * 0.12, r * chh + chh - 12 - GY * k); ctx.scale(k, k);
-          ctx.fillStyle = '#4a4060'; ctx.fillRect(-2000, GY, 6000, 4);
-          const pose = anim.targetPose(f, S); let blade = 0;
-          if (f.st === 'atk') { const m = M[f.mv]; if (m.blade && f.t >= m.blade[0] && f.t <= m.blade[1]) blade = m.big ? 300 : 125; }
-          anim.drawActor(ctx, actors[0], { hard: true, x: f.x, y: f.y, face: f.f, pose: pose, grounded: !sim.airborne(f), tick: n, blade: blade });
-          fx.drawProjectiles(ctx, S, 1);
-          ctx.restore();
-          col++;
+  // Art checks use isolated actors and state. Opening a contact sheet during
+  // a match must not replace its actors, consume events or move the camera.
+  function debugSheet(ch, list, cols, options = {}) {
+    const k = options.scale || .5, dir = options.left ? -1 : 1;
+    const cv = document.createElement('canvas'), cw = 460 * k, height = 380 * k;
+    cv.width = cw * cols; cv.height = height * list.length;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#2a2438'; c.fillRect(0, 0, cv.width, cv.height);
+    for (const [row, [mv, frames]] of list.entries()) {
+      const state = sim.newMatch(ch, 0, 0), actor = anim.makeActor(ch);
+      state.phase = 'fight';
+      const f = state.f[0];
+      f.x = dir === 1 ? 300 : 980; f.f = dir; f.mt = options.meter ?? 30;
+      state.f[1].x = dir === 1 ? sim.XR : sim.XL;
+      if (M[mv]) {
+        if (M[mv].air) { f.y = GY - 170; f.vy = -5; }
+        f.st = 'atk'; f.mv = mv;
+      } else {
+        f.st = mv; f.stun = 999;
+        if (mv === 'airhit' || mv === 'ko') { f.vy = -12; f.vx = -dir * 6; }
+        if (mv === 'jump') { f.vy = -CH[ch].jv; f.vx = dir * 3; }
+        if (mv === 'walk') f.vx = CH[ch].walk * dir;
+        if (mv === 'dash') f.vx = sim.dashSpeed(f) * dir;
+        if (mv === 'backdash') f.vx = -18 * dir;
+      }
+      for (let n = 0; n <= frames.at(-1); n++) {
+        actor.art?.advance(actor, f, state);
+        const col = frames.indexOf(n);
+        if (col >= 0) {
+          c.save();
+          c.translate(col * cw, row * height);
+          c.beginPath(); c.rect(0, 0, cw, height); c.clip();
+          c.scale(k, k);
+          if (options.labels) {
+            c.fillStyle = '#ffffff'; c.font = '16px monospace'; c.fillText(mv + '  ' + n, 10, 19);
+          }
+          c.translate(230 - f.x, 360 - f.y);
+          c.fillStyle = '#635676'; c.fillRect(f.x - 230, GY, 460, 3);
+          const pose = actor.pose || anim.targetPose(f, state);
+          const move = f.st === 'atk' ? M[f.mv] : null;
+          const blade = move?.blade && f.t >= move.blade[0] && f.t <= move.blade[1] ? (move.big ? 300 : 125) : 0;
+          actor.art?.jet?.(c, actor, f);
+          anim.drawActor(c, actor, { hard: true, x: f.x, y: f.y, face: f.f, pose, grounded: !sim.airborne(f), tick: n, blade });
+          fx.drawProjectiles(c, state, 1);
+          if (options.boxes) {
+            c.lineWidth = 2;
+            c.strokeStyle = '#66ccff'; c.strokeRect(...sim.hurt(f));
+            c.strokeStyle = '#ff805a';
+            for (const hit of move?.hit || []) if (f.t >= hit.a[0] && f.t <= hit.a[1]) c.strokeRect(...sim.hitBox(f, hit));
+            c.fillStyle = '#ddff33'; c.fillRect(actor.butt.x - 3, actor.butt.y - 3, 6, 6);
+          }
+          c.restore();
         }
-        if (mv === 'walk') { f.x += 4; f.t++; S.frame++; } else if (mv === 'idle' || mv === 'block' || mv === 'hit' || mv === 'crouch' || mv === 'win') { f.t++; S.frame++; } else { sim.step(S, 0, 0); S.ev.length = 0; }
+        state.ev.length = 0;
+        sim.step(state, mv === 'walk' ? (dir === 1 ? B.R : B.L) : mv === 'crouch' ? B.D : 0, 0);
       }
     }
-    ctx = c0; S = S0; actors = a0; ghosts = g0;
     return cv.toDataURL('image/png');
   }
   // test hooks

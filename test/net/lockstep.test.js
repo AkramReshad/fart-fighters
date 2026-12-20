@@ -121,6 +121,24 @@ function passthroughTest() {
   console.log('ok  passthrough/api');
 }
 
+function restoreTest() {
+  const { net, sim } = loadFF();
+  const S = sim.newMatch(0, 0, 1);
+  const observed = [];
+  const guest = net.lockstep({
+    sim, S, local: 1, conn: { send() {} },
+    onStep() { assert.fail('Applying a sync must not play another combat tick'); },
+    onSync(state) { observed.push([state === S, state.frame, state.f[0].mv, state.ev.length]); },
+  });
+  const corrected = sim.snapshot(S);
+  corrected.phase = 'fight';
+  sim.step(corrected, sim.B.P, 0);
+  const packet = { t: 'sync', e: 1, f: corrected.frame, s: corrected };
+  guest.onMessage(packet);
+  guest.onMessage(packet);
+  assert.deepStrictEqual(observed, [[true, 1, 'jab', 0]], 'correct the frame immediately and only once');
+}
+
 function rexOpeningTest() {
   for (const [press, start, hold, down] of [
     [88, null], [89, 97], [96, 97], [97, 97], [98, 98], [88, null, true], [89, 97, true], [89, 97, false, true],
@@ -156,6 +174,7 @@ function rexOpeningTest() {
 }
 
 passthroughTest();
+restoreTest();
 rexOpeningTest();
 run('zero-latency', { lat: 0, jit: 0, loss: 0, hz0: 60, hz1: 60, seed: 1 });
 run('80ms±40 5% loss 60/58Hz + 500ms pauses, delay 3', { slow: 3, lat: 80, jit: 40, loss: 0.05, hz0: 60, hz1: 58, seed: 2, catchup: true, pauses: [{ peer: 1, at: 20000, ms: 500 }, { peer: 0, at: 50000, ms: 500 }] });

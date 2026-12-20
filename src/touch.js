@@ -18,8 +18,7 @@
 // * Input: one document-level touch handler tracks every finger by identifier (true multi-touch). A finger that
 //   lands in the D-pad zone keeps steering the D-pad until it lifts (8 directions by angle, a small dead centre,
 //   so down+back and up+forward work); a finger in the button zone presses the nearest button and can slide
-//   between buttons. bits() is a cheap synchronous OR of the fingers plus a one-sample latch so even a tap
-//   shorter than one 60 Hz tick still registers once.
+//   between buttons. Each changed combination goes to the same input queue as keyboard and gamepad.
 // * Menus: the canvas was already tappable (hotspots). On top of that the pad steers menus like a gamepad
 //   (D-pad = arrows, PUNCH/KICK = OK, FART = back) and PAUSE/BACK covers the screens that had no tap target for
 //   going back (character select, online lobby). These are sent to the game as synthetic key events, the same
@@ -40,7 +39,7 @@
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
   const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const root = document.getElementById('tc');
-  if (!root) { FF.touch = { bits: function () { return 0; }, peek: function () { return 0; }, on: false }; return; }
+  if (!root) { FF.touch = { peek: () => 0, onInput() {}, on: false }; return; }
   const body = document.body, stageEl = document.getElementById('stage');
   const $ = function (id) { return document.getElementById(id); };
   const dpadEl = $('tc-dpad'), btnsEl = $('tc-btns'), pauseEl = $('tc-pause'), fullEl = $('tc-full'), keysEl = $('tc-keys'), tipEl = $('tc-tip'), hintEl = $('tc-hint');
@@ -187,6 +186,9 @@
       place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
       const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
       L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
+      // Distance into the 1280-unit fighting area covered by either pad.
+      // Tablet controls can sit entirely below the playing field.
+      if (by < gameTop + gh * .86) L.padInset = Math.max(dx + D - coreL, coreL + coreW - bx) * 3 / s;
       keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M }; keys.h = vh - si.b - M - keys.y;
       hintEl.style.display = 'none';
     } else {
@@ -227,6 +229,9 @@
       const score = Math.min(kw, kh * 1.25);
       if (kh > 0 && (!best || score > best.score)) best = { cols: cols, rows: rows, kw: kw, kh: kh, score: score };
     }
+    // An embedded game can boot at zero height. Resize will lay out the keypad
+    // once the frame is visible. Keep input and the label polling loop alive.
+    if (!best) return;
     const KW = Math.floor(best.kw), KH = Math.floor(best.kh), gridW = best.cols * KW + (best.cols - 1) * gap, gridH = best.rows * KH + (best.rows - 1) * gap;
     place(keysEl, keys.x + (keys.w - gridW) / 2, keys.y + (keys.h - gridH) / 2, gridW, gridH);
     const kk = Math.max(1, Math.min(Math.floor((KH - 4 * u) / 9), Math.floor((KW - 4 * u) / 8)));
@@ -268,7 +273,7 @@
 
   // ---------- fingers ----------
   const fingers = new Map(); // identifier -> { z: 'dpad'|'btn'|'key'|'sys', b: bits, el }
-  let dirBits = 0, cur = 0, prevAll = 0, latch = 0, latchT = 0, uiMode = 'play', idle = false;
+  let dirBits = 0, cur = 0, notify, uiMode = 'play', idle = false;
   const inside = function (r, x, y) { return r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
   function dpadBits(x, y) {
     const dx = x - L.dc.x, dy = y - L.dc.y, d = Math.hypot(dx, dy);
@@ -324,7 +329,7 @@
     if (e.cancelable && e.target && e.target.closest && e.target.closest('#tc')) e.preventDefault();
     update();
   }
-  function releaseAll() { fingers.forEach(function (f) { if (f.el) f.el.classList.remove('on'); }); fingers.clear(); latch = 0; update(); }
+  function releaseAll() { fingers.forEach(function (f) { if (f.el) f.el.classList.remove('on'); }); fingers.clear(); update(); }
   document.addEventListener('touchstart', onStart, { passive: false });
   document.addEventListener('touchmove', onMove, { passive: false });
   document.addEventListener('touchend', onEnd, { passive: false });
@@ -339,28 +344,19 @@
   function update() {
     let all = 0, d = 0;
     fingers.forEach(function (f) { all |= f.b; if (f.z === 'dpad') d |= f.b; });
-    const edge = all & ~prevAll;
-    prevAll = all; cur = all;
-    if (edge) { latch |= edge; latchT = performance.now(); }
+    const edge = all & ~cur, changed = all !== cur;
+    cur = all;
+    if (changed && inFight()) notify?.();
     if (d !== dirBits) { dirBits = d; drawDpad(d); dpadEl.classList.toggle('on', !!d); }
     for (const el of btnEls) el.classList.toggle('on', !!(all & BTN_BIT[el.dataset.b]));
     // menus (and the pause menu): the pad works like a gamepad
     if (edge && !inFight() && uiMode === 'play') {
-      latch = 0;
       if (edge & B.U) key('ArrowUp'); if (edge & B.D) key('ArrowDown');
       if (edge & B.L) key('ArrowLeft'); if (edge & B.R) key('ArrowRight');
       if (edge & (B.P | B.K)) key('Space', ' '); if (edge & B.S) key('KeyG', 'g');
     }
   }
-  // sampled once per 60 Hz tick by soloBits() in main.js (and so by the online lockstep): must stay cheap
-  function bits() {
-    if (!on) return 0;
-    let b = cur;
-    if (latch) { if (performance.now() - latchT < 120) b |= latch; latch = 0; }
-    return b;
-  }
-
-  function pressPause() { const G = game(); if (G.screen === 'fight') key('KeyP', 'p'); else key('Escape'); latch = 0; }
+  function pressPause() { const G = game(); if (G.screen === 'fight') key('KeyP', 'p'); else key('Escape'); }
   function pressKey(k) {
     if (k === 'DEL') key('Backspace');
     else if (k === 'JOIN') key('Enter');
@@ -426,7 +422,7 @@
   setOn(force === '1' || (force !== '0' && coarse.matches));
   requestAnimationFrame(poll);
   FF.touch = {
-    bits: bits,
+    onInput(fn) { notify = fn; },
     peek: function () { return on ? cur : 0; },
     get on() { return on; },
     setOn: setOn,

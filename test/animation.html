@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fighter exposure sheet</title>
+<style>
+  body { margin: 0; background: #2a2438; color: white }
+  img { display: block; max-width: 100% }
+  iframe { border: 0; width: 100vw; height: 100dvh; vertical-align: top }
+</style>
+<iframe hidden title="Bean Street motion preview"></iframe>
+<script>
+  const frame = document.querySelector('iframe');
+  const q = new URLSearchParams(location.search);
+
+  // A draft overrides one registry entry in this iframe only. Use the roster's
+  // canonical ID for every path, never a script URL from the query string.
+  async function loadDraft(FF, id) {
+    const doc = frame.contentDocument;
+    async function load(file) {
+      const response = await fetch('../src/' + file, { cache: 'no-store' });
+      if (!response.ok) throw Error('Cannot load src/' + file);
+      return response;
+    }
+    const [metadata, texture, controller] = await Promise.all([
+      load(id + '-frames.js'), load(id + '.webp'), load(id + '.js')
+    ]);
+    const script = (await metadata.text()).replace(/\r\n/g, '\n'), bitmap = await texture.blob();
+    const line = script.indexOf('\n');
+    const data = await new Blob([bitmap, script.slice(line + 1)]).arrayBuffer();
+    const bytes = await crypto.subtle.digest('SHA-256', data);
+    const digest = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
+    if (line < 0 || script.slice(0, line) !== '// Generation ' + digest) {
+      throw Error('The draft changed while loading. Repack ' + id + ' and reload.');
+    }
+    function install(source) {
+      const element = doc.createElement('script');
+      element.textContent = source;
+      doc.head.append(element);
+      element.remove();
+    }
+    const code = await controller.text();
+    const previous = FF.cels.get(id);
+    const url = URL.createObjectURL(bitmap);
+    try {
+      install(script);
+      FF[id + 'Frames'].src = url;
+      install(code);
+      const active = FF.cels.get(id);
+      if (active === previous) throw Error('The draft did not register ' + id);
+      await active.load();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Run real inputs against Rex. A new match clears history, afterimages,
+  // projectiles and the input buffer between takes.
+  function play({ game, sim, stages }, ch, slot) {
+    const fighter = sim.CH[ch], left = q.has('left');
+    const toward = left ? 'A' : 'D', away = left ? 'D' : 'A';
+    const actions = new Map(Object.entries({
+      idle: '', walk: toward, retreat: away, jump: 'W', crouch: 'S',
+      jab: 'F', kick: 'G', cp: 'SF', sweep: 'SG', sn: 'H', ss: toward + 'H', sd: 'SH', sx: 'T'
+    }));
+    if (fighter.mv.sb) actions.set('sb', away + 'H');
+    if (fighter.id === 'rex') {
+      actions.set('rex_overhead', toward + 'G');
+      actions.set('rex_throw', 'FG');
+    }
+    if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
+    const move = sim.M[fighter.mv[slot] || slot];
+    const gap = Number(q.get('gap') ?? (move?.hit || move?.grabAt ? 104 : 420));
+    if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
+    const duration = (move?.dur || 70) + (move?.sup ? 125 : 65);
+    const street = stages.findIndex(scene => scene.id === 'street');
+    const held = ['walk','crouch','retreat'].includes(slot) ? 48 : 4;
+    function take() {
+      game.startFight(ch, 0, street);
+      game.setScreen('fight');
+      game.S.phase = 'fight';
+      const [a,b] = game.S.f;
+      a.f = left ? -1 : 1; b.f = -a.f;
+      a.x = 640 - a.f * gap / 2; b.x = 1280 - a.x;
+      a.mt = meter(Math.max(30, move?.cost || 0));
+      game.keys.clear();
+      for (const key of actions.get(slot)) game.keys.add('Key' + key);
+    }
+    function update() {
+      if (game.screen !== 'fight') return;
+      if (game.S.frame >= held) game.keys.clear();
+      if (game.S.frame >= duration) take();
+      requestAnimationFrame(update);
+    }
+    document.title = fighter.name + ' — ' + (move?.nm || slot);
+    take();
+    requestAnimationFrame(update);
+  }
+
+  function meter(fallback) {
+    const value = Number(q.get('meter') ?? fallback);
+    if (!Number.isFinite(value) || value < 0 || value > 100) throw Error('Expected meter from 0 to 100.');
+    return value;
+  }
+
+  async function preview() {
+    if (location.protocol === 'file:') throw Error('Serve the repository over HTTP and open /test/animation.html.');
+    const FF = frame.contentWindow.FF;
+    const { sim, cels, game: match } = FF;
+    const ch = sim.CH.findIndex(c => c.id === (q.get('fighter') || 'rex'));
+    if (ch < 0) throw Error('Unknown fighter. Choose ' + sim.CH.map(c => c.id).join(', '));
+    const fighter = sim.CH[ch];
+    if (q.has('draft')) await loadDraft(FF, fighter.id);
+    await cels.load();
+    if (q.has('play')) return play(FF, ch, q.get('play'));
+    const moves = (q.get('moves') || 'idle,jab,kick,sn,ss,sd,sx').split(',');
+    const frames = (q.get('ticks') || '0,4,8,14,21,26').split(',').map(Number);
+    if (frames.length > 12 || moves.length > 20 ||
+        frames.some((n, i) => !Number.isInteger(n) || n < 0 || n > 300 || (i && n <= frames[i-1]))) {
+      throw Error('Expected up to 20 moves and up to 12 ascending ticks from 0 to 300.');
+    }
+    const allowed = new Set(['idle','walk','crouch','jump','dash','jab','jab2','kick','cp','sweep','jp','jk',
+      'hit','airhit','ko','down','getup','block','win','dud', ...Object.values(fighter.mv)]);
+    if (fighter.id === 'rex') for (const id of ['rex_overhead','rex_throw','backdash']) allowed.add(id);
+    const rows = moves.map(name => {
+      const move = fighter.mv[name] || name;
+      if (!allowed.has(move)) throw Error('Unknown move for ' + fighter.name + ' — ' + name);
+      return [move, frames];
+    });
+    const image = new Image();
+    image.alt = fighter.name + ' — ' + moves.join(', ');
+    image.src = match.debugSheet(ch, rows, frames.length, {
+      left: q.has('left'), boxes: q.has('boxes'), meter: meter(30), labels: true,
+      scale: Math.min(1, 4096 / (460 * frames.length), 4096 / (380 * rows.length))
+    });
+    await image.decode();
+    document.body.replaceChildren(image);
+    document.title = 'Ready — ' + image.alt;
+  }
+  frame.onload = () => preview().catch(error => {
+    document.title = 'Preview failed';
+    document.body.textContent = error.message;
+  });
+  frame.hidden = !q.has('play');
+  frame.src = '../dist/fart-fighters.html';
+</script>

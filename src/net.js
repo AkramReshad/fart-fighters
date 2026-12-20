@@ -425,6 +425,7 @@
       // the host already simulated < f with our real inputs; fill any gap up to f+delay-1 with zeros (never overwrite recorded inputs)
       for (let f = localNewest + 1; f < m.f + delay; f++) L.set(f, 0);
       if (localNewest < m.f + delay - 1) localNewest = m.f + delay - 1;
+      if (cfg.onSync) cfg.onSync(S);
       packet();
     }
 

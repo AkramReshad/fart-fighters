@@ -7,6 +7,10 @@ Fifteen fighters, three stages, a CPU opponent with three difficulty levels, and
 
 Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 
+Choose **Rex Training** to start on Bean Street, or open [the training match](index.html#bean-street) directly. The red gloves are yours. Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset, and **P** for moves. On phones, tap the controls under the health bars.
+
+Try Punch, Punch, Kick as each hit connects. Hold forward and kick for an overhead, hold down and kick for a sweep, or press Punch and Kick together to grab or escape. Double-tap away for a backdash.
+
 | | Keys | Or |
 |---|---|---|
 | Move / jump / crouch | W A S D | Arrow keys |
@@ -64,8 +68,12 @@ node build.js
 
 Bundles `src/` into `dist/fart-fighters.html` (the standalone game; `index.html` is a copy of it).
 
+See [From model sheet to playable fighter](docs/fighter-animation.md) for the editable art, animation timing, atlas build and contact checks.
+
 - `src/sim.js`: deterministic fight simulation (moves, hit boxes, projectiles, rounds)
-- `src/anim.js`: skeletons, poses and sprite-style fighter drawing
+- `src/anim.js` selects the fighter renderer and draws skeletal fighters
+- `src/cels.js` draws whole-body animation and separate effects from an atlas
+- `src/rex.js` controls Rex’s timing, transitions and attachment points
 - `src/font.js`: built-in bitmap fonts
 - `src/fx.js`: particles, projectiles, HUD, announcer
 - `src/stages.js`: the three stages

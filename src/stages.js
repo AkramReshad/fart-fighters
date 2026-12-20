@@ -19,7 +19,7 @@
     };
   }
   function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; }
-  function layer() { const c = mk(W + 2 * B, H + 2 * B); const g = c.getContext('2d'); g.translate(B, B); return { c: c, g: g }; }
+  function layer(extra = 0) { const c = mk(W + 2 * (B + extra), H + 2 * B); const g = c.getContext('2d'); g.translate(B + extra, B); return { c: c, g: g }; }
   function vgrad(g, y0, y1, stops) { const gr = g.createLinearGradient(0, y0, 0, y1); for (const s of stops) gr.addColorStop(s[0], s[1]); return gr; }
   function hgrad(g, x0, x1, stops) { const gr = g.createLinearGradient(x0, 0, x1, 0); for (const s of stops) gr.addColorStop(s[0], s[1]); return gr; }
   function rgrad(g, x, y, r, stops) { const gr = g.createRadialGradient(x, y, 0, x, y, r); for (const s of stops) gr.addColorStop(s[0], s[1]); return gr; }
@@ -46,9 +46,9 @@
     }
     return p;
   }
-  function vignette(g, strength) {
+  function vignette(g, strength, extra = 0) {
     g.fillStyle = rgrad(g, 640, 380, 820, [[0, 'rgba(0,0,0,0)'], [0.55, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,' + strength + ')']]);
-    g.fillRect(-B, -B, W + 2 * B, H + 2 * B);
+    g.fillRect(-B - extra, -B, W + 2 * (B + extra), H + 2 * B);
   }
 
   // ------------------------------------------------------------------ text
@@ -541,6 +541,7 @@
   // Rainy neon back-alley at 2 a.m.: wet slabs, buzzing signs, a cat on a dumpster.
   const street = (function () {
     let L = null;
+    const extra = 600, edge = B + extra;
 
     function neon(text, size, color, maxW, pad) {
       pad = pad || 36;
@@ -610,10 +611,10 @@
     }
 
     function build() {
-      const l = layer(), g = l.g, r = rng(9001);
+      const l = layer(extra), g = l.g, r = rng(9001);
       // sky + city haze
       g.fillStyle = vgrad(g, -B, 420, [[0, '#05050e'], [0.45, '#0e0c24'], [0.8, '#26143c'], [1, '#3a1a4a']]);
-      g.fillRect(-B, -B, W + 2 * B, 440);
+      g.fillRect(-edge, -B, W + 2 * edge, 440);
       // far skyline
       for (let x = -B; x < W + B;) {
         const w = 40 + r() * 90, top = 150 + r() * 170;
@@ -625,6 +626,26 @@
         x += w + r() * 8;
       }
       g.fillStyle = vgrad(g, 220, 420, [[0, 'rgba(90,40,120,0)'], [1, 'rgba(120,50,130,0.45)']]); g.fillRect(-B, 220, W + 2 * B, 200);
+
+      // The camera can see beyond both walls on a wide phone. Continue the
+      // streetscape there without duplicating neon lettering or the alley cat.
+      const side = rng(217);
+      for (const left of [true, false]) {
+        const x = left ? -edge : W + B, y = left ? 160 : 120;
+        bricks(g, side, x, y, x + extra, 556, left ? '#2a1620' : '#231420');
+        g.fillStyle = left ? '#1a0e16' : '#160c14'; g.fillRect(x, y - 10, extra, 14);
+        windows(g, side, x, x + extra, y + 30, 2, 6, 48, 54, .25);
+        const door = left ? -210 : W + 75;
+        g.fillStyle = '#100b16'; g.fillRect(door, 394, 145, 165);
+        g.fillStyle = '#221d2b'; g.fillRect(door + 9, 404, 127, 152);
+        g.fillStyle = '#080813';
+        for (let k = 0; k < 3; k++) g.fillRect(door + 18 + k * 39, 416, 31, 39);
+        for (let k = 0; k < 4; k++) g.fillRect(door + 45, 503 + k * 6, 54, 3);
+        g.fillStyle = '#9b7a65'; g.fillRect(door + 109, 477, 16, 5);
+        g.fillStyle = rgrad(g, door + 72, 391, 105, [[0, 'rgba(255,162,88,.38)'],[1, 'rgba(255,162,88,0)']]);
+        g.fillRect(door - 36, 293, 216, 211);
+        g.fillStyle = '#ffcc88'; g.fillRect(door + 57, 388, 30, 4);
+      }
 
       // ---- deep alley gap in the center (x 560..720)
       g.fillStyle = vgrad(g, 120, 552, [[0, '#120f22'], [1, '#07060d']]); g.fillRect(560, 120, 160, 440);
@@ -771,12 +792,12 @@
       g.globalAlpha = 1;
 
       // ---- step + wet concrete slabs
-      g.fillStyle = '#14121c'; g.fillRect(-B, 548, W + 2 * B, 10);
+      g.fillStyle = '#14121c'; g.fillRect(-edge, 548, W + 2 * edge, 10);
       g.fillStyle = 'rgba(255,100,200,0.2)'; g.fillRect(-B, 548, 560 + B, 1.5);
       g.fillStyle = 'rgba(100,220,255,0.2)'; g.fillRect(720, 548, 600, 1.5);
       const yh = 340, y0 = 558;
       const Y = function (Z) { return yh + (y0 - yh) / Z; }, X = function (xw, y) { return 640 + xw * (y - yh); };
-      g.fillStyle = vgrad(g, y0, H + B, [[0, '#15131f'], [1, '#0a0910']]); g.fillRect(-B, y0, W + 2 * B, H - y0 + B);
+      g.fillStyle = vgrad(g, y0, H + B, [[0, '#15131f'], [1, '#0a0910']]); g.fillRect(-edge, y0, W + 2 * edge, H - y0 + B);
       const rows = []; for (let Z = 1; ; Z -= 0.11) { const y = Y(Z); rows.push(y); if (y > H + B) break; }
       for (let i = 0; i < rows.length - 1; i++) for (let k = -8; k <= 8; k++) {
         const ya = rows[i], yb = rows[i + 1], v = (r() - 0.5) * 0.07;
@@ -784,7 +805,7 @@
         poly(g, [X(k * 0.7, ya), ya, X(k * 0.7 + 0.7, ya), ya, X(k * 0.7 + 0.7, yb), yb, X(k * 0.7, yb), yb]); g.fill();
       }
       g.strokeStyle = 'rgba(0,0,0,0.6)';
-      for (let i = 0; i < rows.length; i++) { g.lineWidth = 1 + i * 0.6; g.beginPath(); g.moveTo(-B, rows[i]); g.lineTo(W + B, rows[i]); g.stroke(); }
+      for (let i = 0; i < rows.length; i++) { g.lineWidth = 1 + i * 0.6; g.beginPath(); g.moveTo(-edge, rows[i]); g.lineTo(W + edge, rows[i]); g.stroke(); }
       g.lineWidth = 2; g.beginPath();
       for (let k = -8; k <= 9; k++) { g.moveTo(X(k * 0.7, y0), y0); g.lineTo(X(k * 0.7, H + B), H + B); }
       g.stroke();
@@ -812,9 +833,9 @@
       g.fillStyle = rgrad(g, 640, 560, 120, [[0, 'rgba(255,170,90,0.10)'], [1, 'rgba(255,170,90,0)']]); g.fillRect(500, y0, 280, 120);
       g.globalCompositeOperation = 'source-over';
       // pull the fighter band down a touch
-      g.fillStyle = vgrad(g, 380, 620, [[0, 'rgba(6,4,14,0)'], [0.35, 'rgba(6,4,14,0.22)'], [1, 'rgba(6,4,14,0.12)']]); g.fillRect(-B, 380, W + 2 * B, 240);
-      g.fillStyle = vgrad(g, y0 + 60, H + B, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.5)']]); g.fillRect(-B, y0 + 60, W + 2 * B, H - y0);
-      vignette(g, 0.6);
+      g.fillStyle = vgrad(g, 380, 620, [[0, 'rgba(6,4,14,0)'], [0.35, 'rgba(6,4,14,0.22)'], [1, 'rgba(6,4,14,0.12)']]); g.fillRect(-edge, 380, W + 2 * edge, 240);
+      g.fillStyle = vgrad(g, y0 + 60, H + B, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.5)']]); g.fillRect(-edge, y0 + 60, W + 2 * edge, H - y0);
+      vignette(g, 0.6, extra);
 
       // reflections of each sign (blitted live with the sign's flicker)
       const R = {};
@@ -840,7 +861,7 @@
     function draw(ctx, tick) {
       if (!L) L = build();
       const t = tick;
-      ctx.drawImage(L.bg, -B, -B);
+      ctx.drawImage(L.bg, -edge, -B);
       ctx.save();
       // neon signs + their wet-ground reflections
       for (const k of ['beans', 'hrs', 'chili', 'open']) {
@@ -867,15 +888,15 @@
       ctx.globalAlpha = 1;
       ctx.strokeStyle = 'rgba(150,160,210,0.22)'; ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let i = 0; i < 90; i++) {
-        const x = ((i * 137.5 + t * 2.5) % 1340) - 30, y = ((i * 211 + t * 13) % 800) - 40;
+      for (let i = 0; i < 170; i++) {
+        const x = ((i * 137.5 + t * 2.5) % (1340 + 2 * extra)) - 30 - extra, y = ((i * 211 + t * 13) % 800) - 40;
         ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 16);
       }
       ctx.stroke();
       ctx.strokeStyle = 'rgba(190,200,240,0.32)'; ctx.lineWidth = 1.6;
       ctx.beginPath();
-      for (let i = 0; i < 45; i++) {
-        const x = ((i * 173.3 + t * 4) % 1360) - 40, y = ((i * 307 + t * 22) % 820) - 50;
+      for (let i = 0; i < 85; i++) {
+        const x = ((i * 173.3 + t * 4) % (1360 + 2 * extra)) - 40 - extra, y = ((i * 307 + t * 22) % 820) - 50;
         ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 30);
       }
       ctx.stroke();
@@ -892,7 +913,7 @@
       ctx.stroke();
       ctx.restore();
     }
-    return { id: 'street', name: 'BEAN STREET, 2 A.M.', draw: draw, _reset: function () { L = null; } };
+    return { id: 'street', wide: true, name: 'BEAN STREET, 2 A.M.', draw: draw, _reset: function () { L = null; } };
   })();
 
   // ============================================================ STAGE 3: SWAMP
@@ -1175,7 +1196,7 @@
   function wrap(st) {
     const inner = st.draw;
     return {
-      id: st.id, name: st.name,
+      id: st.id, name: st.name, wide: !!st.wide,
       draw: function (ctx, tick) {
         if (fontMode === null) fontMode = detectFont();
         ctx.save();

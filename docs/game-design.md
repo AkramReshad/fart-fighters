@@ -170,11 +170,11 @@ Rex is a pressure fighter who thinks every camera is pointed at him. His swept b
 | Megaton Blast | Spread the feet, fold forward and lock both gloves against the ribs. | Hold the stance through the beam. Straighten slowly and check whether anyone saw it. |
 | Rising Stink | Sink low, coil the torso and lower one glove. | A downward burst launches the uppercut. Let the scarf trail below the fist, then fold the knees for landing. |
 
-These sheets establish key poses. Animation still needs timed transitions, attachment checks and playback against an opponent in both directions.
+Play the [Rex training match on Bean Street](../index.html#bean-street). The [fighter animation guide](fighter-animation.md) covers the source sheets, contact timing, atlas export and checks for the rest of the cast.
 
 #### Sir Gaston | The duelist
 
-Gaston treats a duel as a lesson in etiquette. Hold his chin high, his rear glove behind his back and the rapier point almost still. A tiny wrist turn redirects a shot. The silver curls and navy coat tails catch up after a lunge. At full pressure the tip trembles. After victory he straightens his moustache, adjusts his cuffs and bows.
+Gaston treats a duel as a lesson in etiquette. Hold his chin high and his rear glove behind his back. His hands stay empty. The [lime blade](design/gaston-specials.png) forms from gas at his rear. The silver curls and navy coat tails catch up after a lunge. After victory he straightens his moustache, adjusts his cuffs and bows.
 
 #### Viper | The assassin
 
@@ -229,14 +229,14 @@ The first five set the performance standard. The next ten are proposed identitie
 1. Capture the existing roster at equal camera scale, on both sides, against all three stages. Save idle, approach, crouch, guard, contact, recoil, full pressure and victory.
 2. Check the original five silhouettes at phone size. Explore three shapes for each later redesign. Compare Rex against El Fuego, Titan against Hiccup and Magmo, and Smudge against Viper.
 3. Produce one approved model sheet per fighter with front, profile, back, combat three-quarter view, height line, joint landmarks, palette, materials, expressions and attachment points. Include one pose that stretches the design to its limit.
-4. Author the in-game body and poses. Use the existing skeleton where it fits. Check both directions, crouch, turn, jump, corner overlap, throw contact and super freeze. Resolve clipping and false visual reach before polishing portraits.
+4. Author the in-game body and poses. For the original five, follow the [whole-body animation process](fighter-animation.md) proven with Rex. Check both directions, crouch, turn, jump, corner overlap, throw contact and super freeze. Resolve clipping and false visual reach before polishing portraits.
 5. Derive the selection tile, large portrait, versus pose, battle damage, entrance, victory and ending art from that sheet. Damage should preserve identity and attack readability.
 6. Run a blind comparison. Show unlabeled silhouettes after players have seen the roster, ask which fighter they see and what action is coming, then repeat with color and motion. Record confusions by pair. Aim for at least 9 correct identifications in 10 randomized trials per pilot at desktop and phone size.
 7. Replay identical inputs with old and new art. Require identical combat outcomes for cosmetic swaps. Check that the attacking limb, hit spark, target reaction and impact sound agree on the contact frame. Evaluate the full-speed clip before approving a still.
 
 ### Engineering boundaries
 
-Keep combat dimensions and move timing in [sim.js](../src/sim.js). Keep body proportions, material shapes, poses and attachments in [anim.js](../src/anim.js). Separate fighter-specific drawing into small modules as complexity warrants. Reuse the same pose and attachment calculations for shadows, afterimages, gas origins and hand-held props. Account for [event handling](../src/fx.js#L122) occurring before the next draw so a fast turn cannot leave the plume attached to the previous pose.
+Keep combat dimensions and move timing in [sim.js](../src/sim.js). The [animation dispatcher](../src/anim.js) selects a registered [cel renderer](../src/cels.js) or the existing skeleton. Each drawn fighter owns the poses and attachment points in a module such as [rex.js](../src/rex.js). Sample them after each combat step, before [effects](../src/fx.js) consume the events. Use that sample for afterimages, jets and gas origins. A projectile with recoil needs the position at release.
 
 Use the existing rendering path for the first pass. Preserve the offline standalone build. External generation spend for the initial experiments is **$0**. Possible later uses include approved model sheets, portraits, endings, stage concepts, announcer lines and specialized effects. Before any paid request or external upload, identify the defect, approved source, rights, service, exact price ceiling and rejection test. Keep a private ledger, reconcile pending jobs before retries and verify accepted assets at gameplay scale.
 
