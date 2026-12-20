@@ -366,7 +366,7 @@
 
   // ---------- delay-based lockstep ----------
   // Packet 'i': {t:'i', n:newestLocalFrame, s:firstFrame, v:[bits for s..n], a:ackOfRemote(contiguous), e:epoch, c:[frame,checksum,epoch]|undefined}
-  // Packet 'sync' (host -> guest): {t:'sync', f:frame, e:epoch, s:snapshot}
+  // Packet 'sync' (host -> guest): {t:'sync', f:frame, e:epoch, s:snapshot, steps?:footwork}
   function lockstep(cfg) {
     const sim = cfg.sim, S = cfg.S, conn = cfg.conn;
     const local = cfg.local ? 1 : 0, isHost = cfg.isHost != null ? !!cfg.isHost : local === 0;
@@ -410,7 +410,7 @@
       if (bump) epoch++;
       theirCs.clear();
       syncSentAt = ticks; ls.syncs++;
-      send({ t: 'sync', f: ls.frame, e: epoch, s: sim.snapshot(S) });
+      send({ t: 'sync', f: ls.frame, e: epoch, s: sim.snapshot(S), steps: cfg.footwork?.() });
     }
     function applySync(m) {
       if (isHost || !(m.e > epoch) || !m.s) return;
@@ -425,7 +425,7 @@
       // the host already simulated < f with our real inputs; fill any gap up to f+delay-1 with zeros (never overwrite recorded inputs)
       for (let f = localNewest + 1; f < m.f + delay; f++) L.set(f, 0);
       if (localNewest < m.f + delay - 1) localNewest = m.f + delay - 1;
-      if (cfg.onSync) cfg.onSync(S);
+      if (cfg.onSync) cfg.onSync(S, Array.isArray(m.steps) ? m.steps : undefined);
       packet();
     }
 
@@ -478,13 +478,15 @@
         if (ls.frame % CS_EVERY === 0) {
           const c = sim.checksum(S);
           myCs.set(ls.frame, c); lastCs = [ls.frame, c, epoch];
-          compare(ls.frame);
         }
         // prune
         if (ls.frame % 30 === 0) prune(ls.frame - HIST);
         ls.stalled = 0;
         ls.behind = Math.max(0, remoteNewest - delay - ls.frame);
         onStep(S, silent);
+        // A mismatch can send this frame immediately. Sample the fighter
+        // first so any accompanying step belongs to the corrected frame.
+        if (ls.frame % CS_EVERY === 0) compare(ls.frame);
         return true;
       }
       ls.stalled++;

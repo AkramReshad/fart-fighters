@@ -82,7 +82,7 @@
   function drawParts(c, layer) {
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i], u = p.life / p.max;
-      if (layer && (layer === 'smoke') !== (p.t === 'gas')) continue;
+      if (layer && (layer === 'back') !== (p.t === 'gas' || !!p.flat)) continue;
       if (p.t === 'gas') {
         // pixel smoke doesn't fade: it puffs up, then shrinks away
         const k = u < 0.12 ? 0.4 + u / 0.12 * 0.6 : u > 0.62 ? Math.max(0, 1 - (u - 0.62) / 0.38) : 1, r = p.r * k;
@@ -143,10 +143,15 @@
           x = origin.x; y = origin.y; dx = e.dir; dy = 0;
         } else if (e.at) { x = e.x; y = e.y; dx = 0; dy = -0.4; }
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
+        // A painted ground burst already marks the landing point. Keep the
+        // center clear so the seated impact reads through both waves.
         if (A.art && sz) {
-          sparks(x, y, 5 + sz, '#efff8e', 7);
-        } else gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
-        if (sz >= 3) { ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6); fx.shake = Math.max(fx.shake, sz * 2.2); }
+          if (!e.at) sparks(x, y, 5 + sz, '#efff8e', 7);
+        } else {
+          gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
+          if (sz >= 3) ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6);
+        }
+        if (sz >= 3) fx.shake = Math.max(fx.shake, sz * 2.2);
         if (e.down) dust(x, GY, 8, 5);
         if (actors.some(actor => actor.art)) {
           const rising = S.f[e.i].vy < 0;
@@ -190,7 +195,12 @@
       case 'puff': gas(e.x, e.y, 0, -0.3, 3 * e.sz, { sp: 5, r: 10 + e.sz * 3, life: 21 }); ring(e.x, e.y, 6, 5, 'rgba(210,240,90,0.8)', 12, 4); au.sfx('puff'); break;
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
         star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
-      case 'slam': dust(e.x, GY, 18, 9); parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)', life: 0, max: 16, lw: 7, flat: 0.25 }); fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam'); break;
+      case 'slam':
+        dust(e.x, GY, 18, 9);
+        parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)',
+          life: 0, max: 16, lw: 7, flat: .15 });
+        fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam');
+        break;
       case 'grab': ring(e.x, e.y, 18, 3, 'rgba(255,224,140,0.9)', 10, 4); au.sfx('block'); break;
       case 'throwEscape':
         star(e.x, e.y, 40, '#bfe3ff'); sparks(e.x, e.y, 8, '#cfe9ff', 9);

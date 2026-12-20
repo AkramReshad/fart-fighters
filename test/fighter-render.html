@@ -4,6 +4,7 @@
 <!-- Serve the repository root over HTTP and open /test/fighter-render.html. -->
 <pre id="status">Checking both game bundles…</pre>
 <script src="strike-check.js"></script>
+<script src="footwork-check.js"></script>
 <script>
 function verifyContact(file, { sim, anim }, ch) {
   const canvas = document.createElement('canvas');
@@ -51,49 +52,6 @@ function verifyContact(file, { sim, anim }, ch) {
         const pixels = ink(face > 0 ? x + w - 18 : x, y, 18, h);
         if (pixels < 45) throw Error(file + ' missed ' + move + ' on tick ' + f.t + ', facing ' + face + ', ink ' + pixels);
       }
-    }
-  }
-}
-
-function verifyFootwork(file, { sim, anim }, ch) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 720; canvas.height = 320;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  // Detect the center of each opaque patch touching the street, in stage
-  // coordinates. Either shoe may lift, but one must stay put on a shuffle.
-  function contacts() {
-    const width = canvas.width, strip = ctx.getImageData(0, 292, width, 8).data;
-    const soles = [];
-    let start = -1;
-    for (let x = 0; x <= width; x++) {
-      let ink = false;
-      for (let row = 0; row < 8 && x < width; row++) {
-        if (strip[(row * width + x) * 4 + 3] >= 160) ink = true;
-      }
-      if (ink && start < 0) start = x;
-      if (!ink && start >= 0) {
-        if (x - start >= 8) soles.push((x + start - 1) / 2);
-        start = -1;
-      }
-    }
-    return soles;
-  }
-  for (const side of [0, 1]) for (const input of [sim.B.L, sim.B.R]) {
-    const state = sim.newMatch(ch, ch, 1);
-    state.phase = 'fight';
-    const f = state.f[side], actor = anim.makeActor(ch), start = f.x;
-    actor.blue = side === 1;
-    let last;
-    for (let tick = 0; tick < 50; tick++) {
-      sim.step(state, side ? 0 : input, side ? input : 0);
-      actor.art.advance(actor, f, state);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      anim.drawActor(ctx, actor, { x: 360 + f.x - start, y: 300, face: f.f, pose: actor.pose });
-      const now = contacts();
-      if (last && !now.some(x => last.some(prev => Math.abs(x - prev) <= 4))) {
-        throw Error(file + ' slipped at walk tick ' + tick + ', side ' + side + ', input ' + input + ' (' + last + ' to ' + now + ')');
-      }
-      last = now;
     }
   }
 }
@@ -367,6 +325,12 @@ async function check(file) {
     if (!direct) await FF.cels.load();
     await verifyControls(file, frame.contentWindow, direct);
     verifyImpacts(file, FF);
+    if (direct) for (const [ch, fighter] of FF.sim.CH.entries()) {
+      if (FF.cels.get(fighter.id)) continue;
+      statusLine.textContent = 'Checking footwork for ' + fighter.name;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      checkFootwork(FF, ch);
+    }
     for (const id of ['rex','gas','tit']) {
       const ch = FF.sim.CH.findIndex(f => f.id === id);
       const label = file + ' ' + id;
@@ -374,16 +338,18 @@ async function check(file) {
       await verifyMatch(label, FF, ch);
       checkStrikes(FF, ch);
       verifyContact(label, FF, ch);
-      verifyFootwork(label, FF, ch);
+      checkFootwork(FF, ch);
       verifyReflection(label, FF, ch);
     }
+  } catch (error) {
+    throw Error(file + ' — ' + error.message, { cause: error });
   } finally {
     frame.remove();
   }
 }
 const statusLine = document.getElementById('status');
 check('artifact.html').then(() => check('fart-fighters.html')).then(
-  () => { statusLine.textContent = 'PASS — Rex, Sir Gaston and Titan in both builds'; },
+  () => { statusLine.textContent = 'PASS — roster footwork and both builds of Rex, Sir Gaston and Titan'; },
   error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
 );
 </script>

@@ -1,13 +1,7 @@
 // Sir Gaston's fencing steps, empty-handed flourishes and rear-mounted blades.
 (function () {
   const { sim, gasFrames: frames } = FF;
-  const { cel, sheet, sequence } = FF.cels;
-
-  function activeKey(track, position) {
-    let i = track.length - 1;
-    while (i && position < track[i][0]) i--;
-    return track[i];
-  }
+  const { cel, sheet, sequence, validTick } = FF.cels;
 
   const breath = sheet('idle', [[0,1],[9,2],[15,3],[21,4],[31,5],[37,6]]);
   const flutter = sheet('poise', [[39,1],[42,2],[46,1],[50,3]]);
@@ -41,7 +35,7 @@
   const bodyHit = sheet('hurt', [[0,4],[2,5],[8,6],[13,4]]);
   const rise = sheet('recover', [[0,1],[3,2],[6,3],[9,4],[12,5],[15,6]]);
   const drop = sheet('fall', [[0,1],[3,2],[5,3],[8,4]]);
-  const landTurn = sheet('landTurn', [[0,1],[2,2],[3,3],[5,4],[7,5]]);
+  const landTurn = sheet('landTurn', [[0,1],[2,2,7],[3,3],[5,4,-4],[7,5,-3]]);
   const greet = sheet('greet', [[0,1],[12,2],[19,3],[30,2],[34,3],[39,4],[53,5],[64,6]]);
   const victory = sheet('victory', [[0,1],[8,2],[25,3],[51,4],[58,5],[75,6],
     [96,5],[106,4],[112,3],[127,2]]);
@@ -60,12 +54,17 @@
     [24,'whirl',5],[25,'spinTurn',5],[26,'whirl',6],[27,'spinTurn',6],[29,'whirl',1]
   ]);
   const salute = sheet('honour', [[0,1],[5,2],[11,3],[22,4],[31,5]]);
-  const surge = sequence([
+  // Open pike, then twist out of the flip to drive the point down. The
+  // head passes below the hips before the first possible hit on 34.
+  const excaliButt = sequence([
     [1,'honour',5],[3,'honour',6],[5,'launch',1],[6,'launch',2],[8,'launch',4],
-    [10,'launch',5],[11,'launch',6],[13,'surge',1],[16,'surge',2],
-    [19,'surge',3],[23,'surge',4],[27,'surge',5],[34,'surge',6]
+    [10,'launch',5],[11,'launch',6],[13,'surge',1],[15,'pike',1],[17,'vault',1],
+    [19,'pike',2],[20,'vault',2],[21,'pike',3],[22,'vault',3],[24,'pike',4],
+    [26,'vault',4],[27,'pike',5],[28,'vault',5],[29,'pike',6],[30,'unfold',1],
+    [31,'unfold',2],[32,'vault',6],[33,'unfold',3],[34,'unfold',4],
+    [36,'surge',3],[37,'surge',4],[39,'unfold',5],[41,'surge',5],[43,'unfold',6],
+    [46,'slam',1],[50,'slam',2],[173,'slam',3],[175,'slam',4],[181,'slam',5],[187,'slam',6]
   ]);
-  const slam = sheet('slam', [[40,1],[49,2],[173,3],[175,4],[181,5],[187,6]]);
 
   function airborne(t) {
     if (t < 8) return leap(t);
@@ -89,25 +88,39 @@
     return cel('flung', 5);
   }
 
-  // Distance from the start of a fencing step, sheet, drawing, and body
-  // advance over the planted boot. The long stance holds both shoes down.
-  const stride = 53;
-  const forward = [
-    [0,'idle',1,0], [4.5,'advance',1,0], [8,'advance',2,0], [12,'advance',3,0],
-    [16,'retreat',4,18], [23,'advance',4,32], [36,'advance',5,49],
-    [42,'advance',6,53], [48,'poise',4,53]
+  // One fencing step, read in either direction. The rear boot stays at -70
+  // until the front sole plants at +164. The rear then gathers to +15.
+  // Each key gives distance, drawing and body advance over the support foot.
+  const stride = 85;
+  const footwork = [
+    [0,'idle',1,0],[4,'fence',1,10],[15,'advance',1,21],[26,'fence',2,30],
+    [36,'advance',3,43],[46,'transfer',1,52],[53,'transfer',4,56],
+    [58,'transfer',5,59],[64,'retreat',4,70],[72,'retreat',5,73],[79,'advance',6,85]
   ];
-  const backward = [
-    [0,'idle',1,0], [3.5,'poise',4,0], [7,'retreat',1,0], [10,'retreat',2,0],
-    [14,'retreat',3,0], [18,'advance',4,-21], [29,'retreat',4,-35],
-    [38,'advance',3,-53], [42,'advance',2,-53], [48,'advance',1,-53]
-  ];
-  function walk(f, distance = f.t * Math.abs(f.vx)) {
-    const back = f.f * f.vx < 0;
-    const track = back ? backward : forward;
-    const d = distance % stride;
-    const [, clip, key, offset] = activeKey(track, d);
-    return cel(clip, key, offset + (back ? d : -d));
+  const { walk, phase } = FF.cels.walkCycle(stride, footwork);
+
+  // On release, put the free boot in guard before gathering the other.
+  // The first number is how much wider the drawing is than guard.
+  const rearStops = [[0,'idle',1],[10,'brake',4],[22,'brake',5],[35,'brake',6],[46,'fence',4]];
+  const frontStops = [[0,'idle',1],[12,'fence',6],[19,'brake',2],[31,'brake',3]];
+  function stop(distance) {
+    const d = phase(distance), rear = d < 50;
+    const gap = rear ? d : stride - d;
+    const options = rear ? rearStops : frontStops;
+    const [span, clip, key] = options.reduce((best, p) =>
+      Math.abs(p[0] - gap) < Math.abs(best[0] - gap) ? p : best);
+    return cel(clip, key, (span - gap) * (rear ? .5 : -.5));
+  }
+
+  function arrival(f, m) {
+    if (m.landing < 10 && m.pivot < 9) return landTurn(m.pivot);
+    if (m.pivot < 6) return turn(5 - m.pivot);
+    if (m.landing < 6) return m.landing < 3 ? cel('leap', 6) : cel('dash', 1);
+    if (m.low && f.t < 5) {
+      if (f.in & sim.B.D) return crouch(0);
+      return f.t < 3 ? cel('crouch', 2, -8) : cel('crouch', 1, 1);
+    }
+    return null;
   }
 
   function attack(f, state, motion) {
@@ -158,8 +171,7 @@
         if (t < 2 || t >= 34) return cel('crouch', 1);
         return whirl(t);
       case 'gas_sx':
-        if (t < 40) return surge(t);
-        if (t < 192) return slam(t);
+        if (t < 192) return excaliButt(t);
         if (t < 198) return turn(197 - t);
         return guard(0);
     }
@@ -188,21 +200,20 @@
         return crouch(t % 46);
       case 'walk': case 'idle':
         if (state.phase === 'intro' && state.pt < 71) return greet(state.pt);
-        if (motion.landing < 10 && motion.pivot < 9) return landTurn(motion.pivot);
-        if (motion.pivot < 6) return turn(5 - motion.pivot);
-        if (motion.landing < 6) return motion.landing < 3 ? cel('leap', 6) : cel('dash', 1);
-        if (motion.low && t < 5) {
-          if (f.in & sim.B.D) return crouch(0);
-          return cel('crouch', t < 3 ? 2 : 1);
-        }
-        if (motion.stop && t < 4) return motion.stop;
-        if (f.st === 'walk' && (motion.blocked || 0) < 4) return walk(f, motion.travel);
+        if (motion.arrival) return motion.arrival;
+        if (motion.stop && motion.blocked + (f.st === 'idle' ? t : 0) < 4) return motion.stop;
+        if (f.st === 'walk' && !motion.blocked) return walk(motion.travel ?? FF.cels.walkDistance(f));
         break;
     }
     return guard(f.t + (motion.blue ? 24 : 0));
   }
 
-  function advance(actor, f, state) {
+  function footworkHint(m) {
+    return { travel: m.travel ?? 0, pivot: m.pivot, landing: m.landing, low: !!m.low,
+      blocked: Math.min(4, m.blocked || 0), stopping: !!m.stop };
+  }
+
+  function advance(actor, f, state, hint) {
     if (actor.motion?.round !== state.round) {
       actor.motion = { round: state.round, blue: actor.blue, face: f.f, pivot: 9, landing: 10 };
     }
@@ -214,32 +225,45 @@
       m.bounce = false;
       m.low = (m.state === 'crouch' && m.t >= 4) || m.move === 'cp' || m.move === 'sweep' ||
         (m.state === 'block' && m.cr) || (m.low && m.state === 'idle' && m.t < 3);
-      m.entry = m.state === 'idle' ? actor.pose : null;
+      const leavingStep = m.state === 'walk' && !m.arrival;
+      m.entry = leavingStep && !m.blocked ? stop(m.travel) :
+        leavingStep || m.state === 'idle' ? actor.pose : null;
       if (f.mv === 'kick' && m.move === 'jab') m.entry = m.t < 8 ? jab(8) : actor.pose;
       if (f.mv === 'jab2') m.entry = actor.pose;
       if (f.mv === 'kick' && m.move === 'jab2') m.entry = m.afterLunge ? cross(11) : actor.pose;
-      m.stop = null;
-      if (m.state === 'walk' && f.st === 'idle' && m.blocked < 4) {
-        const d = m.travel % stride;
-        if (d > 4 && d < 49) {
-          const front = m.face === m.direction ? d < 25 : d >= 25;
-          m.stop = front ? cel('advance', 1) : cel('poise', 4);
-        }
-      }
+      m.stop = leavingStep && f.st === 'idle' ? m.entry : null;
     }
     if (f.mv === 'jab2' && f.t === 6) m.plant = f.x;
     if (f.st === 'ko' && m.state === 'ko' && m.vy > 0 && f.vy < 0) m.bounce = true;
-    if (f.st === 'walk' && (m.state !== f.st || m.t !== f.t)) {
-      const continuing = m.state === 'walk' && m.face === f.f && m.direction === Math.sign(f.vx);
-      const moved = Math.abs(f.x - (m.x ?? f.x));
-      m.blocked = continuing && moved < .01 ? m.blocked + 1 : 0;
-      m.travel = continuing && m.blocked < 4 ? m.travel + moved : Math.min(moved, Math.abs(f.vx));
-    }
     if (m.face !== f.f) m.pivot = 0;
     else if (!state.stop && m.pivot < 9) m.pivot++;
     if (f.st === 'idle' && (m.state === 'jump' || m.move === 'jp' || m.move === 'jk')) m.landing = 0;
     else if (!state.stop && m.landing < 10) m.landing++;
-    m.x = f.x; m.vy = f.vy; m.face = f.f; m.direction = Math.sign(f.vx);
+    // A turn, crouch recovery or landing owns the feet until guard is visible.
+    const wasArriving = m.arrival;
+    m.arrival = f.st === 'idle' || f.st === 'walk' ? arrival(f, m) : null;
+    if (f.st === 'walk' && (m.state !== f.st || m.t !== f.t)) {
+      const continuing = m.state === 'walk' && m.face === f.f && !wasArriving && !m.arrival;
+      const moved = FF.cels.walkDistance(f, m.x);
+      const stalled = continuing && Math.abs(moved) < .01;
+      if (!stalled) m.travel = wasArriving || m.arrival ? 0 : (continuing && !m.blocked ? m.travel : 0) + moved;
+      m.blocked = stalled ? m.blocked + 1 : 0;
+      if (m.blocked === 1) m.stop = stop(m.travel);
+      if (!m.blocked) m.stop = null;
+    }
+    if (hint && validTick(hint.pivot, 9) && validTick(hint.landing, 10) && validTick(hint.blocked, 4)) {
+      m.travel = hint.travel;
+      m.low = hint.low === true;
+      m.pivot = hint.pivot;
+      m.landing = hint.landing;
+      m.blocked = hint.blocked;
+      m.stop = hint.stopping === true ? stop(m.travel) : null;
+      m.arrival = f.st === 'crouch' ? null : arrival(f, m);
+    }
+    if (f.mv === 'gas_sx' && f.t >= 31 && f.t < 177) {
+      m.point = bladePoint(f, state.f[f === state.f[0] ? 1 : 0]);
+    }
+    m.x = f.x; m.vy = f.vy; m.face = f.f;
     m.state = f.st; m.move = f.mv; m.t = f.t; m.cr = f.cr;
     actor.pose = pose(f, state, m);
     locate(actor, f);
@@ -258,12 +282,20 @@
     spinTurn: [[-28,149,-.69,-.08],[6,154,.74,-.05],[32,157,.68,-.09],
       [24,141,.63,.14,true],[-16,146,-.6,-.16,true],[-33,161,-.67,-.13]],
     launch: [[-39,92],[-47,87],null,[-45,119],[-32,131],[-34,141]],
-    surge: [[-32,148],[-29,147],[2,105],[26,117],[51,120],[44,127]],
+    surge: [[-24,148],null,[-3,105],[21,117],[46,120],null],
+    pike: [[-26,152],[-46,98],[-14,175],[43,187],[60,117],[46,68]],
+    vault: [[-22,129],[-34,163],[-4,185],[47,188],[30,102],[22,80]],
+    unfold: [[33,58],[23,83],[16,90],[4,90],[60,89],[55,74]],
     slam: [[77,143],[75,142],[70,137],[69,122],[61,139],[49,151]],
     honour: [[-30,151],[-30,151],[-30,151],[-30,151],[-30,149],[-39,121]],
     dud: [[-33,150],[-44,135],[-19,119],[-35,149],[-38,148],[-34,151]]
   };
   const heads = {
+    fence: [-4,-3,0,-10,0,1],
+    advance: [-1,0,-3,0,0,-9],
+    transfer: [-9,0,0,-12,-13],
+    retreat: [0,0,0,-10,-11],
+    brake: [0,-9,-12,-8,-7,-6],
     jab: [-10,-22,-12,14,-15,-10],
     kick: [-40,-35,-36,-30,-30,-40],
     cross: [-8,18,27,30,29,-10],
@@ -300,7 +332,10 @@
     flight: [[50,175],[40,255],[40,230],[44,219],[39,193],[89,142]],
     roll: [[68,180],[26,72],[-17,75],[-66,116],[-33,227],[-17,222]],
     wheel: [[-63,102],[-70,151],[-34,222],[-26,210],[24,226],[56,131]],
-    surge: [[-5,258],[13,268],[0,221],[-14,218],[-37,219],[-83,127]],
+    surge: [[3,258],null,[-5,221],[-19,218],[-42,219],null],
+    pike: [[46,228],[88,120],[85,123],[-6,65],[-54,76],[-59,97]],
+    vault: [[46,202],[82,126],[58,96],[-25,80],[-60,78],[-17,186]],
+    unfold: [[-67,103],[-56,159],[2,197],[13,217],[-46,174],[-78,122]],
     slam: [[-55,193],[-63,188],[-80,175],[-93,141],[-76,214],[-55,255]]
   };
   function ventPoint(p, x, y, face) {
@@ -367,24 +402,95 @@
     ctx.restore();
   }
 
+  // The last airborne strike is on 55. If protection expires before
+  // landing, hold the line for a defender still in the path of the blade.
+  function bladeRelease(f, rival) {
+    if (f.hm) {
+      const reacting = rival.st === 'airhit' || rival.st === 'ko' || rival.st === 'block';
+      return reacting ? Math.min(1, rival.t / 5) : 1;
+    }
+    const wait = sim.protectedTicks(rival);
+    if (!wait || f.t + wait > 55) return 1;
+    const target = Math.max(sim.XL, Math.min(sim.XR, f.x + wait * f.vx));
+    const [x, , width] = sim.hitBox({ ch: f.ch, f: f.f, x: target, y: f.y }, sim.M.gas_sx.hit[0]);
+    const [left, , body] = sim.hurt(rival);
+    return left < x + width && left + body > x ? 0 : 1;
+  }
+
+  // A restored actor must read the same line through hit stop and recoil.
+  // Measure against the floor so the blade never chases a launched body up.
+  function bladePoint(f, rival) {
+    // A clean launch replaces the low stance on the tick it connects.
+    // Use the saved contact line through hit stop, even after a rejoin.
+    const recoil = f.hm && (rival.st === 'airhit' || rival.st === 'ko');
+    const release = bladeRelease(f, rival);
+    const height = rival.reaction?.height;
+    const low = rival.st === 'crouch' || (rival.st === 'block' && rival.cr) ||
+      ((rival.st === 'getup' || rival.st === 'idle') && rival.inv && (rival.in & sim.B.D)) ||
+      (rival.st === 'atk' && sim.M[rival.mv].low);
+    const [, top, width] = sim.hurt({ ch: rival.ch, st: low ? 'crouch' : 'idle', x: 0, y: sim.GY });
+    const x = Math.max(-30, (rival.x - f.x) * f.f + width / 2);
+    if (recoil && Number.isFinite(height) && height > 0) {
+      const lowHeight = sim.hurt({ ch: rival.ch, st: 'crouch', x: 0, y: sim.GY })[3];
+      if (height <= lowHeight) return { x, y: sim.GY - height, release };
+    }
+    return { x, y: top + 10, recoil, release };
+  }
+
   function excalibur(ctx, actor, f) {
     const t = f.t, seat = actor.butt;
-    let angle, length;
-    if (t < 34) {
-      // Turn the blade with the pirouette as his coat rises.
-      angle = Math.max(.39, 2.9 - Math.max(t - 10, 0) * .108);
-      length = Math.min(276, (t - 5) * 14);
-    } else {
-      // The super's slam event is 120 units ahead of the landing pivot.
-      const down = sim.GY - seat.y;
-      const reach = t < 173 ? Math.min(375, 120 + (56 - t) * 17) : 120;
-      const across = reach - (seat.x - f.x) * f.f;
-      angle = Math.atan2(Math.min(236, down), across);
-      length = Math.hypot(across, Math.min(236, down));
-      if (t > 178) length *= (187 - t) / 9;
+    function slash(angle, length) {
+      const width = length / 337;
+      actor.art.effect(ctx, 'spike', t - 6, seat.x, seat.y, angle * f.f,
+        Math.min(1.03, width * 1.41), width * f.f);
     }
-    const width = length / 337;
-    actor.art.effect(ctx, 'spike', t - 6, seat.x, seat.y, angle * f.f, Math.min(1.03, width * 1.41), width * f.f);
+    if (t <= 30) {
+      // The blade trails the rotating hips. Tuck the arc below the HUD
+      // during inversion, then extend it along the attack's leading edge.
+      const angle = t < 15 ? 2.74 + (t - 6) * .04 : 3.1 + (t - 15) * .22;
+      const length = Math.min((t - 5) * 14, 216 + Math.max(0, t - 27) * 22);
+      const rise = -Math.sin(angle);
+      slash(angle, rise > 0 ? Math.min(length, (seat.y - 119) / rise) : length);
+      return;
+    }
+
+    const offset = (seat.x - f.x) * f.f, point = actor.motion?.point;
+    if (t < 173) {
+      // Tuck the point under the seat on a guard directly below him.
+      // The outside edge stays at full extension through the last active tick.
+      const [x, y, w, h] = sim.hitBox(f, sim.M.gas_sx.hit[0]);
+      const edge = f.f > 0 ? x + w - f.x : f.x - x;
+      const reach = Math.min(point?.x ?? edge, edge);
+      const height = Math.max(point?.y ?? sim.GY - 246, y + h / 2);
+      const fold = Math.min(1, (edge - reach) / (edge - 120));
+      const drop = Math.max(0, t - 41) / 14 * fold * (point?.release ?? 1);
+      // Early launch reactions lean clear of the collision point. Follow
+      // through into that silhouette, then fold the tip under the coat.
+      const follow = point?.recoil ? Math.min(1, (55 - t) / 10) : 0;
+      const across = reach + (120 - reach) * drop + Math.max(0, reach - 255) * .5 * follow - offset;
+      const down = height + (sim.GY - height) * drop + 48 * follow - seat.y;
+      const extension = Math.min(1, (t - 30) / 4);
+      slash(.117 + (Math.atan2(down, across) - .117) * extension,
+        282 + (Math.hypot(across, down) - 282) * extension);
+      return;
+    }
+
+    // The slam lands 120 ahead. A brief wake follows the point down from
+    // its last airborne position as the coat and knees compress.
+    const across = 120 - offset, down = sim.GY - seat.y;
+    const length = Math.hypot(across, down);
+    slash(Math.atan2(down, across), t > 178 ? length * (187 - t) / 9 : length);
+    if (t < 177) {
+      const strength = (177 - t) / 4 * Math.min(1, Math.max(0, (point?.x ?? 375) - 120) / 255);
+      ctx.save();
+      ctx.globalAlpha = .28 * strength;
+      for (let i = 1; i <= 3; i++) {
+        const p = strength * i / 3;
+        const dx = across + 255 * p, dy = down - 186 * p;
+        slash(Math.atan2(dy, dx), Math.hypot(dx, dy));
+      }
+      ctx.restore();
+    }
   }
 
   function jet(ctx, actor, f) {
@@ -401,13 +507,13 @@
       actor.art.effect(ctx, 'blade', t - 4, seat.x, seat.y, flightAngle(t) * f.f, size, size * f.f);
     }
     if (f.mv === 'gas_sd' && t >= 5 && t <= 30) spin(ctx, actor, f, false);
-    if (f.mv === 'gas_sx' && t >= 6 && t <= 186 && (t < 8 || t >= 27)) excalibur(ctx, actor, f);
+    if (f.mv === 'gas_sx' && t >= 6 && t <= 186 && (t < 33 || t >= 46)) excalibur(ctx, actor, f);
   }
 
   function foreground(ctx, actor, f) {
     if (f.st !== 'atk') return;
     if (f.mv === 'gas_sd' && f.t >= 5 && f.t <= 30) spin(ctx, actor, f, true);
-    if (f.mv === 'gas_sx' && f.t >= 8 && f.t < 27) excalibur(ctx, actor, f);
+    if (f.mv === 'gas_sx' && f.t >= 33 && f.t < 46) excalibur(ctx, actor, f);
   }
 
   const projectiles = {
@@ -415,5 +521,5 @@
       art.effect(ctx, 'wave', p.t, p.x, p.y, 0, 1, Math.sign(p.vx) || 1);
     }
   };
-  FF.cels.register('gas', frames, { pose, advance, releaseOrigin, jet, foreground, projectiles, palette });
+  FF.cels.register('gas', frames, { pose, advance, footworkHint, releaseOrigin, jet, foreground, projectiles, palette });
 })();

@@ -61,8 +61,6 @@
   const P = {
     stance: [10, 0, 35, 100, 5, 115, 24, 32, -10, 22],
     stance2: [13, 0, 38, 96, 8, 110, 27, 40, -12, 30],
-    w1: [10, 0, 38, 98, 2, 112, 42, 18, -32, 12], w2: [10, 0, 34, 102, 6, 116, 12, 55, -6, 8],
-    w3: [10, 0, 32, 104, 8, 118, -22, 14, 32, 38], w4: [10, 0, 36, 100, 4, 114, 4, 8, 12, 62],
     crouch: [26, -12, 42, 108, 16, 118, 78, 118, 22, 124],
     jumpUp: [6, 0, 70, 70, -20, 70, 55, 95, 12, 75], jumpDn: [10, 0, 110, 30, -70, 30, 32, 42, -12, 34],
     jabW: [12, 0, 30, 115, 10, 116, 30, 36, -25, 25], jab: [20, 0, 90, 3, -12, 124, 36, 36, -29, 22],
@@ -99,7 +97,6 @@
   // keyframes: [t, poseName, rot?]
   const A = {
     idle: { loop: 56, k: [[0, 'stance'], [28, 'stance2'], [56, 'stance']] },
-    walk: { loop: 32, k: [[0, 'w1'], [8, 'w2'], [16, 'w3'], [24, 'w4'], [32, 'w1']] },
     crouch: { k: [[0, 'stance'], [4, 'crouch']] },
     jab: { k: [[0, 'jabW'], [4, 'jab'], [7, 'jab'], [15, 'stance']] },
     jab2: { k: [[0, 'jab2W'], [6, 'jab2'], [10, 'jab2'], [22, 'stance']] },
@@ -179,22 +176,137 @@
     return { p: P[l[1]].slice(), rot: l[2] || 0 };
   }
 
+  function strideLength(bd) { return (bd.TH + bd.SH) * .48; }
+
+  // Keep the same lead foot through a retreat. During each half stride
+  // one ankle stays fixed on the stage while the other swings past it.
+  function footwork(f, S, motion, pose = sampleKeys(A.idle, S.frame + f.ch * 9)) {
+    const fighter = CH[f.ch], bd = LOOK[fighter.id].bd;
+    const leg = bd.TH + bd.SH, stride = strideLength(bd);
+    const distance = motion?.distance ?? (f.st === 'walk' ? FF.cels.walkDistance(f) : 0);
+    const phase = (distance / fighter.sc / stride % 1 + 1) % 1;
+    const weight = motion?.weight ?? 1;
+    const spread = Math.sin(phase * Math.PI) ** 2;
+    // A low punch leans forward at once. Let the bend control the drop.
+    const p = pose.p, lean = Math.min(6, p[0] - 10);
+    const low = motion ? motion.bend / 5 : f.st === 'crouch' ? Math.min(f.t / 5, 1) : 0;
+    const shift = leg * (.004 * lean * (1 - low) - .045 * spread);
+    const height = leg * ((.913 - .075 * spread - .005 * lean) * (1 - low) + .51 * low);
+    const swing = Math.sin(2 * Math.PI * phase) * weight;
+    p[0] += 3 * spread; p[1] -= 2 * spread;
+    p[2] -= 6 * swing; p[4] += 5 * swing;
+
+    function ankle(front, joint, stance) {
+      const t = Math.max(0, Math.min(1, phase * 2 - (front ? 0 : 1)));
+      const travel = stride * ((1 - Math.cos(Math.PI * t)) / 2 - phase);
+      // Set the free boot down where it stopped. Holding the resulting
+      // guard width lets even a one-tick reversal keep the same support.
+      const lift = Math.sin(Math.PI * t) ** 2 * weight;
+      const x = leg * stance + travel - shift;
+      const y = height - leg * .12 * lift;
+      // Solve the two joint angles from the ankle target, knee forward.
+      const radius = Math.hypot(x, y);
+      const thigh = Math.acos(Math.min(1, (radius ** 2 + bd.TH ** 2 - bd.SH ** 2) / (2 * radius * bd.TH)));
+      const shin = Math.acos(Math.min(1, (radius ** 2 + bd.SH ** 2 - bd.TH ** 2) / (2 * radius * bd.SH)));
+      p[joint] = (Math.atan2(x, y) + thigh) / D2R;
+      p[joint + 1] = (thigh + shin) / D2R;
+      return (front ? -.2 : .28) * lift;
+    }
+    pose.feet = { shift, front: ankle(true, 6, .23), back: ankle(false, 8, -.33) };
+    return pose;
+  }
+
+  // Optional correction for a peer joining mid-transition. No bitmaps,
+  // drawing names or joint arrays travel with a simulation snapshot.
+  function footworkHint(actor) {
+    const m = actor.motion;
+    if (!m) return null;
+    if (!actor.art) return { travel: m.distance, weight: m.weight, bend: m.bend };
+    if (m.state !== 'walk' && m.state !== 'idle' && m.state !== 'crouch') return null;
+    return actor.art.footworkHint?.(m) ?? null;
+  }
+
+  function advance(actor, f, state, hint) {
+    if (!Number.isFinite(hint?.travel) || Math.abs(hint.travel) > sim.W * 2) hint = null;
+    if (actor.art) {
+      if (f.st !== 'walk' && f.st !== 'idle' && f.st !== 'crouch') hint = null;
+      return actor.art.advance(actor, f, state, hint);
+    }
+    // Preserve the planted foot when ducking out of a step. Carry the
+    // crouch depth out of low actions so the hips rise over several ticks.
+    const lowBlock = f.st === 'block' && f.cr;
+    const low = f.st === 'crouch' || lowBlock || f.mv === 'cp' || f.mv === 'sweep';
+    if (!low && f.st !== 'walk' && f.st !== 'idle' && f.mv !== 'jab') {
+      actor.motion = null;
+    } else {
+      if (!actor.motion || actor.motion.round !== state.round) {
+        // A snapshot can start partway through a step or a crouch.
+        const walking = f.st === 'walk';
+        const distance = walking ? FF.cels.walkDistance(f) : 0;
+        const elapsed = FF.cels.validTick(f.walkStart?.t, f.t) ? f.t - f.walkStart.t : f.t;
+        const depth = f.st === 'crouch' ? f.t : f.t + 1;
+        actor.motion = {
+          round: state.round, x: f.x, face: f.f, tick: f.t, st: f.st, distance,
+          weight: walking ? Math.min(1, elapsed * .4) : 0, bend: low ? Math.min(5, depth) : 0
+        };
+      }
+      const m = actor.motion;
+      if (hint && FF.cels.validTick(hint.bend, 5) && Number.isFinite(hint.weight) &&
+          hint.weight >= 0 && hint.weight <= 1) {
+        m.distance = hint.travel;
+        m.weight = hint.weight;
+        m.bend = hint.bend;
+      }
+      if (m.face !== f.f) {
+        // A live pivot swaps the lead foot but keeps the knee bend.
+        m.distance = m.weight = 0;
+        m.face = f.f;
+      }
+      const delta = f.st === 'walk' ? FF.cels.walkDistance(f, m.x) : 0;
+      const changed = m.tick !== f.t || m.st !== f.st;
+      if (Math.abs(delta) > .01) {
+        m.distance += delta;
+        m.weight = Math.min(1, m.weight + .4);
+      } else if (changed) m.weight = Math.max(0, m.weight - .25);
+      if (changed) {
+        const held = m.bend && f.st === 'idle' && (f.in & sim.B.D);
+        m.bend = low || held ? Math.min(5, m.bend + 1) : Math.max(0, m.bend - 1);
+      }
+      if (lowBlock) m.bend = 5;
+      // The sweep moves both feet and closes in the regular crouch.
+      if (f.mv === 'sweep') m.distance = 0;
+      // A player can walk several stage lengths as a rival pushes back.
+      // Keep the same signed remainder for drawing and peer corrections.
+      m.distance %= strideLength(actor.L.bd) * CH[actor.ch].sc;
+      m.x = f.x;
+      m.tick = f.t;
+      m.st = f.st;
+    }
+    actor.pose = targetPose(f, state, actor.motion);
+  }
+
   // what the fighter should look like right now
-  function targetPose(f, S) {
+  function targetPose(f, S, motion) {
     const art = FF.cels.get(CH[f.ch].id);
     if (art) return art.pose(f, S);
     let an = null, t = f.t, r = null, turn = 1, spin = 0, expr = 'n', snap = false;
     switch (f.st) {
       case 'idle':
-        r = S.phase === 'intro' && S.pt < 40 ? { p: P.intro.slice(), rot: 0 } : sampleKeys(A.idle, S.frame + f.ch * 9); break;
-      case 'walk': { const back = (f.vx > 0 ? 1 : -1) !== f.f; r = sampleKeys(A.walk, back ? 3200 - t * 0.9 : t * 1.15); break; }
-      case 'crouch': r = sampleKeys(A.crouch, t); break;
+        if (S.phase === 'intro' && S.pt < 40) { r = { p: P.intro.slice(), rot: 0 }; break; }
+        // fall through
+      case 'walk': r = footwork(f, S, motion); break;
+      case 'crouch': r = footwork(f, S, motion, sampleKeys(A.crouch, t)); break;
       case 'jump': r = { p: (f.vy < -3 ? P.jumpUp : P.jumpDn).slice(), rot: 0 }; break;
       case 'dash': r = sampleKeys(A.dashgo, t); snap = true; break;
       case 'backdash': r = sampleKeys(A.backdash, t); snap = true; break;
       case 'grabbed': r = { p: P.hit2.slice(), rot: -9 }; expr = 'h'; snap = true; break;
       case 'atk': {
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
+        // A punch can interrupt either half of a step without moving the root.
+        if (f.mv === 'jab' || f.mv === 'cp') r = footwork(f, S, motion, r);
+        // Roll the heel down before walking resumes. Long shoes otherwise
+        // prop the body up on the toes through the last recovery drawing.
+        if (f.mv === 'kick' || f.mv === 'sweep') r.soleTilt = Math.min(1, (M[f.mv].dur - t) / 7);
         const tr = TURN[f.mv];
         if (tr) { const u = t < tr[0] ? 0 : t < tr[0] + 5 ? (t - tr[0]) / 5 : t < tr[1] ? 1 : t < tr[1] + 5 ? 1 - (t - tr[1]) / 5 : 0; turn = 1 - 2 * u; }
         if (an.spin && t >= an.spin[0] && t <= an.spin[1]) spin = (t - an.spin[0]) * 0.75;
@@ -202,7 +314,11 @@
         break;
       }
       case 'hit': r = { p: ((f.t >> 1) % 2 ? P.hit : P.hit).slice(), rot: 0 }; expr = 'h'; snap = f.t < 2; break;
-      case 'block': r = { p: (f.cr ? P.cblock : P.block).slice(), rot: 0 }; snap = f.t < 2; break;
+      case 'block':
+        r = { p: (f.cr ? P.cblock : P.block).slice(), rot: 0 };
+        if (f.cr) r = footwork(f, S, motion, r);
+        snap = f.t < 2;
+        break;
       case 'airhit': r = { p: P.airhit.slice(), rot: Math.max(-95, -30 - f.t * 4) }; expr = 'h'; break;
       case 'down': r = { p: P.down.slice(), rot: -90 }; expr = 'h'; break;
       case 'ko': r = { p: P.koPose.slice(), rot: sim.airborne(f) ? Math.max(-100, -20 - f.t * 5) : -90 }; expr = 'h'; break;
@@ -215,7 +331,7 @@
   }
 
   // ---------- forward kinematics ----------
-  function skeleton(p, bd, rot) {
+  function skeleton(p, bd, rot, { feet, soleTilt = 1 }) {
     const lean = p[0] * D2R, ha = (p[0] * 0.45 + p[1]) * D2R;
     const sh = { x: bd.T * Math.sin(lean), y: -bd.T * Math.cos(lean) };
     const hd = { x: sh.x + (bd.neck + bd.hr) * Math.sin(ha), y: sh.y - (bd.neck + bd.hr) * Math.cos(ha) };
@@ -224,13 +340,15 @@
       const el = { x: sh.x + bd.UA * Math.sin(a), y: sh.y + bd.UA * Math.cos(a) };
       return [el, { x: el.x + bd.FA * Math.sin(b), y: el.y + bd.FA * Math.cos(b) }];
     }
-    function leg(h, k) {
+    function leg(h, k, pitch) {
       const a = h * D2R, b = (h - k) * D2R;
       const kn = { x: bd.TH * Math.sin(a), y: bd.TH * Math.cos(a) };
       const an = { x: kn.x + bd.SH * Math.sin(b), y: kn.y + bd.SH * Math.cos(b) };
-      return [kn, an, { x: an.x + bd.foot * Math.cos(b), y: an.y - bd.foot * Math.sin(b) }];
+      const angle = pitch ?? -b * soleTilt;
+      return [kn, an, { x: an.x + bd.foot * Math.cos(angle), y: an.y + bd.foot * Math.sin(angle) }];
     }
-    const fa = arm(p[2], p[3]), ba = arm(p[4], p[5]), fl = leg(p[6], p[7]), bl = leg(p[8], p[9]);
+    const fa = arm(p[2], p[3]), ba = arm(p[4], p[5]);
+    const fl = leg(p[6], p[7], feet?.front), bl = leg(p[8], p[9], feet?.back);
     const bx = -Math.cos(lean) * 9 - Math.sin(lean) * 2, by = -Math.sin(lean) * 9 + Math.cos(lean) * 3;
     const J = { hip: { x: 0, y: 0 }, sh: sh, hd: hd, fe: fa[0], fh: fa[1], be: ba[0], bh: ba[1], fk: fl[0], fa: fl[1], ft: fl[2], bk: bl[0], ba: bl[1], bt: bl[2],
       butt: { x: bx, y: by }, buttN: { x: -Math.cos(lean), y: -Math.sin(lean) } };
@@ -930,7 +1048,7 @@
     let sx = o.face * (ps.spin ? Math.cos(ps.spin) : ps.turn);
     if (Math.abs(sx) < 0.12) sx = sx < 0 ? -0.12 : 0.12;
     const offY = o.grounded ? -lowest(J, bd) : -(bd.TH + bd.SH + bd.rSH[1] * 1.4 - 2);
-    return { sx, wx: lx => o.x + sx * sc * lx, wy: ly => o.y + (offY + ly) * sc };
+    return { sx, wx: lx => o.x + sx * sc * (lx + (ps.feet?.shift || 0)), wy: ly => o.y + (offY + ly) * sc };
   }
 
   function placeButt(out, J, bd, wx, wy) {
@@ -943,7 +1061,7 @@
     if (actor.art) return actor.art.releaseOrigin(event);
     const { bd } = actor.L;
     const pose = targetPose({ ch: actor.ch, st: 'atk', mv: event.mv, t: event.t }, S);
-    const J = skeleton(pose.p, bd, pose.rot);
+    const J = skeleton(pose.p, bd, pose.rot, pose);
     const { wx, wy } = projectRig(J, bd, { x: event.x, y: event.y, face: event.dir, grounded: event.grounded, pose }, CH[actor.ch].sc);
     return placeButt({}, J, bd, wx, wy);
   }
@@ -960,7 +1078,12 @@
       A2.rot = Math.abs(ps.rot - A2.rot) > 100 ? ps.rot : A2.rot + (ps.rot - A2.rot) * 0.6;
       if (Math.abs(ps.rot - A2.rot) > 100 || ps.rot > 100 || ps.rot < -100) A2.rot = ps.rot;
     }
-    const J = skeleton(A2.sm, bd, A2.rot);
+    // Blending planted knees toward an old pose would drag both soles.
+    if (ps.feet) {
+      for (let j = 6; j < 10; j++) A2.sm[j] = ps.p[j];
+      A2.rot = 0;
+    }
+    const J = skeleton(A2.sm, bd, A2.rot, ps);
     const { sx, wx, wy } = projectRig(J, bd, o, sc);
     placeButt(A2.butt, J, bd, wx, wy);
     A2.buttDir = { x: J.buttN.x * (sx < 0 ? -1 : 1), y: J.buttN.y };
@@ -1020,5 +1143,5 @@
     c.restore();
   }
 
-  FF.anim = { LOOK: LOOK, P: P, A: A, targetPose: targetPose, releaseOrigin: releaseOrigin, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
+  FF.anim = { LOOK: LOOK, P: P, A: A, advance, footworkHint, targetPose: targetPose, releaseOrigin: releaseOrigin, makeActor: makeActor, drawActor: drawActor, shade: shade, sampleKeys: sampleKeys, OUT: OUT };
 })();

@@ -1,7 +1,7 @@
 // Titan's hand-drawn performance samples the combat clock and street position.
 (function () {
   const { sim, titFrames: frames } = FF;
-  const { cel, sheet, sequence } = FF.cels;
+  const { cel, sheet, sequence, validTick } = FF.cels;
 
   const breath = sheet('idle', [[0, 1], [9, 2], [15, 3], [22, 4], [37, 5], [43, 6]]);
   const trailingCape = cel('idleDrag', 5);
@@ -9,102 +9,129 @@
     // Hold the lifted crest for a beat after the shoulders begin to fall.
     return t >= 32 && t < 37 ? trailingCape : breath(t);
   }
-  const jab = sheet('jab', [[1, 2], [3, 3], [4, 4], [8, 5]]);
-  const cross = sheet('cross', [[0, 1], [2, 2], [6, 3], [9, 4], [11, 5], [16, 6]]);
+  const jab = sheet('jab', [[1, 2], [3, 3], [4, 4], [8, 5], [10, 2]]);
+  const cross = sheet('cross', [[0, 1], [3, 2], [6, 3], [9, 4], [11, 5], [15, 6]]);
   const lowPunch = sheet('lowPunch', [[0, 1], [2, 2], [3, 3], [4, 4], [8, 5], [11, 6]]);
   const sweep = sequence([
     [0, 'sweep', 1], [3, 'sweep', 2], [6, 'sweep', 3], [8, 'sweepContact', 1],
-    [13, 'sweep', 3], [14, 'sweep', 5], [21, 'sweep', 6]
+    [13, 'sweep', 3], [16, 'sweep', 2], [18, 'sweep', 5], [22, 'sweep', 6], [26, 'crouch', 4]
   ]);
-  const airKick = sheet('airKick', [[0, 1], [2, 2], [6, 3], [10, 4], [25, 5], [30, 6]]);
-  const airPunch = sheet('airPunch', [[0, 1], [2, 2], [5, 3], [12, 4], [23, 5], [26, 6]]);
+  const airKick = sheet('airKick', [[0, 1], [6, 2], [15, 3], [25, 4]]);
+  const airPunch = sheet('airPunch', [[0, 1], [5, 2], [14, 3], [23, 4]]);
   const kick = sequence([
     [1, 'kickToe', 1], [3, 'kick', 2], [5, 'kick', 3], [7, 'kickPass', 1],
     [8, 'kickContact', 1], [14, 'kickPass', 2], [16, 'kick', 5], [18, 'kick', 2],
     [20, 'kickToe', 2], [21, 'kickLand', 1], [23, 'kickLand', 2], [25, 'kickLand', 3]
   ]);
 
-  const crouch = sheet('crouch', [[0, 1], [2, 2], [5, 3], [11, 4], [23, 5], [35, 6]]);
-  const leap = sheet('jump', [[0, 1], [1, 2], [5, 3], [15, 4], [30, 5]]);
+  const crouch = sheet('crouch', [[0, 1], [2, 2], [4, 4], [6, 3], [15, 6], [25, 4], [37, 5]]);
+  const leap = sequence([
+    [0, 'crouch', 2], [2, 'crouch', 1], [3, 'jump', 2], [8, 'jump', 3],
+    [15, 'jump', 4], [35, 'jump', 5]
+  ]);
+  const land = sequence([[0, 'jump', 6], [2, 'jump', 1], [4, 'crouch', 4], [6, 'crouch', 2]]);
   const dash = sheet('dash', [[0, 1], [2, 2], [4, 3], [7, 4], [10, 5], [13, 6]]);
-  const highCover = sheet('block', [[0, 2], [3, 1], [7, 3]]);
-  const lowCover = sheet('block', [[0, 5], [3, 4], [7, 6]]);
-  const highHit = sheet('hurt', [[0, 2], [4, 1], [9, 3]]);
-  const bodyHit = sheet('hurt', [[0, 5], [4, 4], [9, 6]]);
+  const highCover = sheet('block', [[0, 2], [4, 1], [8, 3]]);
+  const lowCover = sheet('block', [[0, 5], [4, 4], [8, 6]]);
+  const highHit = sheet('hurt', [[0, 2], [3, 1], [8, 3]]);
+  const bodyHit = sheet('hurt', [[0, 5], [5, 4], [8, 6]]);
   const wake = sheet('rise', [[0, 1], [3, 2], [6, 3], [9, 4], [12, 5], [15, 6]]);
-  const celebrate = sheet('win', [[0, 1], [9, 2], [19, 3], [26, 4], [50, 5], [70, 6]]);
-  const dud = sheet('grabDud', [[0, 4], [5, 5], [12, 6]]);
-  const entrance = sheet('intro', [[0, 1], [9, 2], [18, 3], [30, 4], [44, 5], [58, 6]]);
+  const celebrate = sheet('win', [[0, 1], [8, 2], [16, 3], [22, 4], [44, 5], [61, 6], [75, 5], [82, 4]]);
+  const dud = sheet('grabDud', [[0, 4], [7, 5], [11, 6]]);
+  const entrance = sheet('intro', [[0, 1], [13, 2], [24, 3], [33, 4], [38, 5], [49, 6]]);
   const pivot = sheet('turn', [[0, -2], [1, -3], [3, -4], [4, -5]]);
   const fog = sheet('fogBank', [[0, 1], [12, 2], [19, 3], [25, 4], [30, 5], [36, 6]]);
-  const bunker = sheet('bunker', [[0, 1], [6, 2], [13, 3], [19, 4], [27, 5], [34, 6]]);
-  const bigOne = sheet('bigOne', [[0, 1], [7, 2], [29, 3], [55, 4], [66, 5], [97, 6]]);
+  const bunker = sequence([
+    [1, 'turn', 2], [2, 'turn', 3], [3, 'turn', 4], [5, 'turn', 5], [6, 'bunker', 1],
+    [8, 'bunker', 2], [11, 'bunker', 3], [12, 'bunkerFly', 1], [16, 'bunker', 4],
+    [19, 'bunkerFly', 2], [24, 'bunker', 4], [28, 'bunkerFly', 3], [31, 'bunkerFly', 4],
+    [34, 'bunker', 5], [37, 'bunker', 6], [41, 'bunker', 1], [43, 'turn', 5], [45, 'turn', 4],
+    [46, 'turn', 3], [48, 'turn', 2], [50, 'idle', 1]
+  ]);
+  const flex = sequence([[0, 'bigOne', 1], [4, 'charge', 1], [9, 'charge', 2], [23, 'charge', 3], [26, 'charge', 4]]);
+  const bigOne = sequence([
+    [0, 'charge', 4], [6, 'charge', 5], [15, 'charge', 6], [30, 'bigOne', 2],
+    [40, 'bigOne', 3], [55, 'bigOne', 4], [70, 'bigOne', 5], [87, 'bigOne', 3], [99, 'bigOne', 6]
+  ]);
   const seismicLanding = sim.M.tit_sd.dur - sim.M.tit_sd.le + 1;
-  const initialPlant = { rear: -114, lead: 83 };
+  const slamLeap = sequence([
+    [1, 'crouch', 2], [3, 'seismic', 1], [7, 'seismic', 2], [10, 'dropTuck', 1],
+    [14, 'dropTuck', 2], [17, 'dropTuck', 3], [20, 'drop', 2], [23, 'dropTuck', 4], [27, 'drop', 3]
+  ]);
+  const slamRecovery = sequence([
+    [0, 'drop', 4], [2, 'drop', 5], [6, 'drop', 6],
+    [9, 'rockUp', 1], [12, 'rockUp', 2], [14, 'rockUp', 3], [16, 'rockUp', 4],
+    [18, 'crouch', 4], [20, 'crouch', 2], [22, 'crouch', 1]
+  ]);
 
-  // Distance along the street, drawing, support point in the cel and its
-  // target in street space. The weight crosses on the double-contact key.
-  const forwardSteps = [
-    [0, 'walk', 1, -114, -114], [5, 'walk', 2, -114, -114],
-    [13, 'walk', 3, -114, -114], [23, 'walk', 4, -114, -114],
-    [32, 'walk', 5, 83, 125.4], [39, 'walk', 6, 84.2, 125.4]
+  // Each layout pivot is registered at its distance along one full stride.
+  // The rear boot stays at -114 until gather 1 plants the lead at +157.
+  const steps = [
+    [0, 'settle', 2], [11, 'walk', 2], [17, 'walk', 3], [23, 'walk', 4],
+    [31, 'reach', 1], [44, 'walk', 5], [57, 'gather', 1], [63, 'gather', 2],
+    [68, 'gather', 3], [74, 'settle', 2]
   ];
-  const backSteps = [
-    [0, 'retreat', 1, 83, 83], [4, 'retreat', 2, 83, 83],
-    [9, 'retreat', 3, 83, 83], [15, 'retreat', 4, 83, 83],
-    [22, 'retreat', 5, -114, -145], [28, 'idle', 1, -114, -145]
-  ];
+  // Give each planted drawing the nearest stretch of pavement.
+  const period = steps[steps.length - 1][0];
+  const { walk, phase } = FF.cels.walkCycle(period, steps.map(([at, clip, number], i) =>
+    [i ? (steps[i - 1][0] + at) / 2 : 0, clip, number, at]));
 
-  function stride(back, travelled) {
-    const d = travelled % (back ? 31 : 44);
-    const keys = back ? backSteps : forwardSteps;
-    let i = 0;
-    while (i + 1 < keys.length && keys[i + 1][0] <= d) i++;
-    const [, clip, number, shoe, anchor] = keys[i];
-    return { clip, number, shoe, plant: anchor - (back ? -d : d) };
+  function settleWalk(t, distance) {
+    if (t < 2) return walk(distance);
+    const d = phase(distance);
+    // Stop on the nearest heel plant, then bring the rear boot in.
+    // The rear has already advanced 33 units on gather 2. By gather 3
+    // the lead boot is the only contact and the stride is almost over.
+    const spread = d < 60 ? d : d < 65.5 ? d - 33 : d - period;
+    const plant = spread < 5 ? 0 : spread < 16 ? 10 : spread < 27 ? 22 : spread < 37.5 ? 38 : 50;
+    const dx = (plant - spread) * (6 - t) / 6;
+    if (t >= 4) return plant >= 38 ? cel('brake', 4, dx) : cel('settle', 4, dx);
+    if (plant === 50) return cel('walk', 5, dx - 5.5);
+    if (plant === 38) return cel('brake', 1, dx);
+    if (plant === 22) return cel('brake', 4, dx);
+    if (plant === 10) return cel('walk', 2, dx + 1);
+    return cel('settle', 2, dx);
   }
 
-  function shuffle(f, motion) {
-    const tracked = motion.travel ?? Math.abs(f.vx || 0) * f.t;
-    const { clip, number, shoe, plant } = stride(f.vx * f.f < 0, tracked);
-    return cel(clip, number, plant - shoe);
-  }
-
-  function settleWalk(t, stop) {
-    const lead = stop.shoe >= 0;
-    const n = (lead ? 1 : 4) + Math.min(2, Math.floor(t / 2));
-    const sole = lead ? initialPlant.lead : initialPlant.rear;
-    return cel('stop', n, (stop.plant - sole) * Math.min(1, (6 - t) / 3));
+  function rest(motion) {
+    return motion.stalled < 6 ? settleWalk(motion.stalled, motion.travel) : idle((motion.stalled - 6) % 52);
   }
 
   // World-unit landmarks measured from the registered root, positive up.
   const heads = {
     idle: [[13, 278], [14, 282], [15, 286], [15, 288], [14, 281], [13, 276]],
     idleDrag: [null, null, null, null, [14, 281]],
-    walk: [[16, 294], [18, 292], [21, 293], [29, 290], [25, 288], [26, 290]],
-    retreat: [[19, 287], [20, 285], [24, 285], [16, 287], [12, 287]],
+    walk: [null, [24, 273], [38, 277], [45, 273], [53, 258]],
+    gather: [[54, 249], [42, 260], [43, 275]],
+    reach: [[52, 270]],
+    brake: [[37, 259], null, null, [38, 266]],
     turn: [null, [33, 291], [34, 294], [0, 305], [-11, 301]],
-    dash: [[21, 281], [78, 269], [61, 227], [72, 219], [71, 241], [18, 278]],
-    jump: [[27, 216], [18, 284], [14, 275], [1, 206], [24, 276], [21, 230]],
+    dash: [[21, 281], [78, 269], [77, 239], [68, 219], [67, 239], [18, 278]],
+    jump: [[22, 231], [23, 312], [17, 299], [26, 264], [6, 309], [27, 248]],
     crouch: [[15, 286], [20, 259], [27, 212], [26, 225], [22, 213], [22, 215]],
-    stop: [[27, 290], [18, 281], [17, 290], [22, 290], [19, 281], [18, 291]],
+    settle: [null, [35, 273], null, [27, 260]],
     cross: [[21, 296], [35, 296], [42, 301], [43, 304], [27, 290], [20, 292]],
     lowPunch: [[16, 207], [16, 207], [16, 207], [16, 207], [16, 207], [16, 207]],
-    airKick: [[6, 290], [6, 296], [25, 303], [18, 299], [10, 294], [17, 316]],
-    airPunch: [[16, 292], [20, 285], [36, 302], [14, 305], [29, 302], [18, 300]],
+    airKick: [[42, 266], [-4, 250], [5, 246], [24, 243]],
+    airPunch: [[28, 276], [20, 264], [36, 261], [30, 281]],
     sweep: [[13, 244], [32, 239], [23, 240], null, [25, 249], [16, 247]],
     sweepContact: [[-7, 252]],
-    block: [[9, 300], [9, 305], [9, 300], [26, 251], [13, 264], [22, 251]],
+    block: [[9, 288], [9, 294], [9, 288], [26, 237], [13, 245], [22, 240]],
     hurt: [[-19, 295], [-34, 297], [-18, 297], [17, 293], [35, 277], [16, 290]],
     intro: [[27, 321], [23, 320], [23, 319], [17, 297], [13, 298], [13, 296]],
-    fall: [[-97, 263], [-128, 266], [-139, 245], [-121, 159], [-146, 129], [-150, 107]],
+    fall: [[-101, 263], [-118, 266], [-134, 245], [-139, 159], [-156, 137], [-178, 111]],
     grabDud: [[17, 294], [18, 294], [32, 300], [17, 291], [9, 288], [13, 290]],
-    rise: [[-133, 149], [-120, 191], [-93, 191], [-22, 247], [17, 271], [15, 279]],
+    rise: [[-157, 158], [-120, 196], [-86, 197], [-22, 247], [12, 271], [20, 279]],
     win: [[11, 294], [15, 289], [17, 291], [18, 290], [18, 290], [24, 288]],
     fogBank: [[-48, 291], [-57, 285], [-59, 279], [-77, 274], [-62, 287], [-53, 288]],
-    bunker: [[28, 270], [45, 265], [117, 263], [89, 269], [87, 270], [89, 276]],
-    seismic: [[22, 244], [12, 283], [5, 285], [28, 238], [27, 209], [32, 234]],
-    bigOne: [[13, 292], [14, 278], [11, 305], [-7, 302], [12, 304], [9, 303]],
+    bunker: [[-68, 295], [-107, 253], [-93, 260], [-48, 264], [-72, 272], [-90, 253]],
+    bunkerFly: [[-37, 255], [-22, 256], [-6, 256], [-34, 274]],
+    seismic: [[22, 233], [12, 283]],
+    dropTuck: [[9, 290], [16, 271], [15, 253], [9, 201]],
+    drop: [null, [-2, 236], [13, 201], [20, 167], [48, 151], [10, 196]],
+    rockUp: [[10, 195], [50, 176], [47, 177], [49, 185]],
+    charge: [[12, 286], [-9, 284], [9, 289], [8, 288], [24, 232], [20, 226]],
+    bigOne: [[17, 295], [14, 278], [11, 305], [-13, 286], [12, 304], [9, 303]],
     jab: [null, [15, 276], [18, 278], [22, 278], [19, 278]],
     kick: [null, [-9, 294], [-18, 301], null, [-11, 298]],
     kickToe: [[9, 285], [2, 285]],
@@ -123,7 +150,7 @@
 
   function fogPose(t, entry) {
     if (t < 2) return entry || idle(0);
-    if (t < 8) return cel('turn', 2 + Math.floor((t - 2) / 2));
+    if (t < 10) return cel('turn', 2 + Math.floor((t - 2) / 2));
     if (t < 45) return fog(t);
     if (t < 53) return cel('turn', 5 - Math.floor((t - 45) / 2));
     return idle(0);
@@ -132,34 +159,18 @@
   function bunkerPose(f, motion) {
     const t = f.t;
     if (t === 0) return motion.entry || idle(0);
-    if (t >= 46) return t < 49 ? cel('turn', 2) : idle(0);
-    const p = bunker(t);
-    if (motion.start == null) return p;
-    const travel = (f.x - motion.start) * f.f;
-    if (t >= 13 && t < 30 && motion.stalled >= 2) return cel('bunker', 5);
-    // Floor contact transfers from the push-off boot to the landing boot.
-    let dx = 0;
-    if (t >= 13 && t < 19) dx = -travel * Math.min(1, (21 - t) / 5);
-    else if (t >= 19 && t < 27) {
-      const plant = motion.bunkerPlant ?? travel;
-      dx = (plant - travel - 22) * Math.min(1, (27 - t) / 4);
-    }
-    return cel(p.clip, p.number, dx, p.lift);
+    return bunker(t);
   }
 
   function seismicPose(f, entry) {
     if (f.t === 0) return entry || idle(0);
-    if (f.t < 7) return f.t < 3 ? cel('crouch', 2) : cel('seismic', 1);
-    if (f.t < seismicLanding) {
-      if (f.vy < -5) return cel('seismic', 2, 0, 6);
-      if (f.vy < 7) return cel('seismic', 3, 0, 24);
-      return cel('seismic', 4, 0, 9);
-    }
-    const recovery = f.t - seismicLanding;
-    if (recovery < 7) return cel('seismic', 5);
-    if (recovery < 14) return cel('seismic', 6);
-    if (recovery < 19) return cel('crouch', 2);
-    return idle(0);
+    return f.t < seismicLanding ? slamLeap(f.t) : slamRecovery(f.t - seismicLanding);
+  }
+
+  function standIntoWalk(previous) {
+    if (previous.clip === 'jump') return cel('jump', 1);
+    if (previous.clip === 'crouch' && previous.number >= 3) return cel('crouch', 4);
+    return null;
   }
 
   function pose(f, state, motion = {}) {
@@ -167,8 +178,12 @@
       if (f.mv === 'tit_sn') return fogPose(f.t, motion.entry);
       if (f.mv === 'tit_ss') return bunkerPose(f, motion);
       if (f.mv === 'tit_sd') return seismicPose(f, motion.entry);
-      if (f.mv === 'tit_sx') return f.t >= 130 ? idle(0) : bigOne(f.t);
+      if (f.mv === 'tit_sx') {
+        if (f.t === 0 && state.sf >= 0) return flex(36 - state.stop);
+        return f.t >= 113 ? idle(f.t - 113) : bigOne(f.t);
+      }
       if (f.mv === 'dud') return f.t >= 19 ? idle(0) : dud(f.t);
+      if (f.t === 1 && motion.plant && (f.mv === 'jab' || f.mv === 'kick')) return motion.plant;
       if (f.mv === 'jab') {
         if (f.t === 0) return motion.entry || idle(0);
         return f.t >= 12 ? idle(0) : jab(f.t);
@@ -184,11 +199,13 @@
       if (f.mv === 'cp' || f.mv === 'sweep') {
         if (f.t === 0 && motion.fromLow && motion.entry) return motion.entry;
         if (f.t < 2 && !motion.fromLow) return cel('crouch', f.t + 1);
+        if (f.mv === 'cp' && f.t === 2 && !motion.fromLow) return cel('crouch', 4);
+        if (f.mv === 'cp' && f.t >= 13) return cel('crouch', 3);
         return f.mv === 'cp' ? lowPunch(f.t) : sweep(f.t);
       }
       if (f.mv === 'jp' || f.mv === 'jk') {
         if (f.t <= 1 && motion.entry) return motion.entry;
-        if (f.t >= 36) return f.vy > 9 ? cel('jump', 5) : cel('jump', 4);
+        if (f.t >= (f.mv === 'jp' ? 27 : 30)) return cel('jump', f.vy < 9 ? 4 : 5);
         return (f.mv === 'jp' ? airPunch : airKick)(f.t);
       }
       if (f.mv === 'kick') {
@@ -202,21 +219,22 @@
     }
     switch (f.st) {
       case 'idle':
-        if (state.phase === 'intro' && state.pt < 70) return entrance(state.pt);
+        if (state.phase === 'intro') return state.pt < 61 ? entrance(state.pt) : idle((state.pt - 61) % 52);
         if (motion.pivot < 6) return pivot(motion.pivot);
-        if (motion.landing && f.t < 6) return f.t < 3 ? cel('jump', 6) : cel('crouch', 2);
-        if (motion.stop && f.t < 6) return settleWalk(f.t, motion.stop);
+        if (motion.landing && f.t < 8) return land(f.t);
+        if (motion.stalled) return rest(motion);
         if (motion.fromLow && (f.in & sim.B.D)) return crouch(11);
-        if (motion.fromLow && f.t < 4) return cel('crouch', f.t < 2 ? 2 : 1);
+        if (motion.fromLow && f.t < 5) return cel('crouch', f.t < 2 ? 4 : f.t < 4 ? 2 : 1);
         break;
       case 'walk':
         if (motion.pivot < 6) return pivot(motion.pivot);
-        if (!(motion.stalled >= 3)) return shuffle(f, motion);
-        break;
+        if (motion.rise) return f.t === 1 ? motion.rise : cel('crouch', 2);
+        if (!motion.stalled) return walk(motion.travel ?? FF.cels.walkDistance(f));
+        return rest(motion);
       case 'crouch':
-        return crouch(f.t < 5 && !motion.fromLow ? f.t : 5 + (f.t % 44));
+        return crouch(f.t < 6 && !motion.fromLow ? f.t : 6 + (f.t % 44));
       case 'jump':
-        return f.t === 0 && motion.fromLow ? cel('jump', 1) : leap(f.t);
+        return f.t === 0 && motion.fromLow ? cel('crouch', 4) : leap(f.t);
       case 'grabbed': return cel('grabDud', state.grab?.until - state.frame > 4 ? 1 : 2);
       case 'hit': {
         const reaction = FF.cels.hitReaction(f, 179);
@@ -242,45 +260,72 @@
     return idle(f.t % 52);
   }
 
-  function advance(actor, f, state) {
+  function footworkHint(m) {
+    return { travel: m.travel, pivot: m.pivot, stalled: m.stalled, low: !!m.fromLow, landing: !!m.landing,
+      rise: m.rise?.clip === 'jump' ? 1 : m.rise ? 2 : 0 };
+  }
+
+  function advance(actor, f, state, hint) {
     const motion = actor.motion || (actor.motion = {});
     const sameRound = motion.round === state.round;
     const changed = !sameRound || motion.state !== f.st || motion.move !== f.mv || f.t < motion.tick;
     if (changed) {
-      motion.from = sameRound ? motion.move : null;
       motion.landing = sameRound && (motion.state === 'jump' || sim.M[motion.move]?.air);
       motion.fromLow = sameRound && (motion.state === 'crouch' || sim.M[motion.move]?.low ||
         motion.lowBlock || (motion.fromLow && motion.state === 'idle' && !!(f.in & sim.B.D)));
-      motion.stop = sameRound && motion.state === 'walk' && f.st === 'idle' && motion.stalled < 3
-        ? stride(motion.direction === -motion.face, motion.travel) : null;
+      motion.rise = sameRound && f.st === 'walk' ? standIntoWalk(actor.pose) : null;
       motion.dashPlant = null;
-      motion.bunkerPlant = null;
-      motion.stalled = 0;
       if (f.st === 'airhit' || f.st === 'ko') motion.fallSide = Math.sign(f.vx) === f.f ? -1 : 1;
       motion.start = f.x;
       const enteringAttack = sameRound && f.st === 'atk';
       motion.entry = enteringAttack ? actor.pose : null;
-      if (enteringAttack && motion.move === 'jab' && actor.pose?.clip === 'jab') {
+      const fromStride = motion.state === 'walk' || (motion.state === 'idle' && motion.stalled > 0);
+      motion.plant = null;
+      if (enteringAttack && fromStride && motion.stalled < 6) {
+        // A walking strike has two ticks to transfer the weight.
+        motion.entry = settleWalk(Math.max(2, motion.stalled), motion.travel);
+        motion.plant = cel('settle', 4, settleWalk(4, motion.travel).dx);
+      } else if (enteringAttack && motion.move === 'jab' && actor.pose?.clip === 'jab') {
         motion.entry = cel('jab', 5);
       } else if (enteringAttack && motion.move === 'kick' && actor.pose?.clip === 'kickContact') {
         motion.entry = cel('kickPass', 2, actor.pose.dx);
       }
     }
-    if (!sameRound) motion.pivot = 6;
-    else if (f.f !== motion.face) motion.pivot = 0;
+    if (!sameRound) {
+      motion.pivot = 6;
+      motion.travel = motion.stalled = 0;
+    } else if (f.f !== motion.face) motion.pivot = 0;
     else if (!state.stop && motion.pivot < 6) motion.pivot++;
 
-    if (f.st === 'walk' && (!sameRound || f.t !== motion.tick || motion.state !== 'walk')) {
-      const continuing = sameRound && motion.state === 'walk' &&
-        motion.face === f.f && motion.direction === Math.sign(f.vx);
-      const moved = sameRound ? Math.abs(f.x - motion.x) : Math.abs(f.vx || 0);
-      motion.travel = continuing ? motion.travel + moved : moved;
-      motion.stalled = continuing && moved < 0.05 ? motion.stalled + 1 : 0;
-      if (motion.stalled === 3) motion.travel = 0;
+    if (motion.rise && f.t >= 4) motion.rise = null;
+    // Against a wall and on release the same boots carry the stop.
+    // Turns and knee bends have their own plants. Measure the walk
+    // from its first visible step, even with a held direction.
+    const braking = f.st === 'idle' && (motion.state === 'walk' || motion.stalled > 0);
+    if (motion.pivot < 6 || motion.rise || (f.st !== 'walk' && !braking)) {
+      motion.travel = motion.stalled = 0;
+    } else if (changed || f.t !== motion.tick) {
+      const moved = braking ? 0 : FF.cels.walkDistance(f, sameRound ? motion.x : null);
+      if (Math.abs(moved) < .05) {
+        motion.stalled++;
+      } else {
+        if (motion.stalled >= 2) {
+          // Resume a held heel at its registered distance. From a
+          // closing stance stay within the first double-support pose.
+          const p = actor.pose;
+          motion.travel = p.clip === 'walk' ? (p.number === 2 ? 11 : 44) - p.dx : Math.min(2, -p.dx);
+        }
+        motion.travel += moved;
+        motion.stalled = 0;
+      }
     }
-    if (f.st === 'atk' && f.mv === 'tit_ss' && f.t !== motion.tick && f.t >= 13) {
-      motion.stalled = Math.abs(f.x - motion.x) < 0.05 ? motion.stalled + 1 : 0;
-      if (f.t === 19) motion.bunkerPlant = (f.x - motion.start) * f.f;
+    if (hint && validTick(hint.pivot, 6) && validTick(hint.rise, 2) && validTick(hint.stalled, state.frame)) {
+      motion.travel = hint.travel;
+      motion.pivot = hint.pivot;
+      motion.stalled = hint.stalled;
+      motion.fromLow = hint.low === true;
+      motion.landing = hint.landing === true;
+      motion.rise = hint.rise === 1 ? cel('jump', 1) : hint.rise === 2 ? cel('crouch', 4) : null;
     }
     if (f.st === 'dash' && f.t >= 7 && motion.dashPlant === null) {
       const remaining = f.vx * (1 - 0.86 ** (15 - f.t)) / (1 - 0.86);
@@ -288,7 +333,6 @@
     }
     motion.round = state.round;
     motion.face = f.f;
-    motion.direction = Math.sign(f.vx);
     motion.x = f.x;
     motion.lowBlock = f.st === 'block' && f.cr;
     motion.state = f.st;
@@ -304,12 +348,17 @@
     const vent = ventPoint(drawing, f.x, f.y, f.f);
     actor.butt.x = vent.x;
     actor.butt.y = vent.y;
-    actor.buttDir = { x: drawing.clip === 'fogBank' ? f.f : -f.f, y: 0 };
+    const backward = drawing.clip === 'fogBank' || drawing.clip === 'bunker' || drawing.clip === 'bunkerFly';
+    actor.buttDir = { x: backward ? f.f : -f.f, y: 0 };
   }
 
   const vents = {
+    dropTuck: [[-30, 135], [-25, 101], [-24, 76], [-8, 20]],
+    drop: [null, [-8, 35], [-5, 12], [0, 3], [0, 3], [0, 3]],
+    rockUp: [[0, 12], [-16, 27], [-19, 68], [-18, 56]],
     fogBank: [[84, 146], [86, 144], [87, 144], [93, 144], [87, 144], [83, 145]],
-    bunker: [[-82, 140], [-86, 137], [-58, 148], [-68, 143], [-57, 145], [-61, 142]],
+    bunker: [[54, 142], [79, 123], [87, 145], [124, 144], [77, 129], [73, 119]],
+    bunkerFly: [[121, 121], [111, 119], [113, 120], [94, 107]],
     bigOne: [[0, 112], [0, 98], [0, 101], [0, 102], [0, 107], [0, 110]]
   };
 
@@ -321,6 +370,12 @@
   function releaseOrigin(event) {
     const f = { st: 'atk', mv: event.mv, t: event.t, x: event.x, y: event.y, f: event.dir };
     return ventPoint(pose(f, { phase: 'fight' }), event.x, event.y, event.dir);
+  }
+
+  // The opening ring is never larger than 136 units. Keep full detail for
+  // the late crests. The packed rectangle includes two pixels on each edge.
+  function ringScale(key, width) {
+    return width * frames.density / (frames.nukeFx[key][2] - 4);
   }
 
   function jet(c, actor, f) {
@@ -335,11 +390,11 @@
       const n = t === 13 ? 0 : t < 17 ? 1 : t < 30 ? (Math.floor((t - 17) / 3) % 2 ? 2 : 1) : 3;
       const force = Math.min(1, (37 - t) / 7);
       c.globalAlpha *= force;
-      actor.art.effect(c, 'bunkerFx', n * 2, x, y, -.12 * f.f, force, -force * f.f);
+      actor.art.effect(c, 'bunkerFx', n * 2, x, y, -.46 * f.f, force, -force * f.f);
     } else if (mv === 'tit_sx' && t >= 41 && t < 55) {
       const squeeze = (t - 40) / 14;
       c.globalAlpha *= .36 * squeeze;
-      actor.art.effect(c, 'nukeFx', 0, f.x, f.y + 4, 0, .15 * squeeze);
+      actor.art.effect(c, 'nukeFx', 0, f.x, f.y + 4, 0, ringScale(0, 104 * squeeze));
     } else if (mv === 'tit_sd' && t >= seismicLanding && t < seismicLanding + 14) {
       const age = t - seismicLanding;
       const n = age < 2 ? 3 : age < 6 ? 4 : 5;
@@ -368,7 +423,7 @@
     nuke(c, p, art) {
       const n = p.t < 5 ? 0 : p.t < 14 ? 1 : p.t < 25 ? 2 : 3;
       c.globalAlpha *= Math.min(1, p.life / 9);
-      const spread = p.w / 690;
+      const spread = ringScale(n, p.w);
       art.effect(c, 'nukeFx', n * 2, p.x, p.y + 106, 0, spread, spread);
     }
   };
@@ -390,5 +445,5 @@
     }
   }
 
-  FF.cels.register('tit', frames, { pose, advance, releaseOrigin, palette, jet, projectiles });
+  FF.cels.register('tit', frames, { pose, advance, footworkHint, releaseOrigin, palette, jet, projectiles });
 })();

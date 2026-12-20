@@ -52,7 +52,7 @@ test('a failed impact sheet leaves the characters playable and draws the fallbac
   assert.ok(colors.includes('#88cfff'));
 });
 
-const { sim, anim } = runtime(['sim', 'cels', 'rex-frames', 'rex', 'gas-frames', 'gas', 'tit-frames', 'tit', 'anim']);
+const { sim, anim, cels } = runtime(['sim', 'cels', 'rex-frames', 'rex', 'gas-frames', 'gas', 'tit-frames', 'tit', 'anim']);
 const { B, CH } = sim;
 function duel(id) {
   const state = sim.newMatch(0, CH.findIndex(c => c.id === id), 1);
@@ -84,6 +84,176 @@ test('rejoining during grounded stun preserves a low strike and a throw escape',
     const escaped = restoredPose(escape);
     assert.equal(escaped.clip, id === 'tit' ? 'grabDud' : 'defense', id);
     assert.equal(escaped.number, id === 'tit' ? 3 : 6, id);
+  }
+});
+
+test('a low guard stays down through a crossover and a restored crouch', () => {
+  const ch = CH.findIndex(c => c.id === 'vip'), state = sim.newMatch(ch, 0, 1);
+  const [f, rival] = state.f, actor = anim.makeActor(ch);
+  state.phase = 'fight';
+  rival.x = f.x + 140;
+  let legs;
+  for (let i = 0; i < 60; i++) {
+    sim.step(state, B.D, i === 12 ? B.L | B.U : 0);
+    anim.advance(actor, f, state);
+    if (i === 8) legs = actor.pose.p.slice(6);
+    if (i > 8) assert.deepEqual(actor.pose.p.slice(6), legs, 'lost crouch on tick ' + i);
+  }
+  assert.equal(f.f, -1);
+  const fresh = anim.makeActor(ch);
+  anim.advance(fresh, f, state);
+  assert.deepEqual(fresh.pose.p.slice(6), legs);
+});
+
+test('an uninterrupted advance or retreat keeps its phase on rejoin', () => {
+  for (const id of ['rex', 'gas', 'tit', 'kir']) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
+    const ch = CH.findIndex(c => c.id === id);
+    const state = sim.newMatch(ch, ch, 1), actor = anim.makeActor(ch);
+    state.phase = 'fight';
+    for (let i = 0; i <= 64; i++) {
+      const input = i ? direction : 0;
+      sim.step(state, side ? 0 : input, side ? input : 0);
+      anim.advance(actor, state.f[side], state);
+      const fresh = anim.makeActor(ch), copy = sim.snapshot(state);
+      anim.advance(fresh, copy.f[side], copy);
+      const msg = id + ' side ' + side + ', walk tick ' + i;
+      if (actor.art) {
+        assert.equal(fresh.pose.clip, actor.pose.clip, msg);
+        assert.equal(fresh.pose.number, actor.pose.number, msg);
+        assert.ok(Math.abs(fresh.pose.dx - actor.pose.dx) < .01, msg);
+      } else {
+        for (const j of [6, 7, 8, 9]) assert.ok(Math.abs(actor.pose.p[j] - fresh.pose.p[j]) < 1e-6, msg);
+      }
+    }
+  }
+});
+
+test('a restored fighter pushing into a wall has no free step to spend', () => {
+  for (const [x, vx] of [[sim.XL, -4], [sim.XR, 4]]) {
+    const f = { x, vx, f: 1, t: 19 };
+    assert.equal(cels.walkDistance(f), 0);
+    assert.equal(cels.walkDistance(f, x - vx / 2), vx / 2);
+  }
+});
+
+test('restoring after a reversal keeps the supporting foot and the drawing', () => {
+  // 39 forward ticks and 50 back put the fighter at the original X
+  // while still moving. Zero net travel is different from hitting a wall.
+  for (const id of ['gas', 'rex', 'tit']) for (const [first, turn] of [[B.L, 17], [B.R, 17], [B.R, 39]]) {
+    const ch = CH.findIndex(c => c.id === id), actor = anim.makeActor(ch);
+    const state = sim.newMatch(ch, 0, 1);
+    state.phase = 'fight';
+    const reverse = first === B.L ? B.R : B.L;
+    for (let i = 1; i <= turn + 52; i++) {
+      sim.step(state, i <= turn ? first : reverse, 0);
+      anim.advance(actor, state.f[0], state);
+      if (i <= turn) continue;
+      const copy = sim.snapshot(state), fresh = anim.makeActor(ch);
+      anim.advance(fresh, copy.f[0], copy);
+      const msg = id + ' tick ' + i;
+      assert.equal(fresh.pose.clip, actor.pose.clip, msg);
+      assert.equal(fresh.pose.number, actor.pose.number, msg);
+      assert.ok(Math.abs(fresh.pose.dx - actor.pose.dx) < .01, msg);
+    }
+  }
+});
+
+test('a walking pivot uses the last step across the street', () => {
+  const ch = CH.findIndex(c => c.id === 'vip'), actor = anim.makeActor(ch);
+  const state = sim.newMatch(ch, 0, 1), [f, rival] = state.f;
+  state.phase = 'fight';
+  rival.x = f.x + 230;
+  for (let i = 0; i < 61; i++) {
+    const x = f.x;
+    sim.step(state, B.R, i === 5 ? B.U | B.L : 0);
+    anim.advance(actor, f, state);
+    if (f.f > 0) continue;
+    assert.equal(f.st, 'walk');
+    const fresh = anim.makeActor(ch);
+    anim.advance(fresh, { ...f, t: 1, walkStart: null, vx: f.x - x }, state);
+    assert.deepEqual(actor.pose.p.slice(6), fresh.pose.p.slice(6));
+    return;
+  }
+  assert.fail('opponent never crossed the walking fighter');
+});
+
+test('a low block keeps its full depth on rejoin during hit stop', () => {
+  const state = duel('vip'), f = state.f[1], actor = anim.makeActor(f.ch);
+  for (let i = 0; i < 26; i++) {
+    sim.step(state, i === 10 ? B.D | B.K : 0, B.D | B.R);
+    anim.advance(actor, f, state);
+    if (!state.stop) continue;
+    assert.equal(f.st, 'block');
+    assert.ok(f.cr);
+    const copy = sim.snapshot(state), fresh = anim.makeActor(f.ch);
+    anim.advance(fresh, copy.f[1], copy);
+    assert.deepEqual(fresh.pose.p.slice(6), actor.pose.p.slice(6));
+    return;
+  }
+  assert.fail('sweep did not connect');
+});
+
+test('rejoining mid-step preserves a landing, a low rise, a wall stop and a carried plant', () => {
+  const scenarios = [
+    ['tit', 400, [[B.D, 14], [B.R, 22]]],
+    ['tit', 700, [[B.U | B.R, 1], [B.R, 62]]],
+    ['rex', 700, [[B.U | B.R, 1], [B.R, 66]]],
+    ['rex', sim.XL + 40, [[B.L, 24], [B.R, 13]]],
+    ['gas', sim.XL + 40, [[B.L, 15], [B.R, 13]]],
+    ['vip', 400, [[B.L, 10], [0, 1], [B.L, 7], [B.D, 9], [B.R, 8]]]
+  ];
+  for (const [id, x, inputs] of scenarios) {
+    const ch = CH.findIndex(c => c.id === id), state = sim.newMatch(ch, 0, 1);
+    const actor = anim.makeActor(ch), f = state.f[0];
+    state.phase = 'fight';
+    f.x = x;
+    for (const [input, duration] of inputs) for (let i = 0; i < duration; i++) {
+      sim.step(state, input, 0);
+      anim.advance(actor, f, state);
+      if (f.st !== 'walk' && f.st !== 'idle' && f.st !== 'crouch') continue;
+      const copy = sim.snapshot(state), fresh = anim.makeActor(ch);
+      const hint = JSON.parse(JSON.stringify(anim.footworkHint(actor)));
+      anim.advance(fresh, copy.f[0], copy, hint);
+      assert.deepEqual(fresh.pose, actor.pose, id + ' on frame ' + state.frame);
+    }
+  }
+});
+
+test('a long round of advancing against pushback sends a bounded step', () => {
+  const ch = CH.findIndex(c => c.id === 'vip');
+  const state = sim.newMatch(ch, 0, 1), actor = anim.makeActor(ch), f = state.f[0];
+  state.phase = 'fight';
+  for (let i = 0; i < 12; i++) {
+    // The opponent shoves us back between advances. The camera stays
+    // inside the stage even though the boots have covered it twice.
+    f.x = 400;
+    sim.step(state, 0, 0);
+    anim.advance(actor, f, state);
+    for (let n = 0; n < 45; n++) {
+      sim.step(state, B.R, 0);
+      anim.advance(actor, f, state);
+    }
+  }
+  const hint = anim.footworkHint(actor);
+  assert.ok(Math.abs(hint.travel) < sim.W);
+  const copy = sim.snapshot(state), fresh = anim.makeActor(ch);
+  anim.advance(fresh, copy.f[0], copy, hint);
+  for (const j of [6, 7, 8, 9]) assert.ok(Math.abs(actor.pose.p[j] - fresh.pose.p[j]) < 1e-6);
+});
+
+test('a bad or absent step hint still draws a finite pose', () => {
+  for (const id of ['tit', 'rex', 'gas', 'vip']) {
+    const ch = CH.findIndex(c => c.id === id), state = sim.newMatch(ch, 0, 1);
+    state.phase = 'fight';
+    sim.step(state, B.R, 0);
+    const f = state.f[0], expected = anim.makeActor(ch);
+    anim.advance(expected, f, state);
+    f.walkStart.t = 'abc';
+    for (const hint of [null, {}, { travel: Infinity }, { travel: 1, lift: -4, bend: 2, weight: [] }]) {
+      const fresh = anim.makeActor(ch);
+      anim.advance(fresh, f, state, hint);
+      assert.deepEqual(fresh.pose, expected.pose);
+    }
   }
 });
 

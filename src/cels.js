@@ -28,6 +28,34 @@
     };
   }
 
+  function validTick(t, limit) {
+    return Number.isInteger(t) && t >= 0 && t <= limit;
+  }
+
+  // Sample the street, including pushback and partial steps at the walls.
+  // Recover net travel from the walk origin on rejoin. Older snapshots
+  // and isolated pose previews have only the clock and velocity.
+  function walkDistance(f, previousX) {
+    const face = f.f || 1;
+    if (previousX != null) return (f.x - previousX) * face;
+    if ((f.x === FF.sim.XL && f.vx < 0) || (f.x === FF.sim.XR && f.vx > 0)) return 0;
+    if (Number.isFinite(f.walkStart?.x)) return (f.x - f.walkStart.x) * face;
+    return (f.vx || 0) * f.t * face;
+  }
+
+  // A walking key is [first distance, clip, number, registered distance].
+  // Hold the drawing still in stage space until the next weight transfer.
+  function walkCycle(length, keys) {
+    const sample = sequence(keys);
+    const phase = distance => (distance % length + length) % length;
+    function walk(distance) {
+      const d = phase(distance);
+      const p = sample(d);
+      return cel(p.clip, p.number, p.dx - d, p.lift);
+    }
+    return { walk, phase };
+  }
+
   async function decode(id, src) {
     // Decode embedded WebP bytes once. Loading the data URL into an Image
     // first adds a second full-size decode on some canvas implementations.
@@ -124,6 +152,6 @@
       throw failed.reason;
     }
   }
-  FF.cels = { cel, sheet, sequence, hitReaction, register, load, get: id => artists.get(id),
+  FF.cels = { cel, sheet, sequence, validTick, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
     get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();

@@ -3,7 +3,7 @@
 <title>Fighter exposure sheet</title>
 <style>
   body { margin: 0; background: #2a2438; color: white }
-  img { display: block; max-width: 100% }
+  img, canvas { display: block; max-width: 100%; height: auto }
   pre { margin: 16px; line-height: 1.5; white-space: pre-wrap }
   iframe { border: 0; width: 100vw; height: 100dvh; vertical-align: top }
   #capture { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
@@ -11,6 +11,7 @@
 </style>
 <iframe hidden title="Bean Street motion preview"></iframe>
 <script src="strike-check.js"></script>
+<script src="footwork-check.js"></script>
 <script>
   const frame = document.querySelector('iframe');
   const q = new URLSearchParams(location.search);
@@ -139,6 +140,9 @@
     const tap = (keys, tick = 0, ticks = 4) => [tick, ticks, keys];
     const actions = new Map(Object.entries({
       round: [], idle: [], walk: [tap(toward, 0, 48)], retreat: [tap(away, 0, 48)],
+      footwork: [tap(toward, 22, 54), tap(away, 94, 54), tap(toward, 148, 15),
+        tap(away, 163, 15), tap(toward, 196, 26), tap('F', 222)],
+      crossover: [tap('W'), tap(toward, 0, 68), tap('S', 80, 20), tap(away, 100, 22)],
       dash: [tap(toward, 0, 2), tap(toward, 5, 2)], jump: [tap('W')], crouch: [tap('S', 0, 48)],
       basics: [tap('F', 60, 6), tap('G', 100, 6)], chain: [tap('F', 60, 6), tap('G', 66, 6)],
       combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
@@ -155,11 +159,12 @@
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
     const inputs = actions.get(slot);
     const move = sim.M[fighter.mv[slot] || slot];
-    const string = ['basics', 'chain', 'combo', 'low'].includes(slot);
-    const defaultGap = round ? 480 : string ? 140 : move?.hit || move?.grabAt ? 104 : 420;
+    const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
+    const sequence = close || slot === 'footwork';
+    const defaultGap = round ? 480 : close ? 140 : move?.hit || move?.grabAt ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
-    const duration = string ? inputs.at(-1)[0] + 90 : (move?.dur || 70) + (move?.sup ? 125 : 65);
+    const duration = sequence ? inputs.at(-1)[0] + 90 : (move?.dur || 70) + (move?.sup ? 125 : 65);
     const street = stages.findIndex(scene => scene.id === 'street');
     let playing, updateId, interrupted;
 
@@ -242,6 +247,20 @@
     const fighter = sim.CH[ch];
     if (q.has('draft')) await loadDraft(FF, fighter.id);
     await cels.load();
+    if (q.has('feet')) {
+      const report = document.createElement('pre');
+      const sheet = footworkSheet(q.has('left'));
+      try {
+        report.textContent = checkFootwork(FF, ch, sheet.capture);
+        document.title = 'Footwork check — ' + fighter.name;
+      } catch (error) {
+        report.textContent = 'FAIL — ' + error.message;
+        document.title = 'Footwork check failed';
+      }
+      report.textContent += '\nGreen: ground contact. Blue: center of the silhouette. Grid spacing: 20 stage units.';
+      document.body.replaceChildren(report, sheet.canvas);
+      return;
+    }
     if (q.has('check')) {
       const report = document.createElement('pre');
       let title = 'Strike check — ' + fighter.name;

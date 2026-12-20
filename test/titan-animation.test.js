@@ -32,6 +32,70 @@ function match(face, gap = 175) {
   return { state, actor, f, other, step };
 }
 
+function sameStep(actual, expected) {
+  assert.equal(actual.clip, expected.clip);
+  assert.equal(actual.number, expected.number);
+  assert.ok(Math.abs(actual.dx - expected.dx) < .01);
+}
+
+test('crossing in the air turns before the first visible retreat step', () => {
+  for (const face of [1, -1]) {
+    const { f, step } = match(face, 146);
+    const direction = face > 0 ? sim.B.R : sim.B.L;
+    step(sim.B.U | direction);
+    let turned = false, first;
+    for (let tick = 0; tick < 65; tick++) {
+      const pose = step(direction);
+      if (f.f === face || f.st !== 'walk') continue;
+      if (pose.clip === 'turn') turned = true;
+      else { first = pose; break; }
+    }
+    assert.ok(turned && first, 'expected a pivot followed by a step');
+    sameStep(first, match(-face, 430).step(direction));
+  }
+});
+
+test('walking out of a crouch or landing completes the rise before spending a step', () => {
+  for (const jump of [false, true]) {
+    const { f, step, actor } = match(1, 430);
+    if (jump) {
+      step(sim.B.U);
+      for (let t = 0; t < 60 && sim.airborne(f); t++) step(sim.B.R);
+      assert.equal(f.st, 'idle');
+    } else {
+      for (let t = 0; t < 10; t++) step(sim.B.D);
+    }
+    const freshStep = match(1, 430).step(sim.B.R);
+    let key, lowPoint = actor.head.y;
+    for (let tick = 0; tick < 7; tick++) {
+      const previous = actor.head.y;
+      key = step(sim.B.R);
+      assert.ok(previous - actor.head.y <= 35, 'snapped upright on tick ' + tick);
+      lowPoint = Math.max(lowPoint, actor.head.y);
+      if (key.clip === freshStep.clip) break;
+    }
+    assert.ok(lowPoint - actor.head.y > 38, 'missed the knee bend');
+    sameStep(key, freshStep);
+  }
+});
+
+test('the head stays clear of the health bar on a jump and during airborne attacks', () => {
+  for (const face of [1, -1]) for (const input of [0, sim.B.P, sim.B.K]) {
+    for (const delay of input ? [6, 15, 20, 23] : [0]) {
+      const { actor, f, step } = match(face, 430);
+      step(sim.B.U);
+      let top = Infinity, attacked = false;
+      for (let tick = 1; tick < 60 && sim.airborne(f); tick++) {
+        step(tick === delay ? input : 0);
+        if (f.mv) attacked = true;
+        top = Math.min(top, actor.head.y - 22);
+      }
+      assert.equal(attacked, !!input);
+      assert.ok(top >= 70, 'crown at ' + top + ' with input ' + input + ' on tick ' + delay);
+    }
+  }
+});
+
 test('jab and kick hold the incoming guard on their first tick, even at the top of a breath', () => {
   for (const input of [sim.B.P, sim.B.K]) {
     const { step } = match(1);
@@ -146,28 +210,34 @@ function effectTrace(actor, fighter) {
   return calls;
 }
 
-test('Bunker Buster advances on both sides with its attached jet trailing the seat', () => {
+test('Bunker Buster keeps the hip ahead from ignition through the last active tick', () => {
   for (const face of [1, -1]) {
-    const { step, f, actor, other } = match(face, 260);
+    const { step, f, actor, other } = match(face, 398);
     const forward = face > 0 ? sim.B.R : sim.B.L;
     const start = f.x;
     step(sim.B.S | forward);
     assert.equal(f.mv, 'tit_ss');
     for (let tick = 1; tick <= 13; tick++) step();
     const [jet] = effectTrace(actor, f);
-    assert.equal(actor.pose.clip, 'bunker');
     assert.ok((f.x - start) * face > 0);
-    assert.ok((f.x - actor.butt.x) * face > 0);
+    assert.ok((actor.butt.x - f.x) * face > 75, 'hip must lead the charge');
+    assert.ok((f.x - actor.head.x) * face > 0, 'head follows the hips');
     assert.equal(jet[0], 'bunkerFx');
     assert.equal(jet[2], actor.butt.x);
     assert.equal(jet[3], actor.butt.y);
     assert.equal(Math.sign(jet[6]), -face);
-    for (let tick = 0; tick < 55; tick++) step();
+    const last = sim.M.tit_ss.hit[0].a[1];
+    for (let tick = 14; tick <= last; tick++) {
+      assert.equal(other.hp, 100);
+      step();
+      assert.ok((actor.butt.x - actor.head.x) * face > 100, 'leading hip on tick ' + tick);
+    }
+    assert.equal(f.t, last);
     assert.ok(other.hp < 100);
   }
 });
 
-test('Seismic Toot draws the floor impact only when the simulation lands', () => {
+test('Seismic Toot lands on the seat and keeps the two shockwaves centered on it', () => {
   for (const face of [1, -1]) {
     const { step, state, f, actor } = match(face, 430);
     step(sim.B.S | sim.B.D);
@@ -181,8 +251,8 @@ test('Seismic Toot draws the floor impact only when the simulation lands', () =>
     }
     assert.ok(wasAirborne);
     assert.equal(f.y, sim.GY);
-    assert.equal(actor.pose.clip, 'seismic');
-    assert.equal(actor.pose.number, 5);
+    assert.ok(Math.abs(actor.butt.x - f.x) < 8, 'seat over the point of impact');
+    assert.ok(Math.abs(actor.butt.y - sim.GY) < 8, 'hips must hit the floor first');
     const [impact] = effectTrace(actor, f);
     assert.equal(impact[0], 'seismicFx');
     assert.equal(impact[2], f.x);
@@ -191,21 +261,32 @@ test('Seismic Toot draws the floor impact only when the simulation lands', () =>
     assert.ok(state.pr.every(p => p.k === 'quake' && p.t === 1));
     assert.equal(state.pr[0].vx, -state.pr[1].vx);
     assert.equal(state.pr[0].x + state.pr[1].x, f.x * 2);
+    for (let tick = 0; tick < 8; tick++) {
+      step();
+      assert.ok(Math.abs(actor.butt.y - sim.GY) < 8, 'hold the seated impact through recoil');
+    }
   }
 });
 
-test('The Big One keeps its starting silhouette through freeze and releases one growing ring', () => {
+test('The Big One flexes during the freeze, holds the windup and releases one growing ring', () => {
   const { step, state, f, actor } = match(1, 430);
   f.mt = 100;
-  const held = step(sim.B.X);
-  assert.equal(held.clip, 'bigOne');
+  const start = step(sim.B.X);
   assert.equal(f.t, 0);
   const freeze = state.stop;
   assert.ok(freeze > 0);
-  for (let remaining = freeze; remaining > 0; remaining--) {
-    assert.deepEqual(step(), held);
+  let mid, braced;
+  for (let tick = 1; tick <= freeze; tick++) {
+    const pose = step();
+    if (tick === Math.floor(freeze / 2)) mid = pose;
+    if (tick === freeze - 1) braced = pose;
     assert.equal(f.t, 0);
+    assert.equal(state.pr.length, 0);
   }
+  assert.equal(state.stop, 0);
+  assert.notDeepEqual(mid, start, 'frozen torso');
+  assert.notDeepEqual(braced, mid, 'end in the coiled pose');
+  assert.deepEqual(actor.pose, braced, 'the last frozen tick should hold the windup');
   const release = sim.M.tit_sx.spawn[0].t + 1;
   for (let tick = 1; tick <= release; tick++) step();
   assert.equal(state.pr.length, 1);

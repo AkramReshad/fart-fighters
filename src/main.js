@@ -261,29 +261,35 @@
   }
 
   // ---------- match control ----------
-  function startFight(c0, c1, st) {
-    stage = st % stages().length;
-    S = sim.newMatch(c0, c1, stage);
+  function resetActors() {
+    const [c0, c1] = S.f.map(f => f.ch);
     actors = [anim.makeActor(c0), anim.makeActor(c1)];
     ghosts = [anim.makeActor(c0), anim.makeActor(c1)];
     if (c0 === c1 && actors[1].art) actors[1].blue = ghosts[1].blue = true;
+  }
+  function startFight(c0, c1, st) {
+    stage = st % stages().length;
+    S = sim.newMatch(c0, c1, stage);
+    resetActors();
     fx.reset(); cpuInput = FF.cpu.create(cpuLevel); paused = false;
     if (online()) {
       net.ls = FF.net.lockstep({ conn: net.conn, sim: sim, S: S, local: net.local, sample: soloBits, delay: net.delay,
         onStep: function (S2, silent) { drain(silent); },
-        onSync() {
-          // A restored snapshot can jump in either direction in the same round.
-          for (const actor of actors) actor.motion = null;
-          drain(true);
+        footwork: () => actors.map(anim.footworkHint),
+        onSync(state, steps) {
+          // A snapshot can jump in either direction. Discard old poses,
+          // ribbon positions and joint smoothing along with stride history.
+          resetActors();
+          drain(true, steps);
         } });
       net.rematch = [false, false];
     }
     vs = { t: 0, c: [c0, c1] };
     go('vs'); AU().music('fight');
   }
-  function drain(silent) {
+  function drain(silent, steps) {
     const ev = S.ev;
-    for (let i = 0; i < 2; i++) actors[i].art?.advance(actors[i], S.f[i], S);
+    for (let i = 0; i < 2; i++) anim.advance(actors[i], S.f[i], S, steps?.[i]);
     if (!silent) for (let i = 0; i < ev.length; i++) fx.onEvent(ev[i], S, actors);
     ev.length = 0;
   }
@@ -622,12 +628,16 @@
   // ---------- FIGHT ----------
   function drawTrail(i) {
     const f = S.f[i];
-    if (f.st !== 'dash' && !(f.st === 'atk' && Math.abs(f.vx) > 10)) return;
+    // Clear the afterimages on contact. Knockback and hit stop can leave
+    // velocity high even though the strike has already connected.
+    if (S.stop || f.x === sim.XL || f.x === sim.XR) return;
+    if (f.st !== 'dash' && !(f.st === 'atk' && !f.hm && Math.abs(f.vx) > 10)) return;
     const pose = actors[i].pose || anim.targetPose(f, S);
+    const opacity = actors[i].art ? .12 : .2;
     for (let k = 2; k >= 1; k--) {
       anim.drawActor(mainCtx, ghosts[i], {
         x: f.x - f.vx * k * 2.4, y: f.y, face: f.f, pose, grounded: !sim.airborne(f),
-        tick: S.frame, alpha: 0.2 * (3 - k), noRibbon: true, hard: true
+        tick: S.frame, alpha: opacity * (3 - k), noRibbon: true, hard: true
       });
     }
   }
@@ -694,7 +704,7 @@
     ctx.transform(scale, 0, 0, scale, pan + cx, bounce + cy);
     fx.drawProjectiles(ctx, S, 0);
     for (let i = 0; i < 2; i++) { const f = S.f[i], h = Math.max(0, GY - f.y); shadow(f.x, GY + 6, Math.max(18, 62 * CH[f.ch].sc * (1 - h / 520))); }
-    if (detailedFrame) fx.drawParts(ctx, 'smoke');
+    if (detailedFrame) fx.drawParts(ctx, 'back');
     if (detailedFrame && !fx.superT && !fx.banner) fx.drawWords(ctx, pan, true);
     const first = S.f[0].st === 'atk' && S.f[1].st !== 'atk' ? 1 : 0;
     for (let i = 0; i < 2; i++) actors[i].art?.jet?.(ctx, actors[i], S.f[i]);
@@ -1016,7 +1026,7 @@
         if (mv === 'backdash') f.vx = -18 * dir;
       }
       for (let n = 0; n <= frames.at(-1); n++) {
-        actor.art?.advance(actor, f, state);
+        anim.advance(actor, f, state);
         const col = frames.indexOf(n);
         if (col >= 0) {
           c.save();

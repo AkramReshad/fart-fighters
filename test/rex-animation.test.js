@@ -107,6 +107,97 @@ test('a reversal midway through a shuffle keeps the supporting shoe fixed', () =
   }
 });
 
+// Centers of the visible sole patches in the bottom eight units of the drawings.
+const soles = {
+  walk5: [-77, null], walk7: [-93.5, 78], walk9: [null, 67], walkPlant4: [-87, 72.5],
+  kickPlant1: [-71, 81.5], jab6: [-72.5, 68.5], shift1: [-70.5, 63.5],
+  jab2: [-72.5, 67.5], kickRoll2: [-71, 64], jab4: [-73.5, 57.5], thrust4: [-71.5, null],
+  duck3: [-70, 51.5], duck2: [-71, 56.5], duck1: [-71, 61]
+};
+function shoe({ red, actors }, side) {
+  const { clip, number, dx } = actors[0].pose;
+  const mark = soles[clip + number]?.[side];
+  assert.ok(Number.isFinite(mark), 'missing support shoe in ' + clip + number);
+  return Math.round(red.x + dx * red.f) + mark * red.f;
+}
+
+test('a restored step starts clear of stale block, landing and stop drawings', () => {
+  const { step, actors, red, state } = match();
+  step(B.R);
+  const actor = actors[0], expected = actor.pose;
+  for (const [clip, number] of [['duck', 6], ['duck', 5], ['jump', 7], ['walkPlant', 4]]) {
+    actor.pose = win.FF.cels.cel(clip, number);
+    actor.motion = null;
+    anim.advance(actor, red, state);
+    assert.deepEqual(actor.pose, expected);
+  }
+});
+
+test('a short pause at the widest stance keeps the rear shoe down until the lead foot lands', () => {
+  const fight = match(), { step } = fight;
+  step();
+  for (let i = 0; i < 4; i++) step(B.L);
+  const rear = shoe(fight, 0);
+  step();
+  assert.ok(Math.abs(shoe(fight, 0) - rear) <= 4);
+  step(B.R);
+  assert.ok(Math.abs(shoe(fight, 0) - rear) <= 4);
+  const front = shoe(fight, 1);
+  step(B.R);
+  assert.ok(Math.abs(shoe(fight, 1) - front) <= 4);
+});
+
+test('tapping forward out of crouch completes the rise over the planted foot', () => {
+  const fight = match(), { step, actors } = fight;
+  for (let i = 0; i < 24; i++) step(B.D);
+  step(B.R);
+  const rear = shoe(fight, 0);
+  for (const number of [2, 1]) {
+    step();
+    assert.equal(actors[0].pose.clip, 'duck');
+    assert.equal(actors[0].pose.number, number);
+    assert.ok(Math.abs(shoe(fight, 0) - rear) <= 4);
+  }
+});
+
+test('a standing strike lands the moving shoe on its first tick, even during a retreat', () => {
+  for (const [direction, ticks, support] of [[B.R, 2, 0], [B.L, 1, 1]]) {
+    for (const [input, move] of [[B.P, 'jab'], [B.K, 'kick']]) {
+      const fight = match(), { red, step } = fight;
+      step();
+      for (let i = 0; i < ticks; i++) step(direction);
+      const start = red.x, supportX = shoe(fight, support);
+      step(input);
+      assert.equal(red.mv, move);
+      assert.equal(red.t, 0);
+      assert.ok(Math.abs(shoe(fight, support) - supportX) <= 4, move + ' shifted its support foot');
+      const landing = shoe(fight, 1 - support);
+      step();
+      assert.ok(Math.abs(shoe(fight, 1 - support) - landing) <= 4, move + ' shifted its landing foot');
+      for (let t = 1; t < sim.M[move].hit[0].a[0]; t++) step();
+      assert.ok(Math.abs(shoe(fight, 0) - (start - 71)) <= 4, move + ' displaced its first active drawing');
+    }
+  }
+});
+
+test('pushing against either wall settles into guard and leaves with a fresh step', () => {
+  for (const side of [0, 1]) {
+    const { actors, state, step } = match();
+    const fighter = state.f[side], actor = actors[side];
+    const wall = side ? sim.XR : sim.XL;
+    const move = input => step(side ? 0 : input, side ? input : 0);
+    fighter.x = wall + fighter.f * 34;
+    move(0);
+    for (let i = 0; i < 24; i++) move(side ? B.R : B.L);
+    assert.equal(fighter.x, wall);
+    assert.equal(fighter.st, 'walk');
+    assert.deepEqual(actor.pose, anim.targetPose({ ...fighter, st: 'idle' }, state));
+    move(side ? B.L : B.R);
+    assert.ok((fighter.x - wall) * fighter.f > 0);
+    assert.ok(Math.abs(actor.hip.x - wall) < 12, 'no stored stride offset when leaving the wall');
+  }
+});
+
 test('a dash holds each planted drawing still as the fighter advances or reaches a wall', () => {
   for (const atWall of [true, false]) {
     const { red, blue, actors, step } = match();

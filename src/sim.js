@@ -4,6 +4,7 @@
   const W = 1280, H = 720, GY = 612, XL = 90, XR = 1190, GRAV = 0.9;
   const B = { L: 1, R: 2, U: 4, D: 8, P: 16, K: 32, S: 64, X: 128 };
   const ROUND_FRAMES = 99 * 60;
+  const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
   const VERSION = 5;
@@ -374,7 +375,7 @@
 
   // ---------- state ----------
   function newFighter(ch, i) {
-    return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0,
+    return { ch: ch, x: i ? 880 : 400, y: GY, vx: 0, vy: 0, f: i ? -1 : 1, hp: 100, mt: 30, st: 'idle', t: 0, mv: null, hm: 0, hc: 0, walkStart: null,
       reaction: null, stun: 0, cmb: 0, inv: 0, in: 0, pin: 0, bp: 0, bt: 0, bufferedSpecial: null, bufferedOverhead: false, backTap: 0, backTapFrame: -DASH_TAP_FRAMES - 1, aa: 0, cr: 0, dealt: 0, de: 0, lt: 99 };
   }
   function newMatch(c0, c1, stage) {
@@ -405,6 +406,11 @@
   }
   function neutral(f) { return f.st === 'idle' || f.st === 'walk' || f.st === 'crouch'; }
   function airborne(f) { return f.y < GY || f.vy < 0; }
+  function protectedTicks(f) {
+    if (f.st === 'down') return DOWN_FRAMES - f.t + GETUP_FRAMES + WAKE_INV;
+    if (f.st === 'getup') return GETUP_FRAMES - f.t + WAKE_INV;
+    return f.inv;
+  }
   function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
 
   function rexPressure(f) {
@@ -465,8 +471,9 @@
     } else {
       d.st = 'hit'; d.stun = h.st; d.vx = dir * h.kb;
     }
-    // Events are transient. Restoring mid-stun needs the last contact height.
-    d.reaction = d.st === 'hit' ? { height: d.y - cy } : null;
+    // Preserve the floor-relative contact for a grounded strike, including
+    // launches that replace the defender's stance before the impact is drawn.
+    d.reaction = air ? null : { height: d.y - cy };
     if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.6;
     return 1;
   }
@@ -537,6 +544,12 @@
         else if (inp & nf) { if (f.st !== 'walk') f.t = 0; f.st = 'walk'; f.vx = C.walk * f.f; }
         else if (inp & nb) { if (f.st !== 'walk') f.t = 0; f.st = 'walk'; f.vx = -C.walk * 0.78 * f.f; }
         else { if (f.st !== 'idle') f.t = 0; f.st = 'idle'; f.vx = 0; }
+        // A reversal keeps the walk clock. Store its starting position so
+        // a rejoining renderer can measure net travel through direction changes.
+        if (f.st === 'walk' && (!f.t || fwd !== nf ||
+          (f.x === XL && f.vx > 0) || (f.x === XR && f.vx < 0))) {
+          f.walkStart = { x: f.x, t: f.t, back: f.vx * f.f < 0 };
+        }
         f.x += f.vx; f.t++;
         break;
       }
@@ -616,21 +629,23 @@
             else { f.vy = 0; if (f.st === 'airhit') { f.st = 'down'; f.t = 0; f.vx *= 0.4; } }
           }
         } else { f.x += f.vx; f.vx *= 0.85; if (f.st === 'airhit') { f.st = 'down'; f.t = 0; } }
+        if (!airborne(f)) f.reaction = null;
         f.t++;
         break;
       }
       case 'down': {
         f.x += f.vx; f.vx *= 0.85; f.t++;
-        if (f.t >= 34) { f.st = 'getup'; f.t = 0; f.vx = 0; }
+        if (f.t >= DOWN_FRAMES) { f.st = 'getup'; f.t = 0; f.vx = 0; }
         break;
       }
       case 'getup': {
         f.t++; f.inv = Math.max(f.inv, 2);
-        if (f.t >= 18) { f.st = 'idle'; f.t = 0; f.cmb = 0; f.inv = 5; }
+        if (f.t >= GETUP_FRAMES) { f.st = 'idle'; f.t = 0; f.cmb = 0; f.inv = WAKE_INV; }
         break;
       }
       case 'win': f.t++; break;
     }
+    if (f.st !== 'walk') f.walkStart = null;
     if (f.mt > 100) f.mt = 100;
   }
 
@@ -1000,6 +1015,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
+    checksum: checksum, snapshot: snapshot, airborne: airborne, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
     dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION, CLOUD_FUSE_TICKS: CLOUD_FUSE_TICKS, validCloudFuse: validCloudFuse };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 // a whole drawing at each combat tick, including frames held during hit stop.
 (function () {
   const { sim, rexFrames: frames } = FF;
-  const { cel, sheet, sequence } = FF.cels;
+  const { cel, sheet, sequence, validTick } = FF.cels;
 
   const idle = sheet('idle', [[0,1],[8,2],[18,3],[21,4],[25,5],[32,6],[41,7],[45,8]]);
   const deep = sheet('bob', [[0,1],[7,2],[13,3],[18,4],[22,5],[26,6],[30,7],[36,8]]);
@@ -195,12 +195,15 @@
           if ((other.x - f.x) * f.f < 0) return cel('turn', 8);
         }
         if (land < 9 && motion.pivot < 8) return landTurn(motion.pivot);
-        if (land < 7) return land < 3 ? cel('jump', 7) : land < 5 ? cel('bob', 5) : cel('jump', 8);
+        const walking = f.st === 'walk' && (motion.blocked || 0) < stopAt;
         if (motion.pivot < 6) return pivot(motion.pivot);
-        if (motion.low && t < 6) return cel('duck', t < 2 ? 3 : t < 4 ? 2 : 1);
-        const stopTick = f.st === 'walk' ? motion.blocked - 4 : t;
-        if (motion.stopping && stopTick < 5) return motion.stopping[stopTick < 3 ? 0 : 1];
-        if (f.st === 'walk' && (motion.blocked || 0) < 5) return walk(motion.travel ?? f.vx * f.f * t);
+        const lift = t + (motion.lift ?? 4);
+        if (lift < 4 && (walking || motion.stopping)) return liftIntoStep(motion.travel, land === 1 ? 0 : lift);
+        if (!walking && !motion.stopping && land < 7) return land < 3 ? cel('jump', 7) : land < 5 ? cel('bob', 5) : cel('jump', 8);
+        if (!walking && motion.low && t < 6) return cel('duck', t < 2 ? 3 : t < 4 ? 2 : 1);
+        const stopTick = f.st === 'walk' ? motion.blocked - stopAt + 1 : Math.min(t, lift - 3);
+        if (motion.stopping && stopTick < 5) return stopTick < 3 ? motion.stopping : cel('settle', 1);
+        if (walking) return walk(motion.travel ?? stepFrom(null, FF.cels.walkDistance(f)), t === 1 && f.vx * f.f > 0);
         return guard(t + (motion.blue ? 19 : 0), S.phase === 'fight' ? sim.rexPressure(f) : 0);
       }
       case 'crouch':
@@ -246,54 +249,83 @@
     }
   }
 
-  // Distance, drawing, support shoe in the drawing and its position on the
-  // street relative to the start of this stride. Transfer at double contact.
-  const forward = { length: 86, keys: [
-    [0, 'shuffle', 1, -70, -71], [6, 'shuffle', 3, -77, -71], [18, 'shuffle', 4, -86, -71],
-    [31, 'shuffleBack', 4, -93, -71], [42, 'shuffleBack', 3, 66, 114], [50, 'shuffleBack', 5, 65, 114],
-    [56, 'shuffle', 6, 49, 114], [62, 'shuffleBack', 6, 51, 114],
-    [68, 'step', 8, 69, 114], [77, 'shuffle', 2, -72, 15]
-  ] };
-  const backward = { length: 78, keys: [
-    [0, 'shuffleBack', 1, 60, 61], [5, 'shuffleBack', 2, 59, 61], [12, 'shuffleBack', 3, 66, 61],
-    [21, 'shuffleBack', 4, 91, 61], [29, 'shuffle', 4, -86, -124], [36, 'retreat', 4, -78, -124],
-    [44, 'retreat', 5, -60, -124], [51, 'shuffle', 2, -72, -124], [56, 'retreat', 7, -48, -124],
-    [63, 'retreat', 8, 49, -17], [70, 'shuffleBack', 8, 65, -17]
-  ] };
-  function stride(distance) {
-    const { keys } = distance < 0 ? backward : forward;
-    let i = 0;
-    while (i + 1 < keys.length && Math.abs(distance) >= keys[i + 1][0]) i++;
-    return keys[i];
-  }
-  function walk(distance) {
-    const d = distance % (distance < 0 ? backward : forward).length;
-    const [, clip, number, shoe, contact] = stride(d);
-    return cel(clip, number, contact - shoe - d);
-  }
-
-  // Pick a double-contact drawing that spans the last planted shoe and the
-  // opposite shoe's position in guard. Then let the old support lift.
-  const plants = [
-    ['shuffle', 7, -56, 57], ['shuffleBack', 1, -69, 60], ['shuffle', 8, -65, 68],
-    ['shuffle', 3, -77, 61], ['shuffleBack', 5, -82, 65], ['shuffleBack', 3, -91, 66],
-    ['shuffle', 4, -86, 73], ['cross', 6, -92, 81], ['shuffleBack', 4, -93, 91]
+  // Both directions use one continuous shuffle. A backward start enters on
+  // the other support foot. Reversing retraces the current step in place.
+  const stride = 87, stopAt = 3;
+  const rear = -42.5, front = 129, transfer = 54;
+  // First distance, support shoe in the drawing. Both shoes touch in 1 and 7.
+  const steps = [
+    [0,-47], [7,-52], [14,-59.5], [22,-68.5], [30,-77], [39,-86], [47,-93.5],
+    [transfer,72], [59,67], [64,57.5], [73,50], [82,43.5]
   ];
-  function stop(distance) {
-    const [, , , shoe, contact] = stride(distance);
-    const rear = shoe < 0 ? contact - distance : -71;
-    const front = shoe > 0 ? contact - distance : 64;
-    if (Math.abs(front - rear - 135) <= 2) return null;
-    const error = ([, , left, right]) => Math.abs(right - left - (front - rear));
-    const [clip, number, left, right] = plants.reduce((best, p) => error(p) < error(best) ? p : best);
-    const plant = cel(clip, number, (rear - left + front - right) / 2);
-    return [plant, shoe < 0 ? cel('shuffleBack', 2, 5) : cel('shuffle', 2, 1)];
+  // Measure the shoe that was actually touching the street when Rex moved.
+  // His landing stance and crouch are both narrower than his boxing guard.
+  const riseKeys = [
+    ['jump', 7, -65.5, 48.5], ['duck', 3, -70, 51.5],
+    ['duck', 2, -71, 56.5], ['duck', 1, -71, 61]
+  ];
+  function liftIntoStep(d, index) {
+    const [clip, n, left, right] = riseKeys[index];
+    return cel(clip, n, (d < transfer ? rear - left : front - right) - d);
+  }
+  function stepFrom(previous, moved, entry, back = moved < 0) {
+    let d = previous;
+    if (d == null) {
+      const start = takeoff.find(([clip, n]) => clip === entry?.clip && n === entry.number);
+      const left = start?.[2] ?? -71;
+      const right = start?.[3] ?? (entry?.clip === 'crouchIdle' ? 51 : 63);
+      d = (back ? front - right : rear - left) - (start ? entry.dx : 0);
+    }
+    return phase(d + moved);
+  }
+  const { walk: shuffle, phase } = FF.cels.walkCycle(stride, steps.map(([at, shoe], i) =>
+    [at, 'walk', i + 1, (shoe < 0 ? rear : front) - shoe]));
+  function walk(d, firstAdvance) {
+    // After a wide stop, land the lead shoe before lifting the rear one.
+    if (firstAdvance && d >= transfer) return cel('walk', 7, rear - steps[6][1] - d);
+    return shuffle(d);
   }
 
-  // History belongs to the actor, never to a lockstep snapshot. It is sampled
-  // once per simulation step, even when the browser draws fewer frames.
-  function advance(actor, f, S) {
+  // Match the next planted foot to guard or to the first strike drawing.
+  // Choose the closest stance width and share the error between the soles.
+  const neutral = [
+    ['pressure', 1, -68, 61], ['shift', 1, -70.5, 63.5], ['jab', 6, -72.5, 68.5],
+    ['kickPlant', 1, -71, 81.5]
+  ];
+  const closing = [['walkPlant', 3, -67, 50], ...neutral];
+  const wide = ['walkPlant', 4, -87, 72.5];
+  const opening = [
+    ['walkPlant', 1, -49.5, 56.5], ['walkPlant', 2, -58.5, 59.5],
+    ...neutral, wide
+  ];
+  const takeoff = [
+    ...riseKeys, ...opening, closing[0], ['jump', 8, -68.5, 54],
+    ['turn', 1, -68, 52.5], ['settle', 1, -69.5, 65]
+  ];
+  function stop(d, move) {
+    const rearPlanted = d < transfer;
+    let left = -70.5, right = 65;
+    if (move === 'jab') { left = -72.5; right = 67.5; }
+    if (move === 'kick') { left = -71; right = 64; }
+    if (rearPlanted) left = rear - d;
+    else right = front - d;
+    const span = right - left;
+    const error = ([, , a, b]) => Math.abs(b - a - span);
+    const choices = rearPlanted ? opening : closing;
+    const [clip, number, a, b] = rearPlanted && d >= 47 ? wide :
+      choices.reduce((best, p) => error(p) < error(best) ? p : best);
+    return cel(clip, number, (left - a + right - b) / 2);
+  }
+
+  function footworkHint(m) {
+    return { travel: m.travel ?? 0, pivot: m.pivot, sinceLanding: m.sinceLanding, lift: m.lift,
+      blocked: Math.min(stopAt + 4, m.blocked || 0), low: !!m.low, stopping: !!m.stopping };
+  }
+
+  // Sample once per simulation step, even when the browser draws fewer frames.
+  function advance(actor, f, S, hint) {
     if (actor.motion?.round !== S.round) {
+      actor.pose = null;
       actor.motion = { round: S.round, face: f.f, pivot: 8, sinceLanding: 10 };
     }
     const m = actor.motion, prev = m.state;
@@ -306,7 +338,15 @@
       m.low = (prev === 'idle' && m.low && m.t < 3) || (prev === 'crouch' && m.t >= 4) ||
         m.move === 'cp' || m.move === 'sweep' || (prev === 'block' && m.cr);
       m.stopping = null;
-      if (prev === 'walk' && f.st === 'idle' && m.blocked < 5) m.stopping = stop(m.travel);
+      // Start a rise at the visible knee bend. A release or re-press during
+      // the rise continues from the last drawing instead of crouching again.
+      m.lift = m.low ? 0 : 4;
+      if (actor.pose?.clip === 'duck' && actor.pose.number <= 3) m.lift = 4 - actor.pose.number;
+      if (actor.pose?.clip === 'jump' && actor.pose.number === 7) m.lift = m.sinceLanding ? 1 : 0;
+      if (prev === 'walk' && m.face === f.f && (actor.pose.clip === 'walk' || actor.pose.clip === 'duck')) {
+        if (f.st === 'idle') m.stopping = stop(m.travel);
+        if (f.mv === 'jab' || f.mv === 'kick') m.entry = stop(m.travel, f.mv);
+      }
       m.thrown = false;
       m.beamEnd = null;
       m.bounce = false;
@@ -322,17 +362,30 @@
       m.beamEnd = f.t + 1;
     }
     if (f.st === 'walk' && (prev !== 'walk' || m.t !== f.t)) {
-      // Reversing mid-step retraces the same plant before the other stride.
-      const continuing = prev === 'walk' && m.face === f.f;
-      const moved = (f.x - (m.x ?? f.x)) * f.f;
-      const distance = (continuing && m.blocked < 5 ? m.travel : 0) + moved;
-      m.travel = distance % (distance < 0 ? backward : forward).length;
-      m.blocked = continuing && Math.abs(moved) < .01 ? m.blocked + 1 : 0;
+      const continuing = prev === 'walk' && m.face === f.f && actor.pose.clip !== 'turn';
+      const moved = FF.cels.walkDistance(f, m.x);
+      const back = m.x == null && typeof f.walkStart?.back === 'boolean' ? f.walkStart.back : moved < 0;
+      // A restored step can pass through its starting X on a reversal.
+      const stopped = m.x == null ? f.x === sim.XL || f.x === sim.XR : Math.abs(moved) < .01;
+      if (!stopped || !continuing) {
+        m.travel = stepFrom(continuing && m.blocked < stopAt ? m.travel : null, moved, actor.pose, back);
+      }
+      m.blocked = stopped ? (continuing ? m.blocked + 1 : stopAt) : 0;
       if (!m.blocked) m.stopping = null;
-      if (m.blocked === 5) m.stopping = stop(m.travel);
+      if (m.blocked === stopAt && actor.pose?.clip === 'walk') m.stopping = stop(m.travel);
     }
     if (f.f !== m.face) m.pivot = 0;
     else if (m.pivot < 8 && !S.stop) m.pivot++;
+    if (hint && validTick(hint.pivot, 8) && validTick(hint.sinceLanding, 10) &&
+        validTick(hint.lift, 4) && validTick(hint.blocked, stopAt + 4)) {
+      m.travel = phase(hint.travel);
+      m.pivot = hint.pivot;
+      m.sinceLanding = hint.sinceLanding;
+      m.lift = hint.lift;
+      m.blocked = hint.blocked;
+      m.low = hint.low === true;
+      m.stopping = hint.stopping === true ? stop(m.travel) : null;
+    }
     m.state = f.st; m.t = f.t; m.move = f.mv; m.cr = f.cr; m.x = f.x; m.face = f.f;
     m.vy = f.vy;
     m.blue = actor.blue;
@@ -416,5 +469,5 @@
     }
   };
 
-  FF.cels.register('rex', frames, { pose, advance, releaseOrigin, jet, palette, projectiles });
+  FF.cels.register('rex', frames, { pose, advance, footworkHint, releaseOrigin, jet, palette, projectiles });
 })();

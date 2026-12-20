@@ -139,6 +139,29 @@ function restoreTest() {
   assert.deepStrictEqual(observed, [[true, 1, 'jab', 0]], 'correct the frame immediately and only once');
 }
 
+function footworkSyncTest() {
+  const { net, sim } = loadFF();
+  const S = sim.newMatch(0, 4, 1), guestState = sim.newMatch(0, 4, 1);
+  let lastStep = 0, packet, applied;
+  const host = net.lockstep({
+    sim, S, local: 0, conn: { send(message) { if (message.t === 'sync') packet = message; } },
+    onStep(state) { lastStep = state.frame; },
+    footwork() { return [{ travel: lastStep }, null]; }
+  });
+  // The guest's mismatched checksum arrives before the host reaches tick 60.
+  host.onMessage({ t: 'i', n: 59, s: 0, v: Array(60).fill(0), c: [60, -1, 0] });
+  for (let i = 0; i < 60; i++) assert.ok(host.tick());
+  assert.ok(packet);
+  const guest = net.lockstep({
+    sim, S: guestState, local: 1, conn: { send() {} },
+    onSync(state, steps) { applied = steps; }
+  });
+  guest.onMessage(JSON.parse(JSON.stringify(packet)));
+  assert.equal(guestState.frame, 60);
+  assert.deepStrictEqual(applied, [{ travel: 60 }, null], 'sync must use the current, post-step plant');
+  assert.deepStrictEqual(sim.snapshot(guestState), sim.snapshot(S));
+}
+
 function rexOpeningTest() {
   for (const [press, start, hold, down] of [
     [88, null], [89, 97], [96, 97], [97, 97], [98, 98], [88, null, true], [89, 97, true], [89, 97, false, true],
@@ -175,6 +198,7 @@ function rexOpeningTest() {
 
 passthroughTest();
 restoreTest();
+footworkSyncTest();
 rexOpeningTest();
 run('zero-latency', { lat: 0, jit: 0, loss: 0, hz0: 60, hz1: 60, seed: 1 });
 run('80ms±40 5% loss 60/58Hz + 500ms pauses, delay 3', { slow: 3, lat: 80, jit: 40, loss: 0.05, hz0: 60, hz1: 58, seed: 2, catchup: true, pauses: [{ peer: 1, at: 20000, ms: 500 }, { peer: 0, at: 50000, ms: 500 }] });

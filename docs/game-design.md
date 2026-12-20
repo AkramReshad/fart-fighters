@@ -128,7 +128,7 @@ Every fighter believes this is the most important tournament in the world. Keep 
 
 ![Baseline roster and Rex Stone selection preview](design/roster.png)
 
-The current [character renderer](../src/anim.js#L18) builds on three main body templates. The newer fighters inherit a lot of their anatomy and clothing from the original five. Custom heads, Smudge's tail, Queen B's wings and Gasdini's staff already carry personality. The shared guard, limb proportions and walk rhythm are where that distinction often fades during combat.
+Rex, Sir Gaston and Titan use full-body drawings. The other twelve fighters share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
 
 ### The visual standard
 
@@ -176,6 +176,8 @@ Play the [Rex training match on Bean Street](../index.html#bean-street) or selec
 
 Gaston treats a duel as a lesson in etiquette. Hold his chin high and his rear glove behind his back. His hands stay empty. The [lime blade](design/gaston-specials.png) forms from gas at his rear. His silver curls and purple coat tails catch up after a lunge. The second Gaston wears a peacock-blue coat. He greets the opponent with a glove adjustment and bows after a win.
 
+Let him measure the distance in short fencing steps. For Excali-Butt, start with a formal salute, dive into a forward somersault and open out as the blade sweeps toward the opponent. Show his head below his hips at the apex. His hair and coat tails follow the rotation.
+
 #### Viper | The assassin
 
 Viper wants the fight over before anyone sees her move. Hold a low diagonal line with an open lead hand. She goes perfectly still before slipping past an opponent. The magenta tip of her ponytail whips through last and marks the side she left. At full pressure only the tip flicks. After a win she checks the room for witnesses.
@@ -188,9 +190,11 @@ Kira treats each bout as a field exercise. Keep her boots firmly planted as she 
 
 **Read:** a broad, low arch. Build the shoulders as one enormous sloping mass, sink the head between the traps, widen the hands and anchor the feet like bridge supports. Leave a clear opening between the arms for a grab. Keep the dark trunks, gold belt and oxblood cape. A cracked stone buckle and two taped palms make the scale personal.
 
-**Motion:** a slow inhale lifts the shoulders, then the whole body settles over the leading foot. A missed grab carries his weight beyond the knee. On a successful grab the fingers close before the opponent moves. At full pressure his belt strains and the cape rises in a draft.
+**Motion.** Titan moves like a 600-pound professional wrestler. A slow inhale lifts his shoulders. He shifts the belt over a bent knee before the free boot moves. Let the cape crest just after his shoulders drop. His stance should show where the weight will go even with the effects hidden.
 
-**Portrait and payoff:** frame a calm, almost bored face above two massive knuckles. After the ground splits under his super, he delicately straightens the buckle.
+In Bunker Buster he turns away and launches backward, hips first. In Seismic Toot he takes his knees up, throws both boots out front and lands on his butt. The waves start at floor contact. Fold the chest, let the cape fly up, then brace on a palm and rock him back onto his feet. Check [both moves in the game](fighter-animation.md#moving-effects-and-reactions).
+
+**Portrait and payoff.** Frame a calm, almost bored face above two massive knuckles. For The Big One he hits a double biceps pose, drives his fists together and sinks low. His chest opens as the shockwave spreads.
 
 ### Later roster study
 
