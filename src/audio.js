@@ -11,7 +11,7 @@
   let ctx = null;
   let master, comp, clipper, sfxBus, musicBus, revIn, rawAn, postAn;
   let noiseBuf = null, pulseWave = null, pulseWide = null, crunchCurve = null;
-  let muted = false;
+  let muted = true;
   let lastUnlock = 0;
   const MASTER_VOL = 0.8;
 
@@ -24,7 +24,7 @@
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   function ok() {
-    if (!ctx || ctx.state === 'closed') return false;
+    if (muted || !ctx || ctx.state === 'closed') return false;
     // While suspended, sounds would queue up and burst on resume; only allow
     // them in the moment right after an unlock gesture.
     return ctx.state === 'running' || (performance.now() - lastUnlock < 400);
@@ -1004,7 +1004,7 @@
   // ---------------------------------------------------------------- public API
   FF.audio = {
     unlock() {
-      if (!AC) return;
+      if (muted || !AC) return;
       try {
         lastUnlock = performance.now();
         if (!ctx) { build(); syncMusic(); }
@@ -1041,15 +1041,16 @@
       } catch (e) { /* */ }
     },
     isMuted() { return muted; },
+    needsGesture() { return !muted && ctx?.state === 'suspended'; },
     cancelSpeech() {
       try { window.speechSynthesis?.cancel(); } catch (e) { /* */ }
     },
     say(text, { interrupt = true } = {}) {
+      if (muted || !text) return;
       try {
         const ss = window.speechSynthesis;
         if (!ss || !window.SpeechSynthesisUtterance) return;
         if (interrupt) ss.cancel();
-        if (muted || !text) return;
         if (!voice) findVoice();
         const u = new SpeechSynthesisUtterance(String(text));
         if (voice) u.voice = voice;

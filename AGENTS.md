@@ -10,6 +10,8 @@ Never ship subpar work to check a box. If a local fix leaves the experience poor
 
 ## Judge the result like a player
 
+Keep game launches, previews, recordings and automated tests silent by default. This includes music, effects and the announcer. Measure audio through a silent output and intercept speech during tests. Only enable audible playback when explicitly requested. Leave system volume and mute settings untouched.
+
 - Define success in observable terms before implementation. Use the approved art, design direction and best existing gameplay as references. Identify what would make you reject your own work.
 - Play the affected sequence at normal speed, through ordinary controls, at the sizes players use. Check the surrounding transitions and what happens when the player interrupts, misses or retries. Use automated tests to catch regressions. Evaluate feel, clarity, craft and fun directly.
 - Hold animation to the quality of the approved character art throughout motion. Check silhouette, anatomy, joint continuity, balance, planted feet, contact, timing, follow-through and recovery. Watch the full loop at speed, inspect problem frames and verify both facing directions in context. Reject visible seams, sliding, unintended shape changes and mechanical movement.

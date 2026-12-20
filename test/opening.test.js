@@ -21,8 +21,22 @@ function loadGame() {
   for (const filename of ['sim.js', 'cpu.js', 'audio.js', 'fx.js', 'main.js']) {
     vm.runInContext(readFileSync(join(__dirname, '../src', filename), 'utf8'), context, { filename });
   }
-  return { ...win.FF, blur: listeners.get('blur'), spoken };
+  return { ...win.FF, blur: listeners.get('blur'), keydown: listeners.get('keydown'), spoken };
 }
+
+test('ordinary input stays silent until M enables sound for this game only', () => {
+  const { audio, keydown, spoken } = loadGame();
+  keydown({ code: 'KeyF' });
+  audio.say('Round one');
+  assert.equal(audio.isMuted(), true);
+  assert.deepEqual(spoken, []);
+  keydown({ code: 'KeyM' });
+  audio.say('Fight');
+  assert.deepEqual(spoken, ['Fight']);
+  assert.equal(loadGame().audio.isMuted(), true, 'a fresh game starts muted');
+  keydown({ code: 'KeyM' });
+  assert.deepEqual(spoken, [], 'muting cancels outstanding speech');
+});
 
 test('offline blur discards Rex’s queued opening special', () => {
   const { game, sim, blur } = loadGame();
@@ -39,7 +53,8 @@ test('offline blur discards Rex’s queued opening special', () => {
 
 for (const press of [95, 98]) {
   test('Super pressed on tick ' + press + ' queues its announcement behind Fight', () => {
-    const { game, sim, fx, spoken } = loadGame();
+    const { game, sim, fx, audio, spoken } = loadGame();
+    audio.setMuted(false);
     game.startFight(0, 1, 0);
     game.setScreen('fight');
     const S = game.S;

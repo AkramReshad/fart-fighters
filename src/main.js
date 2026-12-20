@@ -134,7 +134,7 @@
     }
     keys.add(e.code);
     if (screen === 'fight' && !paused) observeInputs();
-    if (e.code === 'KeyM' && !rawKey) { AU().setMuted(!AU().isMuted()); toast(AU().isMuted() ? 'SOUND OFF' : 'SOUND ON'); return; }
+    if (e.code === 'KeyM' && !rawKey) { toggleSound(); return; }
     if (rawKey && rawKey(e)) return;
     const n = NAV[e.code]; if (n) navQ.push({ a: n[0], pl: n[1], st: !!n[2] });
   });
@@ -170,6 +170,7 @@
   }
   canvas.addEventListener('pointermove', function (e) { mouse = toGame(e); mouseDirty = true; });
   canvas.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
     AU().unlock(); mouse = toGame(e);
     for (let i = hot.length - 1; i >= 0; i--) { const h = hot[i]; if (mouse.x >= h.x && mouse.x <= h.x + h.w && mouse.y >= h.y && mouse.y <= h.y + h.h) { h.fn(); return; } }
   });
@@ -182,6 +183,13 @@
   let net = { conn: null, ls: null, local: 0, state: 'menu', code: '', err: '', typed: '', remotePick: -1, rematch: [false, false], rtt: 0, delay: 3 };
   let toastMsg = null;
   function toast(s) { toastMsg = { s: s, t: 90 }; }
+  function toggleSound() {
+    const audio = AU();
+    audio.setMuted(!audio.isMuted());
+    if (!audio.isMuted()) audio.unlock();
+    if (audio.needsGesture?.()) toastMsg = null;
+    else toast(audio.isMuted() ? 'SOUND OFF' : 'SOUND ON');
+  }
   const LEVELS = ['EASY', 'NORMAL', 'HARD'];
   const online = () => mode === 'online';
   const stages = () => FF.stages && FF.stages.length ? FF.stages : [{ name: 'TRAINING HALL', draw(c) { c.fillStyle = '#332244'; c.fillRect(-40, -40, W + 80, H + 80); c.fillStyle = '#221133'; c.fillRect(-40, 552, W + 80, 300); } }];
@@ -330,6 +338,18 @@
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
   const touching = () => !!(FF.touch && FF.touch.on); // on-screen pad showing: don't talk about keys
+  const SOUND_PROMPT = 'TAP OR PRESS AN ARROW KEY FOR SOUND';
+  function soundControl(x, y, selected = false) {
+    const muted = AU().isMuted(), waiting = AU().needsGesture?.(), origin = screen, wasPaused = paused;
+    if (selected) { ctx.fillStyle = GAS; ctx.fillRect(x - 108, y - 30, 216, 60); }
+    else panel(x - 108, y - 30, 216, 60);
+    frame(x - 108, y - 30, 216, 60, selected ? INK : muted ? DIM : GAS);
+    txt(ctx, waiting ? 'TAP HERE' : muted ? 'SOUND OFF' : 'SOUND ON', x, y + 9, 26, selected ? INK : muted ? BONE : GAS, 'center', selected ? null : INK);
+    hotspot(x - 108, y - 36, 216, 72, () => {
+      // A tap to resume a blocked context already called unlock on pointerdown.
+      if (!waiting && screen === origin && paused === wasPaused) toggleSound();
+    });
+  }
   function hint(s, y) { if (!touching()) txt(ctx, s, 640, y || 708, 26, GREY, 'center'); }
 
   // ---------- TITLE ----------
@@ -362,16 +382,22 @@
     endSprites();
     drawLogo(652, 183);
     txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 363, 26, fx.GRAD.gas, 'center');
-    const items = titleItems();
+    const items = titleItems(), sound = items.length, count = sound + 1;
     for (const n of navQ) {
-      if (n.a === 'up') { titleSel = (titleSel + items.length - 1) % items.length; AU().sfx('select'); }
-      else if (n.a === 'down') { titleSel = (titleSel + 1) % items.length; AU().sfx('select'); }
-      else if (n.a === 'ok') titlePick(titleSel);
+      if (n.a === 'up') { titleSel = (titleSel + count - 1) % count; AU().sfx('select'); }
+      else if (n.a === 'down') { titleSel = (titleSel + 1) % count; AU().sfx('select'); }
+      else if (n.a === 'ok') {
+        if (titleSel === sound) toggleSound();
+        else titlePick(titleSel);
+        break;
+      }
       else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
     menuList(items, 640, 432, 54, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
-    txt(ctx, TITLE_HELP[titleSel], 640, 675, 18, GAS, 'center');
+    if (screen === 'title') soundControl(1140, 63, titleSel === sound);
+    const help = titleSel === sound ? 'TOGGLE MUSIC, EFFECTS AND VOICE' : TITLE_HELP[titleSel];
+    txt(ctx, AU().needsGesture?.() ? SOUND_PROMPT : help, 640, 675, 18, GAS, 'center');
     hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND');
   }
 
@@ -885,7 +911,7 @@
     ctx = mainCtx;
     if (toastMsg && !(toastMsg.t < 12 && (toastMsg.t & 1))) { const w = FF.font.width(toastMsg.s, 1) + 48; panel(640 - w / 2, 111, w, 45, 0.9); frame(snap(640 - w / 2), 111, snap(w), 45, GAS); txt(ctx, toastMsg.s, 640, 144, 26, GAS, 'center'); }
     mouseDirty = false;
-    if (AU().isMuted()) txt(ctx, 'SOUND OFF (M)', 640, 21, 18, DIM, 'center');
+    if (screen === 'fight' && paused && touching()) soundControl(640, 654);
     if (!detailedFrame) arcadePalette();
   }
   function loop(now) {

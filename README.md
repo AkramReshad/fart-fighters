@@ -7,6 +7,8 @@ Fifteen fighters, three stages, a CPU opponent with three difficulty levels, and
 
 Open `index.html` in Chrome, Edge or Firefox. That one file is the whole game.
 
+Each launch starts silent. Press **M** or select **Sound Off** on the title screen to enable music, effects and the announcer. On a gamepad, press Up from **VS CPU** and confirm. If your browser asks for a tap or a keypress, tap the sound button or press a direction key. On a phone, you can also toggle sound from the pause menu.
+
 Choose **Rex Training** to start on Bean Street, or open [the training match](index.html#bean-street) directly. The red gloves are yours. Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset, and **P** for moves. On phones, tap the controls under the health bars.
 
 Try Punch, Punch, Kick as each hit connects. Hold forward and kick for an overhead, hold down and kick for a sweep, or press Punch and Kick together to grab or escape. Double-tap away for a backdash.

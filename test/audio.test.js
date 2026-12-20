@@ -11,26 +11,54 @@ const check = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if
   execFileSync(process.execPath, ['--check', FILE]);
   check(true, 'node --check');
 
-  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto('about:blank');
 
-  // Before script / before unlock: everything must be a no-op.
-  await page.evaluate(() => { window.FF = {}; });
-  await page.addScriptTag({ path: FILE });
+  // Measure the pre-output graph and intercept speech before it reaches the OS.
+  await page.evaluate(() => {
+    window.FF = {};
+    window.claude = { hot: { ready() {} } }; // Install input handlers without starting the game loop.
+    const canvas = document.createElement('canvas');
+    canvas.id = 'game';
+    document.body.append(canvas);
+    window.AudioContext = class extends AudioContext {
+      get destination() { return this.silentOutput ||= this.createMediaStreamDestination(); }
+    };
+    window.spoken = [];
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      speak: u => window.spoken.push(u.text),
+      cancel: () => { window.spoken.length = 0; },
+      getVoices: () => []
+    } });
+  });
+  for (const name of ['sim.js', 'audio.js', 'fx.js', 'main.js']) {
+    await page.addScriptTag({ path: path.join(__dirname, '..', 'src', name) });
+  }
   const pre = await page.evaluate(() => {
     const A = FF.audio;
-    A.sfx('hit', { p: 10 }); A.fart(3); A.music('fight'); A.setMuted(false); A.say('x');
-    return typeof A.unlock === 'function' && A.isMuted() === false && A._peek().peak === 0;
+    A.unlock(); A.sfx('hit', { p: 10 }); A.fart(3); A.music('fight'); A.say('x');
+    return A.isMuted() && A._ctx === null && window.spoken.length === 0;
   });
-  check(pre, 'calls before unlock are safe no-ops');
+  check(pre, 'startup and ordinary input leave the audio device and voice off');
 
-  await page.evaluate(() => { FF.audio.unlock(); FF.audio.unlock(); FF.audio.music(null); });
-  await page.waitForFunction(() => FF.audio._ctx && FF.audio._ctx.state === 'running', null, { timeout: 5000 });
-  check(true, 'AudioContext running after unlock');
+  await page.keyboard.press('m');
+  await page.waitForFunction(() => FF.audio._ctx?.state === 'running' && FF.audio.currentTrack() === 'fight', null, { timeout: 5000 });
+  check(true, 'a single M press starts the pending track');
+  const blocked = await page.evaluate(async () => {
+    const audio = FF.audio;
+    await audio._ctx.suspend();
+    const waiting = audio.needsGesture();
+    audio.unlock();
+    return waiting;
+  });
+  await page.waitForFunction(() => FF.audio._ctx.state === 'running' && !FF.audio.needsGesture(), null, { timeout: 5000 });
+  check(blocked, 'a suspended context asks for input only until playback starts');
+  await page.evaluate(() => FF.audio.music(null));
+  await page.waitForTimeout(500);
 
   // Measure a sound alone: sample levels every 10ms for `ms`.
   async function measure(code, ms) {
@@ -118,8 +146,8 @@ const check = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if
   });
   check(stopRes.cur === null && stopRes.rms < 0.002, `music(null) stops (rms ${stopRes.rms.toFixed(4)})`);
 
-  await page.evaluate(() => FF.audio.say('Round one. Fight!'));
-  await page.waitForTimeout(300);
+  const line = await page.evaluate(() => { FF.audio.say('Round one. Fight!'); return window.spoken[0]; });
+  check(line === 'Round one. Fight!', 'announcer queues the requested line');
 
   // No AudioContext at all: everything is a no-op.
   const page2 = await browser.newPage();
@@ -128,7 +156,7 @@ const check = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if
   await page2.evaluate(() => { delete window.AudioContext; delete window.webkitAudioContext; window.AudioContext = undefined; window.FF = {}; });
   await page2.addScriptTag({ path: FILE });
   const noAC = await page2.evaluate(() => {
-    try { const A = FF.audio; A.unlock(); A.sfx('hit'); A.fart(6); A.fart(1, { jet: 1 }); A.music('fight');
+    try { const A = FF.audio; A.setMuted(false); A.unlock(); A.sfx('hit'); A.fart(6); A.fart(1, { jet: 1 }); A.music('fight');
       A.setMuted(true); A.isMuted(); A.say('hi'); A._peek(); return true; } catch (e) { return String(e); }
   });
   check(noAC === true, 'no AudioContext: all methods no-op');
