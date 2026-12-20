@@ -4,14 +4,8 @@
 // * Who sees them: shown at start on devices whose primary pointer is a finger ((hover:none) and (pointer:coarse)),
 //   and on any device the moment the screen is touched. A real (trusted) key press hides them again, so a
 //   touch-screen laptop played on the keyboard gets its full-size game back. ?touch=1 / ?touch=0 forces it.
-// * Layout: one function, two layouts:
-//     OVER  (held sideways): the game fills the screen. The D-pad and the four buttons float, see-through, over its
-//           lower corners (spilling into any side margin first) and stop just above the fart-o-meters; PAUSE and
-//           FULL SCREEN sit in the side margins when they fit, otherwise just under the health bars. They brighten
-//           while pressed. The floating pad and buttons only exist while a fight is running: on menus, the pause
-//           screen and results they disappear so everything underneath can be tapped directly.
-//     BELOW (held upright): the game sits at the top at full width and the controls get the band underneath it.
-//           Portrait is fully playable (no "rotate your phone" wall), with a small hint that sideways is bigger.
+// * Layout: the game and controls share a landscape cabinet. On an upright touch device, the cabinet rotates as
+//   a unit. The D-pad and action buttons float at the lower corners during a fight; menus use tappable hotspots.
 // * Controls are DOM elements over/beside the canvas, not canvas drawing: the 427x240 canvas is dithered every frame
 //   and has no room to spare. All positions come from that one layout pass on resize, so there is no per-frame
 //   layout work; the per-frame poll only reads game state and touches the DOM when something changed.
@@ -19,15 +13,11 @@
 //   lands in the D-pad zone keeps steering the D-pad until it lifts (8 directions by angle, a small dead centre,
 //   so down+back and up+forward work); a finger in the button zone presses the nearest button and can slide
 //   between buttons. Each changed combination goes to the same input queue as keyboard and gamepad.
-// * Menus: the canvas was already tappable (hotspots). On top of that the pad steers menus like a gamepad
-//   (D-pad = arrows, PUNCH/KICK = OK, FART = back) and PAUSE/BACK covers the screens that had no tap target for
-//   going back (character select, online lobby). These are sent to the game as synthetic key events, the same
-//   path the keyboard uses, so main.js needs no new plumbing.
 // * Room codes: an on-screen pixel keypad with only the 31 characters room codes can contain, plus DEL and JOIN.
 //   A real <input> would bring up the phone keyboard, which covers most of a sideways phone, re-zooms/scrolls iOS
 //   Safari, autocorrects, can't be opened without a tap (invite links open this screen on their own) and offers
 //   letters the codes never use (I, L, O, 0, 1).
-// * Full screen: a button where the Fullscreen API exists (Android, iPad); it also tries to lock landscape.
+// * Full screen: a button where the Fullscreen API exists (Android, iPad).
 //   iPhone Safari has no Fullscreen API: there the button explains "Share > Add to Home Screen" instead (the page
 //   declares itself a home-screen web app, which opens without browser bars). Hidden inside the claude.ai iframe.
 // * Look: chunky pixel art in the game's palette: ink outlines, notched corners, flat bevel bands, the game's own
@@ -38,17 +28,29 @@
   const LW = 427, LH = 240;
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
   const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const root = document.getElementById('tc');
-  if (!root) { FF.touch = { peek: () => 0, onInput() {}, on: false }; return; }
-  const body = document.body, stageEl = document.getElementById('stage');
+  const body = document.body, cabinet = document.getElementById('cabinet'), stageEl = document.getElementById('stage');
+  const qs = new URLSearchParams(location.search), force = qs.get('touch');
+  const coarse = window.matchMedia('(hover: none) and (pointer: coarse)');
+  const upright = window.matchMedia('(orientation: portrait)');
+  const mobileDevice = coarse.matches || force === '1';
+  body.classList.toggle('ff-mobile', mobileDevice);
+  const sideways = () => upright.matches && body.classList.contains('ff-mobile');
+
+  function point(e, element) {
+    const r = element.getBoundingClientRect();
+    return sideways()
+      ? { x: e.clientY - r.top, y: r.right - e.clientX }
+      : { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
   const $ = function (id) { return document.getElementById(id); };
-  const dpadEl = $('tc-dpad'), btnsEl = $('tc-btns'), pauseEl = $('tc-pause'), fullEl = $('tc-full'), keysEl = $('tc-keys'), tipEl = $('tc-tip'), hintEl = $('tc-hint');
+  const root = $('tc');
+  if (!root) { FF.touch = { point, peek: () => 0, onInput() {}, on: false }; return; }
+  const dpadEl = $('tc-dpad'), btnsEl = $('tc-btns'), pauseEl = $('tc-pause'), fullEl = $('tc-full'), keysEl = $('tc-keys'), tipEl = $('tc-tip');
   const btnEls = Array.prototype.slice.call(btnsEl.querySelectorAll('.tc-btn'));
   const BTN_BIT = { P: B.P, K: B.K, S: B.S, X: B.X };
   const BTN_TEXT = { P: 'PUNCH', K: 'KICK', S: 'FART', X: 'SUPER' };
   const clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
-  const qs = new URLSearchParams(location.search), force = qs.get('touch');
-  const coarse = window.matchMedia ? window.matchMedia('(hover: none) and (pointer: coarse)') : { matches: false };
   let on = false;
 
   // ---------- pixel helpers: everything is drawn at 1 art pixel per canvas pixel, then CSS-scaled with --u ----------
@@ -96,7 +98,6 @@
     keysEl.appendChild(el); keyEls.push(el);
   }
   const joinKey = keyEls[keyEls.length - 1];
-  const hintLab = label('TURN SIDEWAYS FOR A BIGGER FIGHT', '#8d879a', 'mini'); hintEl.appendChild(hintLab);
   const tipLines = ['NO FULL SCREEN BUTTON HERE.', 'FOR FULL SCREEN ON IPHONE:', 'TAP SHARE, THEN', 'ADD TO HOME SCREEN,', 'AND START IT FROM THERE.'];
   const tipLabs = tipLines.map(function (s, i) { const l = label(s, i === 0 ? GOLD : BONE, 'mini'); tipEl.appendChild(l); return l; });
 
@@ -145,67 +146,46 @@
   probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
     'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
   body.appendChild(probe);
-  function insets() { const s = getComputedStyle(probe); return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; }
+  function insets() {
+    const s = getComputedStyle(probe);
+    const t = parseFloat(s.paddingTop) || 0, r = parseFloat(s.paddingRight) || 0;
+    const b = parseFloat(s.paddingBottom) || 0, l = parseFloat(s.paddingLeft) || 0;
+    return sideways() ? { t: r, r: b, b: l, l: t } : { t, r, b, l };
+  }
   function gameScale(w, h) { let s = Math.max(0.5, Math.min(w / LW, h / LH)); const si = Math.floor(s); if (si >= 2 && si / s > 0.84) s = si; return s; } // same rule as resize() in main.js
   const place = function (el, x, y, w, h) { el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px'; if (w !== undefined) { el.style.width = Math.round(w) + 'px'; el.style.height = Math.round(h) + 'px'; } };
   let L = null; // current layout: rects in CSS px
   function layout() {
     if (!on) { L = null; stageEl.style.margin = ''; return; }
-    const vw = window.innerWidth, vh = window.innerHeight, si = insets(), M = 8;
+    const vw = cabinet.clientWidth, vh = cabinet.clientHeight, si = insets(), M = 8;
     const aw = vw - si.l - si.r, ah = vh - si.t - si.b;
     let D = clamp(Math.round(Math.min(aw, ah) * 0.4), 112, 200);
     const u = Math.max(2, Math.round(D / 44));
     D = Math.round(D / u) * u;
     const Sm = Math.round(clamp(D * 0.3, 36, 54) / u) * u, W2 = Math.round(D * 0.7 / u) * u;
-    // sideways: OVER — the game fills the screen and the controls float see-through over its lower corners.
-    // upright:  BELOW — the game sits at the top and the controls get the band underneath.
-    const over = vw > vh, m = 2;
-    const band = D + Sm + 4 * M, s = over ? gameScale(vw - 2 * m, ah - 2 * m) : gameScale(aw - 2 * M, ah - band - M);
-    // sideways the game also widens to fill the screen (same rule as resize() in main.js); the fight and HUD stay in
-    // the middle 16:9 "core", so that is what the controls are placed against
-    let vpx = over ? clamp(Math.floor((vw - 2 * m) / s), LW, 561) : LW; if ((vpx - LW) % 2) vpx--;
-    const gw = Math.floor(vpx * s), gh = Math.floor(LH * s), side = over, coreW = LW * s, coreL = (vw - coreW) / 2;
+    const m = 2, s = gameScale(vw - 2 * m, ah - 2 * m);
+    // The HUD and fight stay in the 16:9 core even when the scenery extends to either side.
+    const gh = Math.floor(LH * s), coreW = LW * s, coreL = (vw - coreW) / 2;
     root.style.setProperty('--u', u + 'px');
-    root.classList.toggle('tc-over', over); root.classList.toggle('tc-below', !over);
-    L = { side: side, over: over, D: D, u: u, vw: vw, vh: vh };
-    let dx, by, bx, gameTop, keys, SW = W2;
-    if (over) {
-      // game at the top when there is spare height (tablets), otherwise it simply fills the height (phones).
-      // Left and right it runs edge to edge, under the notch: only scenery lives out there.
-      stageEl.style.margin = (si.t + m) + 'px ' + m + 'px ' + Math.max(si.b + m, vh - si.t - m - gh) + 'px ' + m + 'px';
-      gameTop = si.t + m;
-      const gameBottom = gameTop + gh, byBottom = vh - si.b - M - D;
-      dx = si.l + M; bx = vw - si.r - M - D;
-      // mostly below the game: sit at the bottom edge. Over the game: stop just above the fart-o-meters.
-      by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
-      // PAUSE/BACK and FULL SCREEN live in the top corners, in the space beside the health bars (shrunk to fit it).
-      // Only when there is no such space (a 16:9 screen) do they drop to just under the bars.
-      const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
-      let sy = si.t + M;
-      if (room >= 48) SW = Math.min(W2, room); else sy = gameTop + gh * 0.165;
-      place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
-      const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
-      L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
-      // Distance into the 1280-unit fighting area covered by either pad.
-      // Tablet controls can sit entirely below the playing field.
-      if (by < gameTop + gh * .86) L.padInset = Math.max(dx + D - coreL, coreL + coreW - bx) * 3 / s;
-      keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M }; keys.h = vh - si.b - M - keys.y;
-      hintEl.style.display = 'none';
-    } else {
-      stageEl.style.margin = (si.t + M) + 'px ' + (si.r + M) + 'px ' + Math.max(0, vh - si.t - M - gh) + 'px ' + (si.l + M) + 'px';
-      gameTop = si.t + M;
-      const bt = gameTop + gh + M, Mb = clamp(Math.round(ah * 0.05), M, 40);
-      dx = si.l + 2 * M; bx = vw - si.r - 2 * M - D; by = Math.max(bt + Sm + 2 * M, vh - si.b - Mb - D);
-      place(fullEl, si.l + 2 * M, bt, W2, Sm); place(pauseEl, vw - si.r - 2 * M - W2, bt, W2, Sm);
-      const zt = bt + Sm + M / 2;
-      L.dz = { x: 0, y: zt, w: vw / 2, h: vh - zt }; L.bz = { x: vw / 2, y: zt, w: vw / 2, h: vh - zt };
-      keys = { x: si.l + M, y: bt + Sm + M, w: aw - 2 * M }; keys.h = vh - si.b - M - keys.y;
-      // portrait: a quiet hint in the free space between the system buttons and the pad
-      const hk = clamp(Math.floor((aw - 4 * M) / hintLab.width), 1, u), hw = hintLab.width * hk, hh = hintLab.height * hk, free = by - (bt + Sm);
-      const showHint = vh > vw && free > hh + 2 * M && hw < aw - 2 * M;
-      hintEl.style.display = showHint ? 'block' : 'none';
-      if (showHint) { sizeLab(hintLab, hk); place(hintEl, (vw - hw) / 2, bt + Sm + (free - hh) / 2); }
-    }
+    L = {};
+    // Use the safe height and let the scenery extend under side cutouts.
+    const gameTop = si.t + m;
+    stageEl.style.margin = gameTop + 'px ' + m + 'px ' + Math.max(si.b + m, vh - gameTop - gh) + 'px ' + m + 'px';
+    const gameBottom = gameTop + gh, byBottom = vh - si.b - M - D;
+    const dx = si.l + M, bx = vw - si.r - M - D;
+    // Keep the controls above the fart-o-meters when they overlap the game.
+    const by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
+    // PAUSE/BACK and FULL SCREEN go beside the health bars or just below them on narrower screens.
+    const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
+    const SW = room >= 48 ? Math.min(W2, room) : W2;
+    const sy = room >= 48 ? si.t + M : gameTop + gh * 0.165;
+    place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
+    const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
+    L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
+    // Distance into the fighting area covered by either pad.
+    if (by < gameTop + gh * .86) L.padInset = Math.max(dx + D - coreL, coreL + coreW - bx) * 3 / s;
+    const keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M };
+    keys.h = vh - si.b - M - keys.y;
     place(dpadEl, dx, by, D, D); place(btnsEl, bx, by, D, D);
     L.dc = { x: dx + D / 2, y: by + D / 2, r: D / 2 };
     // D-pad canvas: one art pixel per u CSS px
@@ -249,13 +229,14 @@
   let fixTimer = 0;
   function relayout() { layout(); clearTimeout(fixTimer); fixTimer = setTimeout(function () { layout(); window.dispatchEvent(new Event('resize')); }, 350); }
   window.addEventListener('resize', function (e) { if (e.isTrusted) layout(); }); // registered before main.js, so main's resize() sees the new margins
-  window.addEventListener('orientationchange', relayout);
+  upright.addEventListener('change', function () { releaseAll(); relayout(); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { if (on) { clearTimeout(fixTimer); fixTimer = setTimeout(function () { layout(); window.dispatchEvent(new Event('resize')); }, 120); } });
 
   function setOn(v) {
     v = !!v;
     if (v === on) return;
     on = v;
+    body.classList.toggle('ff-mobile', mobileDevice || on);
     body.classList.toggle('ff-touch', on);
     if (!on) releaseAll();
     layout();
@@ -273,7 +254,7 @@
 
   // ---------- fingers ----------
   const fingers = new Map(); // identifier -> { z: 'dpad'|'btn'|'key'|'sys', b: bits, el }
-  let dirBits = 0, cur = 0, notify, uiMode = 'play', idle = false;
+  let dirBits = 0, cur = 0, notify, uiMode = 'play', idle = true;
   const inside = function (r, x, y) { return r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; };
   function dpadBits(x, y) {
     const dx = x - L.dc.x, dy = y - L.dc.y, d = Math.hypot(dx, dy);
@@ -290,9 +271,10 @@
     const el = t.target && t.target.closest ? t.target.closest('.tc-key,.tc-sys') : null;
     if (el && el.classList.contains('tc-key') && uiMode === 'join') return { z: 'key', el: el, b: 0 };
     if (el && el.classList.contains('tc-sys') && el.style.display !== 'none') return { z: 'sys', el: el, b: 0 };
-    if (!L || uiMode !== 'play' || (L.over && idle)) return null;
-    if (inside(L.dz, t.clientX, t.clientY)) return { z: 'dpad', b: dpadBits(t.clientX, t.clientY) };
-    if (inside(L.bz, t.clientX, t.clientY)) return { z: 'btn', b: btnBits(t.clientX, t.clientY) };
+    if (!L || uiMode !== 'play' || !inFight()) return null;
+    const { x, y } = point(t, cabinet);
+    if (inside(L.dz, x, y)) return { z: 'dpad', b: dpadBits(x, y) };
+    if (inside(L.bz, x, y)) return { z: 'btn', b: btnBits(x, y) };
     return null;
   }
   function onStart(e) {
@@ -313,8 +295,10 @@
     let ch = false;
     for (const t of e.changedTouches) {
       const f = fingers.get(t.identifier); if (!f) continue;
-      if (f.z === 'dpad') { f.b = dpadBits(t.clientX, t.clientY); ch = true; }
-      else if (f.z === 'btn') { f.b = btnBits(t.clientX, t.clientY); ch = true; }
+      if (f.z !== 'dpad' && f.z !== 'btn') continue;
+      const { x, y } = point(t, cabinet);
+      f.b = f.z === 'dpad' ? dpadBits(x, y) : btnBits(x, y);
+      ch = true;
     }
     if (ch) update();
   }
@@ -344,17 +328,11 @@
   function update() {
     let all = 0, d = 0;
     fingers.forEach(function (f) { all |= f.b; if (f.z === 'dpad') d |= f.b; });
-    const edge = all & ~cur, changed = all !== cur;
+    const changed = all !== cur;
     cur = all;
     if (changed && inFight()) notify?.();
     if (d !== dirBits) { dirBits = d; drawDpad(d); dpadEl.classList.toggle('on', !!d); }
     for (const el of btnEls) el.classList.toggle('on', !!(all & BTN_BIT[el.dataset.b]));
-    // menus (and the pause menu): the pad works like a gamepad
-    if (edge && !inFight() && uiMode === 'play') {
-      if (edge & B.U) key('ArrowUp'); if (edge & B.D) key('ArrowDown');
-      if (edge & B.L) key('ArrowLeft'); if (edge & B.R) key('ArrowRight');
-      if (edge & (B.P | B.K)) key('Space', ' '); if (edge & B.S) key('KeyG', 'g');
-    }
   }
   function pressPause() { const G = game(); if (G.screen === 'fight') key('KeyP', 'p'); else key('Escape'); }
   function pressKey(k) {
@@ -374,8 +352,7 @@
       const de = document.documentElement, req = de.requestFullscreen || de.webkitRequestFullscreen;
       try {
         const p = req.call(de, { navigationUI: 'hide' });
-        const lock = function () { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(function () {}); } catch (e) {} };
-        if (p && p.then) p.then(lock, function () {}); else lock();
+        if (p && p.catch) p.catch(function () {});
       } catch (e) {}
     } else if (fullMode === 'tip') {
       tipEl.style.display = 'flex'; clearTimeout(tipTimer); tipTimer = setTimeout(function () { tipEl.style.display = 'none'; }, 6000);
@@ -393,9 +370,8 @@
     const mode = G.screen === 'online' && n.state === 'join' ? 'join' : 'play';
     if (mode !== uiMode) { uiMode = mode; releaseAll(); }
     setOnce('ui', mode, function (m) { root.classList.toggle('tc-join', m === 'join'); });
-    // floating (OVER) pad and buttons only exist while the fight is running, so menus underneath can be tapped directly
-    const nowIdle = !(G.screen === 'fight' && !G.paused);
-    if (nowIdle !== idle) { idle = nowIdle; if (L && L.over) releaseAll(); }
+    const nowIdle = !inFight();
+    if (nowIdle !== idle) { idle = nowIdle; releaseAll(); }
     setOnce('idle', idle, function (v) { root.classList.toggle('tc-idle', v); });
     const sys = G.screen === 'fight' ? 'pause' : (G.screen === 'title' || G.screen === 'vs' || G.screen === 'result' || !G.screen) ? 'none' : 'back';
     setOnce('sys', sys, function (v) {
@@ -422,6 +398,7 @@
   setOn(force === '1' || (force !== '0' && coarse.matches));
   requestAnimationFrame(poll);
   FF.touch = {
+    point,
     onInput(fn) { notify = fn; },
     peek: function () { return on ? cur : 0; },
     get on() { return on; },

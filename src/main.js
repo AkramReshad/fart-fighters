@@ -29,10 +29,10 @@
     txt(mainCtx, startup, 640, 360, 26, GAS, 'center');
   }
   function resize() {
-    const box = canvas.parentElement.parentElement.getBoundingClientRect();
-    let s = Math.max(0.5, Math.min(box.width / LW, box.height / LH));
+    const box = canvas.parentElement.parentElement;
+    let s = Math.max(0.5, Math.min(box.clientWidth / LW, box.clientHeight / LH));
     const si = Math.floor(s); if (si >= 2 && si / s > 0.84) s = si;
-    let vw = Math.max(LW, Math.min(MAXW, Math.floor(box.width / s))); if ((vw - LW) % 2) vw--;
+    let vw = Math.max(LW, Math.min(MAXW, Math.floor(box.clientWidth / s))); if ((vw - LW) % 2) vw--;
     if (vw !== VW) { VW = vw; OX = (VW - LW) / 2; canvas.width = VW * (detailedFrame ? PX : 1); layer.width = VW; view.x0 = -OX * PX; view.w = VW * PX; }
     canvas.style.width = Math.floor(VW * s) + 'px'; canvas.style.height = Math.floor(LH * s) + 'px';
     canvas.parentElement.style.setProperty('--px', s + 'px');
@@ -164,7 +164,10 @@
   }
   // mouse
   let hot = [], mouse = { x: -1, y: -1 }, mouseDirty = false;
-  function toGame(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * (VW * PX) + view.x0, y: (e.clientY - r.top) / r.height * (LH * PX) }; }
+  function toGame(e) {
+    const { x, y } = FF.touch.point(e, canvas);
+    return { x: x / canvas.clientWidth * view.w + view.x0, y: y / canvas.clientHeight * H };
+  }
   canvas.addEventListener('pointermove', function (e) { mouse = toGame(e); mouseDirty = true; });
   canvas.addEventListener('pointerdown', function (e) {
     AU().unlock(); mouse = toGame(e);

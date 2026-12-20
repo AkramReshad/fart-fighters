@@ -21,42 +21,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     p.cdp = await ctx.newCDPSession(p);
     return p;
   }
-  // game units (1280x720) -> page coords
-  const at = (p, x, y) => p.evaluate(([x, y]) => { const r = document.getElementById('game').getBoundingClientRect(), v = FF.game.view; return { x: r.left + (x - v.x0) / v.w * r.width, y: r.top + y / 720 * r.height }; }, [x, y]);
+  // Map game coordinates through the rendered rectangle, including the upright phone's quarter-turn.
+  const at = (p, x, y) => p.evaluate(([x, y]) => {
+    const r = document.getElementById('game').getBoundingClientRect(), v = FF.game.view;
+    const u = (x - v.x0) / v.w, t = y / 720;
+    return r.height > r.width
+      ? { x: r.right - t * r.width, y: r.top + u * r.height }
+      : { x: r.left + u * r.width, y: r.top + t * r.height };
+  }, [x, y]);
   const tapGame = async (p, x, y) => { const c = await at(p, x, y); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(150); };
   const box = async (p, sel) => { const b = await p.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const tapEl = async (p, sel) => { const c = await box(p, sel); await p.touchscreen.tap(c.x, c.y); await p.waitForTimeout(120); };
-  const touches = (p, type, pts) => p.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((t) => ({ x: t.x, y: t.y, id: t.id, radiusX: 8, radiusY: 8, force: 1 })) });
+  const touches = async (p, type, pts) => {
+    const points = await p.evaluate((pts) => {
+      const r = document.getElementById('cabinet').getBoundingClientRect();
+      return pts.map(({ id, x, y }) => r.height > r.width
+        ? { id, x: r.right - y, y: r.top + x }
+        : { id, x: r.left + x, y: r.top + y });
+    }, pts);
+    return p.cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: points.map((t) => ({ ...t, radiusX: 8, radiusY: 8, force: 1 }))
+    });
+  };
   const st = (p) => p.evaluate(() => ({ screen: FF.game.screen, paused: FF.game.paused, net: FF.game.net.state, typed: FF.game.net.typed, phase: FF.game.S && FF.game.S.phase }));
   const shot = (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
-  // every visible control must be inside the viewport. Held upright nothing may overlap the game; held sideways the
-  // controls float over the game but must stay off the health bars, the timer and the fart-o-meters.
-  async function geometry(p, tag) {
-    const g = await p.evaluate(() => {
-      const vw = innerWidth, vh = innerHeight, c = document.getElementById('game').getBoundingClientRect(), out = [], over = [], hud = [];
-      const v = FF.game.view, gx = (x) => c.left + (x - v.x0) / v.w * c.width;
-      const L = (x0, y0, x1, y1) => ({ left: gx(x0), top: c.top + y0 / 720 * c.height, right: gx(x1), bottom: c.top + y1 / 720 * c.height });
-      const HUD = [L(90, 33, 570, 69), L(710, 33, 1190, 69), L(592, 27, 688, 93), L(90, 672, 402, 699), L(878, 672, 1190, 699)];
+  // Controls stay inside the viewport and clear of the HUD, including when the whole game opens sideways.
+  async function geometry(p, tag, upright) {
+    const g = await p.evaluate((upright) => {
+      const vw = innerWidth, vh = innerHeight, c = document.getElementById('game').getBoundingClientRect();
+      const v = FF.game.view, out = [], hud = [];
+      const corner = (x, y) => {
+        const u = (x - v.x0) / v.w, t = y / 720;
+        return upright ? [c.right - t * c.width, c.top + u * c.height] : [c.left + u * c.width, c.top + t * c.height];
+      };
+      const bounds = (x0, y0, x1, y1) => {
+        const [x, y] = corner(x0, y0), [a, b] = corner(x1, y1);
+        return { left: Math.min(x, a), top: y, right: Math.max(x, a), bottom: b };
+      };
+      const HUD = [bounds(90, 33, 570, 69), bounds(710, 33, 1190, 69), bounds(592, 27, 688, 93), bounds(90, 672, 402, 699), bounds(878, 672, 1190, 699)];
       const hit = (r, q) => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
-      for (const el of document.querySelectorAll('#tc-dpad, #tc-btns, #tc-pause, #tc-full, #tc-hint, #tc-keys')) {
+      for (const el of document.querySelectorAll('#tc-dpad, #tc-btns, #tc-pause, #tc-full, #tc-keys')) {
         const r = el.getBoundingClientRect(); if (!r.width || getComputedStyle(el).display === 'none') continue;
         if (r.left < 0 || r.top < 0 || r.right > vw + 0.5 || r.bottom > vh + 0.5) out.push(el.id);
-        if (el.id !== 'tc-keys' && hit(r, c)) over.push(el.id);
         if (el.id !== 'tc-keys' && HUD.some((q) => hit(r, q))) hud.push(el.id);
       }
-      return { out, over, hud, floating: FF.touch.rects.over, game: [Math.round(c.width), Math.round(c.height)], vw, vh };
-    });
-    check(!g.out.length, tag + ': controls inside the ' + g.vw + 'x' + g.vh + ' viewport ' + (g.out.length ? g.out.join(',') : ''));
-    if (g.floating) check(!g.hud.length, tag + ': floating controls stay off the health bars, timer and meters (game ' + g.game.join('x') + ') ' + g.hud.join(','));
-    else check(!g.over.length, tag + ': no control covers the game (band below, game ' + g.game.join('x') + ') ' + g.over.join(','));
+      return { out, hud, rotated: c.height > c.width, vw, vh };
+    }, upright);
+    check(g.rotated === upright, tag + ': landscape game ' + (upright ? 'rotates to fit an upright device' : 'fills a sideways device'));
+    check(!g.out.length, tag + ': controls inside the ' + g.vw + 'x' + g.vh + ' viewport ' + g.out.join(','));
+    check(!g.hud.length, tag + ': floating controls stay off the health bars, timer and meters ' + g.hud.join(','));
   }
 
   // ---------- a full touch-only CPU run on one device ----------
   async function cpuRun(dev, tag) {
     console.log('\n[' + tag + ']');
     const ctx = await browser.newContext({ ...dev }); const p = await open(ctx, tag);
+    const upright = dev.viewport.height > dev.viewport.width;
     check(await p.evaluate(() => FF.touch.on && getComputedStyle(document.getElementById('tc')).display !== 'none'), 'touch controls shown on a touch device');
-    await geometry(p, tag);
+    await geometry(p, tag, upright);
     await shot(p, tag + '_title');
     // title -> VS CPU
     await tapGame(p, 640, 420);
@@ -73,7 +95,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForFunction(() => FF.game.screen === 'vs', null, { timeout: 3000 });
     check(await p.evaluate(() => FF.game.S.f[0].ch === 1 && FF.game.S.f[1].ch === 2), 'BACK undid the first pick; picked fighter 1 vs CPU fighter 2 by tapping');
     await p.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 12000 });
-    await geometry(p, tag + ' fight');
+    await geometry(p, tag + ' fight', upright);
     // multi-touch: hold down-back on the D-pad and press PUNCH with another finger
     const R = await p.evaluate(() => FF.touch.rects), c = R.dc, btn = (k) => R.btn.find((b) => b.k === k);
     const dl = { id: 1, x: c.x - c.r * 0.6, y: c.y + c.r * 0.6 }, pu = { id: 2, ...btn('P') };
@@ -96,6 +118,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check(await p.evaluate(() => FF.touch.peek()) === (B.U | B.R), 'lifting the button finger keeps the direction held');
     await touches(p, 'touchEnd', []); await sleep(40);
     check(await p.evaluate(() => [FF.touch.peek(), FF.game.S.f[0].in].join()) === '0,0', 'lifting everything clears the input');
+    if (upright) {
+      await touches(p, 'touchStart', [dl]);
+      await p.waitForFunction(() => FF.touch.peek() === (FF.sim.B.D | FF.sim.B.L));
+      await p.setViewportSize({ width: dev.viewport.height, height: dev.viewport.width });
+      await p.waitForFunction(() => FF.touch.peek() === 0);
+      await geometry(p, tag + ' turned during a held input', false);
+      await touches(p, 'touchEnd', []);
+      await p.setViewportSize(dev.viewport);
+      await p.waitForFunction(() => {
+        const r = document.getElementById('game').getBoundingClientRect();
+        return r.height > r.width;
+      });
+    }
     // super meter is mirrored on the SUPER button
     await p.evaluate(() => { FF.game.S.f[0].mt = 100; }); await p.waitForTimeout(150);
     check(await p.evaluate(() => document.querySelector('.tc-btn[data-b=X]').classList.contains('ready')), 'SUPER button lights up when the meter is full');
@@ -117,7 +152,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await tapGame(p, 640, 351); // JOIN A ROOM
     check((await st(p)).net === 'join', 'tap JOIN A ROOM opens the code screen');
     check(await p.locator('#tc-keys').isVisible() && !(await p.locator('#tc-dpad').isVisible()), 'keypad replaces the fight controls');
-    await geometry(p, tag + ' join');
+    await geometry(p, tag + ' join', upright);
     for (const k of ['Q', 'Z', '7', 'DEL', 'X', 'M']) await tapEl(p, '.tc-key[data-k="' + k + '"]');
     check((await st(p)).typed === 'QZXM', 'code typed on the keypad (with a DEL): ' + (await st(p)).typed);
     await shot(p, tag + '_join');
@@ -177,17 +212,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   console.log('\n[touch-screen laptop]');
   {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true }); const p = await open(ctx, 'laptop');
-    const onNow = () => p.evaluate(() => FF.touch.on);
-    // Chromium's hasTouch emulation reports (pointer: coarse) + (hover: none), unlike a real touch laptop whose primary
-    // pointer is fine; so model "someone was typing" first, then check the touch/keyboard hand-off both ways.
-    const coarse = await p.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches);
-    if (coarse) { await p.keyboard.press('KeyW'); await p.waitForTimeout(100); }
-    check(!(await onNow()), 'hidden while the keyboard is in use' + (coarse ? ' (emulation reports a coarse pointer, so a key press came first)' : ''));
-    await p.touchscreen.tap(640, 10); await p.waitForTimeout(100);
-    check(await onNow(), 'appear on the first touch');
-    await p.keyboard.press('KeyW'); await p.waitForTimeout(100);
-    check(!(await onNow()), 'a real key press puts them away again');
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 900 }, hasTouch: true });
+    // Chromium emulates a coarse primary pointer for hasTouch. Model a laptop with a fine primary pointer.
+    await ctx.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (query) => match(query === '(hover: none) and (pointer: coarse)' ? 'not all' : query);
+    });
+    const p = await open(ctx, 'laptop');
+    const state = () => p.evaluate(() => {
+      const r = document.getElementById('game').getBoundingClientRect();
+      return { touch: FF.touch.on, rotated: r.height > r.width };
+    });
+    const initial = await state();
+    check(!initial.touch && !initial.rotated, 'on opening, the portrait laptop window uses the keyboard layout');
+    await p.touchscreen.tap(350, 10);
+    const tapped = await state();
+    check(tapped.touch && tapped.rotated, 'touch opens the sideways layout in a portrait laptop window');
+    await p.keyboard.press('KeyW');
+    const typed = await state();
+    check(!typed.touch && !typed.rotated, 'keyboard input restores the laptop layout');
     await ctx.close();
   }
 

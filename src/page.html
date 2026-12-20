@@ -19,6 +19,7 @@
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
     padding-block: 8px; box-sizing: border-box;
   }
+  #cabinet { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   #stage { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
   #screen { position: relative; line-height: 0; --px: 3px; box-shadow: 0 0 0 2px #241d30, 0 18px 60px rgba(0,0,0,.6); }
   #game { display: block; max-width: 100%; background: #110011; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; outline: none; }
@@ -37,8 +38,15 @@
   html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body.ff-touch { position: fixed; inset: 0; width: auto; height: auto; padding: 0; touch-action: none; }
   body.ff-touch #note { display: none; }
+  @media (orientation: portrait) {
+    body.ff-mobile #cabinet {
+      position: fixed; top: 0; left: 100%; width: 100dvh; height: 100vw;
+      transform-origin: top left; transform: rotate(90deg);
+    }
+    body.ff-mobile #note { display: none; }
+  }
   #tc { display: none; }
-  body.ff-touch #tc { display: block; position: fixed; inset: 0; z-index: 10; pointer-events: none; --u: 3px; }
+  body.ff-touch #tc { display: block; position: absolute; inset: 0; z-index: 10; pointer-events: none; --u: 3px; }
   #tc > div { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; }
   #tc canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; pointer-events: none; }
   /* chunky arcade buttons: ink outline, one-pixel notched corners, flat light/dark bevel bands */
@@ -64,25 +72,25 @@
   .tc-key-del { --c: #aa3322; --hi: #ff7755; --lo: #661511; }
   .tc-key-join { --c: #bbff33; --hi: #eeffaa; --lo: #77aa11; }
   .tc-key-join.dim { opacity: .4; }
-  #tc-keys, #tc-tip, #tc-hint { display: none; }
-  /* sideways: controls float over the game, see-through until pressed, and only during a fight */
-  #tc.tc-over .tc-btn, #tc.tc-over #tc-dpad { opacity: .58; }
-  #tc.tc-over .tc-btn.on, #tc.tc-over #tc-dpad.on, #tc.tc-over .tc-btn.ready { opacity: .9; }
-  #tc.tc-over .tc-sys { opacity: .72; }
-  #tc.tc-over.tc-idle #tc-dpad, #tc.tc-over.tc-idle #tc-btns { display: none; }
+  #tc-keys, #tc-tip { display: none; }
+  /* Fight controls float over the game and brighten when pressed. */
+  #tc .tc-btn, #tc #tc-dpad { opacity: .58; }
+  #tc .tc-btn.on, #tc #tc-dpad.on, #tc .tc-btn.ready { opacity: .9; }
+  #tc .tc-sys { opacity: .72; }
+  #tc.tc-idle #tc-dpad, #tc.tc-idle #tc-btns { display: none; }
   #tc.tc-join #tc-keys { display: block; }
-  #tc.tc-join #tc-dpad, #tc.tc-join #tc-btns, #tc.tc-join #tc-hint { display: none !important; }
-  #tc #tc-hint { pointer-events: none; }
+  #tc.tc-join #tc-dpad, #tc.tc-join #tc-btns { display: none; }
   #tc #tc-tip { left: 50%; top: 50%; transform: translate(-50%, -50%); flex-direction: column; align-items: center; background: #110011; border: var(--u) solid #bbff33; box-shadow: 0 0 0 var(--u) #110011; z-index: 2; }
 </style>
-<div id="tc" aria-hidden="true">
-  <div id="tc-dpad"></div>
-  <div id="tc-btns"><div class="tc-btn" data-b="P"></div><div class="tc-btn" data-b="K"></div><div class="tc-btn" data-b="S"></div><div class="tc-btn" data-b="X"></div></div>
-  <div id="tc-pause" class="tc-sys"></div>
-  <div id="tc-full" class="tc-sys"></div>
-  <div id="tc-keys"></div>
-  <div id="tc-hint"></div>
-  <div id="tc-tip"></div>
+<div id="cabinet">
+  <div id="tc" class="tc-idle" aria-hidden="true">
+    <div id="tc-dpad"></div>
+    <div id="tc-btns"><div class="tc-btn" data-b="P"></div><div class="tc-btn" data-b="K"></div><div class="tc-btn" data-b="S"></div><div class="tc-btn" data-b="X"></div></div>
+    <div id="tc-pause" class="tc-sys"></div>
+    <div id="tc-full" class="tc-sys"></div>
+    <div id="tc-keys"></div>
+    <div id="tc-tip"></div>
+  </div>
+  <div id="stage"><div id="screen"><canvas id="game" width="427" height="240" tabindex="0" aria-label="Fart Fighters, a fighting game played with the keyboard"></canvas></div></div>
+  <p id="note"><b>WASD</b> + <b>F G H T</b> or <b>arrows</b> + <b>J K L I</b> · <b>P</b> or <b>Enter</b> pauses · click the game first if keys do nothing</p>
 </div>
-<div id="stage"><div id="screen"><canvas id="game" width="427" height="240" tabindex="0" aria-label="Fart Fighters, a fighting game played with the keyboard"></canvas></div></div>
-<p id="note"><b>WASD</b> + <b>F G H T</b> or <b>arrows</b> + <b>J K L I</b> · <b>P</b> or <b>Enter</b> pauses · click the game first if keys do nothing</p>

@@ -41,8 +41,7 @@ At full meter, Queen B calls a swarm from both sides, PU 3000 sucks fighters int
 
 ## Phones and tablets
 
-Open the same page on a phone or tablet and on-screen controls appear: an arrow pad, PUNCH / KICK / FART / SUPER buttons and PAUSE.
-Held sideways, the game fills the whole screen (wide phones see extra scenery at the sides) and the controls float see-through over its lower corners; upright, they sit below it. Room codes are typed on an on-screen keypad.
+On phones and tablets, the game opens in landscape. Hold the device upright and the game and controls turn sideways together. Tap menus directly. During fights, the D-pad and action buttons float over the lower corners, and PAUSE opens the pause menu. Enter room codes on the on-screen keypad.
 
 ## Online
 
