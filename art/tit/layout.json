@@ -1,0 +1,25 @@
+{
+  "density": 1,
+  "sheets": {
+    "idle": { "columns": 3, "cels": [
+      [308.3, 177.4], [312, 182.7], [324.4, 186.1], [326.7, 182.3], [320.8, 184], [311.4, 185.2]
+    ] },
+    "idleDrag": { "columns": 3, "cels": [
+      null, null, null, null, [327.5, 193.8], null
+    ] },
+    "jab": { "columns": 3, "cels": [
+      null, [317, 178.4], [316, 181.2], [317, 180.9], [317, 183.3], null
+    ] },
+    "kick": { "columns": 3, "cels": [
+      null, [316, 189.1], [320, 197.7], null, [319, 192.9], null
+    ] },
+    "kickToe": { "columns": 3, "cels": [
+      [311, 180.9], [311, 185.3], null, null, null, null
+    ] },
+    "kickContact": { "columns": 1, "cels": [[317, 214.4]] },
+    "kickPass": { "columns": 2, "cels": [[317, 206.8], [317, 216.2]] },
+    "kickLand": { "columns": 3, "cels": [
+      [310, 182.9], [311, 184], [314, 183.2], null, null, null
+    ] }
+  }
+}

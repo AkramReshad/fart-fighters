@@ -5,7 +5,7 @@ const { execFileSync } = require('node:child_process');
 const { publish } = require('./fighter-atlas.js');
 
 const root = path.resolve(__dirname, '..');
-const limit = 4096, pad = 2;
+const limit = 4096, pad = 2, alphaCutoff = 64;
 
 function readSheet(file) {
   const pam = execFileSync('dwebp', ['-quiet', file, '-pam', '-o', '-'], { maxBuffer: 128 * 1024 * 1024 });
@@ -16,7 +16,16 @@ function readSheet(file) {
     throw Error(file + ' needs an RGBA image with real transparency');
   }
   const pixels = pam.subarray(start);
-  return { w, h, pixels, visible: (x, y) => pixels[(y * w + x) * 4 + 3] >= 64 };
+  // Some exports include an alpha channel but leave a wash across the sheet.
+  // Diagnose it before we look for gutters, including on single-pose sheets.
+  let minAlpha = 255;
+  for (let i = 3; i < pixels.length && minAlpha >= alphaCutoff; i += 4) {
+    minAlpha = Math.min(minAlpha, pixels[i]);
+  }
+  if (minAlpha >= alphaCutoff) {
+    throw Error(file + ' has no clear background (minimum alpha ' + minAlpha + '). Export a transparent cutout.');
+  }
+  return { w, h, pixels, visible: (x, y) => pixels[(y * w + x) * 4 + 3] >= alphaCutoff };
 }
 
 // A sheet can drift from the requested grid. Prefer an empty gutter near the
