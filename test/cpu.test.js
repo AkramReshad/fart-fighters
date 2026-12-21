@@ -157,26 +157,28 @@ test('Rex withholds the second forward tap if its dash would enter the kick', ()
   assert.equal(result.cpuHp, 100);
 });
 
-function repeatKicks(kickTicks, { roundAt, guardRoll = 0.75 } = {}) {
-  let match = newMatch(0, 0, 0);
+function repeatKicks(kickTicks, {
+  roundAt, guardRoll = 0.75, player = 0, cpu = 0, gap = 200, defaultRoll = 0.10,
+} = {}) {
+  let match = newMatch(player, cpu, 0);
   let tick = 0, rolls = 0;
   const decide = create(1, () => {
     const firstRoll = rolls++ === 0;
-    return firstRoll && kickTicks.includes(tick - 7) ? guardRoll : 0.10;
+    return firstRoll && kickTicks.includes(tick - 7) ? guardRoll : defaultRoll;
   });
   const contacts = [];
   for (; tick <= kickTicks.at(-1) + 8; tick++) {
     if (tick === roundAt) {
       match.phase = 'ko';
       decide(match, 1);
-      match = newMatch(0, 0, 0);
+      match = newMatch(player, cpu, 0);
       match.round = 2;
     }
     match.phase = 'fight';
     const kick = kickTicks.includes(tick);
     if (kick) {
-      match.f[0].x = 540;
-      match.f[1].x = 740;
+      match.f[0].x = 640 - gap / 2;
+      match.f[1].x = 640 + gap / 2;
     }
     rolls = 0;
     step(match, kick ? B.K : 0, decide(match, 1));
@@ -203,6 +205,17 @@ test('Rex can still decline an in-place guard against a repeated kick', () => {
 
 test('Rex forgets the previous round’s repeated kicks', () => {
   assert.deepEqual(repeatKicks([0, 48, 96], { roundAt: 96 }), [[8, 0], [56, 0], [104, 0]]);
+});
+
+test('Normal Viper learns Titan’s 40-tick kick rhythm and forgets it after a longer gap', () => {
+  const config = {
+    player: CH.findIndex(fighter => fighter.id === 'tit'),
+    cpu: CH.findIndex(fighter => fighter.id === 'vip'),
+    gap: 150,
+    defaultRoll: 0.6,
+  };
+  assert.deepEqual(repeatKicks([0, 40, 80], config), [[8, 0], [48, 0], [88, 1]]);
+  assert.deepEqual(repeatKicks([0, 40, 89], config), [[8, 0], [48, 0], [97, 0]]);
 });
 
 const trainingKicks = [0, 40, 80];

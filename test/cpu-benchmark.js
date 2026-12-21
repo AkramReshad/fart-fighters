@@ -27,6 +27,7 @@ const rexCases = [1, 2].flatMap(level => [
 ].map(policy => ({ fighter: 'rex', level, ...policy })));
 
 const fixedRexCases = [30, 12].map(interval => ({ level: 1, interval }));
+const titanCadenceCases = [12, 18, 24, 30, 36, 40].map(interval => ({ fighter: 'tit', level: 1, interval }));
 
 function playerInput(sim, state, tick, { control, interval }) {
   const { B } = sim;
@@ -137,12 +138,11 @@ function saveReplay(replayPath, replay) {
   }
 }
 
-function runBenchmark(sim, create, { checkBaseline, rexControls, fixedRex, saveLoss }) {
+function runBenchmark(sim, create, { checkBaseline, fixedRex, policies, saveLoss }) {
   const shouldSaveLoss = saveLoss !== undefined;
   const roster = checkBaseline ? baselineOpponents : sim.CH.map(fighter => fighter.id);
   const rexIndex = sim.CH.findIndex(fighter => fighter.id === 'rex');
   if (fixedRex) assert.notEqual(rexIndex, -1, 'Fixed Rex sweep requires Rex');
-  const policies = fixedRex ? fixedRexCases : rexControls ? rexCases : cases;
   let rexLoss;
   const report = policies.map(({ expectedWins, ...policy }) => {
     const totals = { win: 0, loss: 0, draw: 0, tickLimit: 0, timedRounds: 0, ticks: 0 };
@@ -194,6 +194,7 @@ const { values } = parseArgs({
     'check-baseline': { type: 'boolean' },
     'rex-controls': { type: 'boolean' },
     'fixed-rex': { type: 'boolean' },
+    'titan-cadences': { type: 'boolean' },
     'save-loss': { type: 'string' },
     'source-dir': { type: 'string' },
     record: { type: 'string' },
@@ -203,9 +204,15 @@ const { values } = parseArgs({
 const sourceDir = path.resolve(values['source-dir'] ?? path.join(__dirname, '../src'));
 require(path.join(sourceDir, 'sim.js'));
 const sim = globalThis.FF.sim;
-const suites = [values['check-baseline'], values['rex-controls'], values['fixed-rex']].filter(Boolean);
-assert.ok(suites.length <= 1, 'Choose one of --check-baseline, --rex-controls, or --fixed-rex');
-const benchmarkOptions = suites.length > 0 || values['save-loss'] !== undefined;
+const suites = {
+  'check-baseline': cases,
+  'rex-controls': rexCases,
+  'fixed-rex': fixedRexCases,
+  'titan-cadences': titanCadenceCases,
+};
+const selectedSuites = Object.keys(suites).filter(name => values[name]);
+assert.ok(selectedSuites.length <= 1, 'Choose one benchmark suite');
+const benchmarkOptions = selectedSuites.length > 0 || values['save-loss'] !== undefined;
 if (values.replay !== undefined) {
   assert.ok(!benchmarkOptions && values.record === undefined, '--replay runs by itself');
   verifyReplay(sim, values.replay);
@@ -217,8 +224,8 @@ if (values.replay !== undefined) {
   } else {
     runBenchmark(sim, create, {
       checkBaseline: values['check-baseline'],
-      rexControls: values['rex-controls'],
       fixedRex: values['fixed-rex'],
+      policies: suites[selectedSuites[0]] ?? cases,
       saveLoss: values['save-loss'],
     });
   }
