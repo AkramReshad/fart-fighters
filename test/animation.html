@@ -118,6 +118,7 @@
   // projectiles and the input buffer between takes.
   function play({ game, sim, cpu, stages }, ch, slot) {
     const fighter = sim.CH[ch], left = q.has('left');
+    const move = sim.M[fighter.mv[slot] || slot];
     const toward = left ? 'A' : 'D', away = left ? 'D' : 'A';
     const opponent = sim.CH.findIndex(c => c.id === (q.get('opponent') || 'rex'));
     if (opponent < 0) throw Error('Unknown opponent');
@@ -164,9 +165,15 @@
       combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
       jab: [tap('F')], jab2: [tap('F'), tap('F', 6)], kick: [tap('G')],
       cp: [tap('SF')], sweep: [tap('SG')], jp: [tap('W'), tap('F', airTick)], jk: [tap('W'), tap('G', airTick)],
-      sn: [tap('H')], ss: [tap(toward + 'H')], sd: [tap('SH')], sx: [tap('T')]
+      sn: [tap('H')], ss: [tap(toward + 'H')], sb: [tap(away + 'H')], sd: [tap('SH')], sx: [tap('T')]
     }));
-    if (fighter.mv.sb) actions.set('sb', [tap(away + 'H')]);
+    if (slot === 'sb' && q.has('follow')) {
+      const key = q.get('follow');
+      if (fighter.id === 'rex' && ['ss','sn'].includes(key)) actions.get('sb').push(tap(key === 'ss' ? toward + 'H' : 'H', 8));
+      else if (fighter.id === 'gas' && key === 'ss') actions.get('sb').push(tap(toward + 'H', 26));
+      else if (fighter.id === 'kir' && /^\d{1,2}$/.test(key)) actions.get('sb').push(tap('H', move.spawn[0].t + 1 + Number(key)));
+      else throw Error('Expected follow=sn or ss for Rex, ss for Gaston, or a tick from ejection for Kira.');
+    }
     if (fighter.id === 'rex') {
       actions.set('rex_overhead', [tap(toward + 'G')]);
       actions.set('rex_throw', [tap('FG')]);
@@ -174,17 +181,19 @@
     }
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
     const inputs = actions.get(slot);
-    const move = sim.M[fighter.mv[slot] || slot];
     const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
     const sequence = close || slot === 'footwork';
-    const defaultGap = round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
+    const signatureGap = { rex: 142, gas: 150, vip: 215, kir: 300, tit: 104 };
+    const defaultGap = slot === 'sb' ? signatureGap[fighter.id] ?? 420 :
+      round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
     const health = Number(q.get('hp') ?? 100);
     if (!Number.isInteger(health) || health < 1 || health > 100) throw Error('Expected opponent hp from 1 to 100.');
     // Give a solo strike a visible guard before startup. Delay both players
     // together so a standing block won't walk out of range during the hold.
-    const lead = standingStrikes.some(s => s.name === slot) ? 30 : 0;
+    const lead = slot === 'sb' || standingStrikes.some(s => s.name === slot) ? 30 : 0;
+    const guardFrom = move === sim.M.vip_sb ? lead + move.plant + 1 : lead;
     const duration = sequence ? inputs.at(-1)[0] + 90 : lead + (move?.dur || 70) + (move?.sup ? 125 : 65);
     const stage = stages.findIndex(scene => scene.id === (q.get('stage') || 'street'));
     if (stage < 0) throw Error('Expected stage=' + stages.map(scene => scene.id).join(' or '));
@@ -209,8 +218,10 @@
       } else if (state === playing && wake) {
         b = state.frame === 0 ? sim.B.D | sim.B.K : 0;
         if (slot === 'wakeTurn' && state.frame === 38) b = (left ? sim.B.R : sim.B.L) | sim.B.S;
-      } else if (state === playing && guard && state.frame >= lead) {
-        b = state.f[1].f > 0 ? sim.B.L : sim.B.R;
+      } else if (state === playing && slot === 'sb' && fighter.id === 'gas' && !q.has('miss') && state.frame === lead) {
+        b = sim.B.K;
+      } else if (state === playing && guard && state.frame >= guardFrom) {
+        b = state.f[0].x > state.f[1].x ? sim.B.L : sim.B.R;
         if (guard === 'low') b |= sim.B.D;
       }
       step(state, a, b);
@@ -236,6 +247,10 @@
       a.f = left ? -1 : 1; b.f = -a.f;
       b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
       a.x = b.x - a.f * gap;
+      if (q.get('wall') === 'self') {
+        a.x = left ? sim.XR : sim.XL;
+        b.x = a.x + a.f * gap;
+      }
       b.hp = health;
       a.mt = meter(Math.max(30, move?.cost || 0));
       queueKeys(0);
@@ -334,7 +349,7 @@
       return;
     }
     if (q.has('play')) return play(FF, ch, q.get('play'));
-    const moves = (q.get('moves') || 'idle,jab,kick,sn,ss,sd,sx').split(',');
+    const moves = (q.get('moves') || 'idle,jab,kick,sn,ss,sd,sb,sx').split(',');
     const frames = (q.get('ticks') || '0,4,8,14,21,26').split(',').map(Number);
     if (frames.length > 12 || moves.length > 20 ||
         frames.some((n, i) => !Number.isInteger(n) || n < 0 || n > 300 || (i && n <= frames[i-1]))) {
@@ -343,6 +358,8 @@
     const allowed = new Set(['idle','walk','crouch','jump','dash','jab','jab2','kick','cp','sweep','jp','jk',
       'hit','airhit','ko','down','getup','block','win','dud', ...Object.values(fighter.mv)]);
     if (fighter.id === 'rex') for (const id of ['rex_overhead','rex_throw','backdash']) allowed.add(id);
+    if (fighter.id === 'gas') allowed.add('gas_riposte');
+    if (fighter.id === 'tit') allowed.add('tit_toss');
     const rows = moves.map(name => {
       const move = fighter.mv[name] || name;
       if (!allowed.has(move)) throw Error('Unknown move for ' + fighter.name + ' — ' + name);

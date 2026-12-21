@@ -296,7 +296,12 @@
       case 'jump': r = { p: (f.vy < -3 ? P.jumpUp : P.jumpDn).slice(), rot: 0 }; break;
       case 'dash': r = sampleKeys(A.dashgo, t); snap = true; break;
       case 'backdash': r = sampleKeys(A.backdash, t); snap = true; break;
-      case 'grabbed': r = { p: P.hit2.slice(), rot: -9 }; expr = 'h'; snap = true; break;
+      case 'grabbed':
+        r = S.grab?.dir && t >= 7
+          ? { p: P.airhit.slice(), rot: Math.max(-94, -18 - (t - 7) * 6) }
+          : { p: P.hit2.slice(), rot: -9 };
+        expr = 'h'; snap = true;
+        break;
       case 'atk': {
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
         // A punch can interrupt either half of a step without moving the root.

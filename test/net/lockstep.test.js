@@ -196,10 +196,30 @@ function rexOpeningTest() {
   }
 }
 
+function signatureCrossUp() {
+  const events = [[], []];
+  run('Switch Heel into a returning Fire Mission', {
+    match: [2, 3, 1], frames: 280, lat: 45, jit: 30, loss: 0.15, delay: 5,
+    input(peer, frame, B) {
+      // Left is away for the host at the start and for the guest after the vault.
+      if (frame === (peer ? 200 : 97)) return B.L | B.S;
+      return peer && frame === 220 ? B.S : 0;
+    },
+    observe(peer, S) {
+      for (const e of S.ev) {
+        if (e.k === 'special') events[peer].push(S.f[e.i].mv);
+        if (e.k === 'hit') events[peer].push([e.v, S.frame]);
+      }
+    }
+  });
+  for (const log of events) assert.deepStrictEqual(log, ['vip_sb', [1, 150], 'kir_sb', [0, 226]]);
+}
+
 passthroughTest();
 restoreTest();
 footworkSyncTest();
 rexOpeningTest();
+signatureCrossUp();
 run('zero-latency', { lat: 0, jit: 0, loss: 0, hz0: 60, hz1: 60, seed: 1 });
 run('80ms±40 5% loss 60/58Hz + 500ms pauses, delay 3', { slow: 3, lat: 80, jit: 40, loss: 0.05, hz0: 60, hz1: 58, seed: 2, catchup: true, pauses: [{ peer: 1, at: 20000, ms: 500 }, { peer: 0, at: 50000, ms: 500 }] });
 run('250ms 2% loss, delay 3 (too small: slow but must not deadlock)', { lat: 250, jit: 10, loss: 0.02, hz0: 60, hz1: 58, seed: 3, frames: 1500, slow: 10, pauses: [{ peer: 0, at: 30000, ms: 500 }] });

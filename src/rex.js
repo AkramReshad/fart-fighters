@@ -58,6 +58,18 @@
   const landTurn = sheet('turn', [[0,-8],[2,-7],[3,-5],[4,4],[5,3],[6,2],[7,1]]);
   const overhead = sheet('hammer', [[14,1],[16,2],[18,3],[20,4],[24,5],[27,6]]);
   const toss = sheet('shove', [[9,4],[12,5],[17,1],[22,6,-16]]);
+  const carried = sequence([
+    [0, 'caught', 1], [3, 'caught', 2], [6, 'fall', 1], [8, 'tumble', -1],
+    [11, 'fall', -2], [13, 'tumble', -2], [15, 'tumble', 2], [17, 'fall', 3],
+    [19, 'tumble', 3], [22, 'tumble', 4], [24, 'tumble', 5]
+  ]);
+  const kickback = sequence([
+    [0, 'turn', 1], [1, 'turn', 3], [2, 'turn', 4], [3, 'slide', 1], [5, 'slide', 2],
+    [7, 'slide', 3], [9, 'skid', 4], [11, 'skid', 5], [13, 'skid', 6],
+    [15, 'hook', 1], [17, 'hook', 2], [19, 'hook', 3], [21, 'hook', 4],
+    [23, 'hook', 5], [27, 'crossTurn', 4], [30, 'hook', 6], [34, 'bob', 5],
+    [37, 'bob', 3], [40, 'bob', 1]
+  ]);
 
   const cross = sequence([
     [1, 'jab', 5], [2, 'crossTurn', 1], [3, 'crossTurn', 2], [4, 'cross', 3],
@@ -168,6 +180,9 @@
         if (t < 10) return turnOut(t);
         if (t >= 39) return turnIn(t - 39);
         break;
+      case 'rex_sb':
+        if (f.skill?.finish === 'rex_sn' && t >= 7) return cel('slide', t < 10 ? 2 : 1);
+        return kickback(t);
       case 'rex_sx': {
         if (t === 0 && S.sf >= 0) return flex((36 - S.stop) * 1.5);
         if (t < 8) return turnOut(t);
@@ -220,6 +235,7 @@
       case 'jump': return t >= 10 && t < 37 ? tuck(t) : leap(t);
       case 'atk': return attack(f, S, motion);
       case 'grabbed': {
+        if (S.grab?.dir) return carried(t);
         if (!S.grab) return cel('caught', 1);
         // The two roots can stop anywhere inside throw range. Keep the
         // gloves touching as Rex pulls the defender into the clinch.
@@ -289,7 +305,7 @@
   // Match the next planted foot to guard or to the first strike drawing.
   // Choose the closest stance width and share the error between the soles.
   const neutral = [
-    ['pressure', 1, -68, 61], ['shift', 1, -70.5, 63.5], ['jab', 6, -72.5, 68.5],
+    ['pressure', 1, -69, 61], ['shift', 1, -71, 63.5], ['jab', 6, -72.5, 68],
     ['kickPlant', 1, -71, 81.5]
   ];
   const closing = [['walkPlant', 3, -67, 50], ...neutral];
@@ -394,6 +410,9 @@
   // Numbers are in stage units, positive up. The gas leaves the trailing side
   // on a rush and the leading side after the Cannon and Blast pivots.
   const vents = {
+    slide: [[67,117],[71,106],[38,103]],
+    skid: [null,null,null,[-56,104],[-65,92],[-49,94]],
+    hook: [[-53,95],[-41,109],[-37,127],[-43,124],[-47,110],[-44,124]],
     cannonFire: [[54,130],[54,130],[54,129],[54,128],[54,129],[54,130]],
     cannon: [[49,148],[46,143],[48,133],[59,136],[56,132],[56,142]],
     blastBrace: [[60,133],[0,128],[17,128],null,null,[15,132]],
@@ -413,12 +432,15 @@
   }
   function locate(actor, p, x, y, face) {
     const [vx, vy] = vent(p);
-    const back = p.clip.startsWith('cannon') || p.clip.startsWith('blast') ? 1 : -1;
+    const back = p.clip.startsWith('cannon') || p.clip.startsWith('blast') || p.clip === 'slide' ? 1 : -1;
     actor.butt.x = x + face * (vx + p.dx);
     actor.butt.y = y - vy - p.lift;
     actor.buttDir = { x: back * face, y: p.clip.startsWith('upper') ? 1 : 0 };
     actor.hip = { x: actor.butt.x - face * back * 36, y: actor.butt.y - 14 };
-    actor.head.x = x + face * (p.dx + 24);
+    const head = p.clip === 'slide' ? [-51,-43,-2][p.number - 1] :
+      p.clip === 'skid' ? [0,0,0,-39,-36,24][p.number - 1] :
+      p.clip === 'hook' ? [38,45,52,52,64,41][p.number - 1] : 24;
+    actor.head.x = x + face * (p.dx + head);
     actor.head.y = y - frames[p.clip][Math.abs(p.number) - 1][5] + 42 - p.lift;
   }
   function releaseOrigin(event) {
@@ -442,6 +464,10 @@
   function jet(c, actor, f) {
     if (f.st !== 'atk') return;
     const t = f.t, seat = actor.butt;
+    if (f.mv === 'rex_sb' && t >= 3 && t < 8 && actor.pose.clip === 'slide') {
+      const strength = [.43,.7,.79,.64,.28][t - 3];
+      actor.art.effect(c, 'jet', t - 3, seat.x, seat.y, .23 * f.f, .85 * strength, strength * f.f);
+    }
     if (f.mv === 'rex_ss' && t >= 9 && t <= 27) {
       const strength = Math.min(1, (t - 7) / 5, (28 - t) / 4);
       actor.art.effect(c, 'jet', t - 9, seat.x, seat.y, Math.PI - .06, strength, strength * f.f);

@@ -5,12 +5,13 @@ const { B, CH, M, newMatch, step } = globalThis.FF.sim;
 assert.equal(new Set(CH.map(c => c.id)).size, CH.length);
 assert.equal(CH.length, 15);
 assert.deepEqual(CH.slice(0, 5).map(c => c.id), ['rex', 'gas', 'vip', 'kir', 'tit']);
-for (const [i,c] of CH.entries()) assert.equal(!!c.mv.sb, i >= 5);
 for (const [ch, fighter] of CH.entries()) {
+  assert.notEqual(fighter.mv.sb, fighter.mv.ss, fighter.id);
   for (const [slot, input] of Object.entries({ sn: B.S, ss: B.R | B.S, sb: B.L | B.S, sd: B.D | B.S, sx: B.X })) {
     for (const side of [0, 1]) {
       const S = newMatch(side ? 0 : ch, side ? ch : 0, 0);
-      const f = S.f[side], id = fighter.mv[slot] || fighter.mv.ss, move = M[id];
+      const f = S.f[side], id = fighter.mv[slot], move = M[id];
+      if (slot === 'sb') assert.equal(move.cost, 30, id);
       S.phase = 'fight';
       f.mt = 100;
       const mirrored = slot === 'ss' ? B.L | B.S : slot === 'sb' ? B.R | B.S : input;
@@ -33,7 +34,8 @@ for (const [ch, fighter] of CH.entries()) {
           assert(S.pr.some(p => p.vx * f.f < 0), id);
         }
       }
-      assert(fired, id);
+      // An empty parry or a grab that closes on air has no gas release.
+      assert.equal(fired, id !== 'gas_sb' && id !== 'tit_sb', id);
       assert.notEqual(f.st, 'atk', id);
     }
   }

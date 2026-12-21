@@ -445,12 +445,12 @@
     txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
-      ['SPECIAL MOVES', 'FART ALONE, FORWARD OR DOWN + FART. CHECK THE MOVE LIST FOR AWAY.'],
+      ['SPECIAL MOVES', 'FART ALONE, FORWARD OR DOWN + FART. AWAY + FART COSTS 30 GAS.'],
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
       ['DASH / REX BACKDASH', 'DOUBLE-TAP FORWARD TO DASH. REX DOUBLE-TAPS AWAY TO EVADE.'],
-      ['REX THROW / ESCAPE', 'PUNCH + KICK TO GRAB UP CLOSE OR ESCAPE A GRAB.'],
+      ['REX THROW / ESCAPE', 'PUNCH + KICK TO GRAB OR ESCAPE REX. JUMP TO DODGE TITAN.'],
       ['REX OVERHEAD', 'FORWARD + KICK BEATS LOW GUARD. STAND TO BLOCK.'],
       ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
     ];
@@ -468,6 +468,11 @@
   // ---------- CHARACTER SELECT ----------
   let sel = null, tileActors = null, bigActors = null;
   const signatureTips = {
+    rex: 'SLIP A PUNCH AND HOOK BACK',
+    gas: 'CATCH A STRIKE ON THE GLOVE',
+    vip: 'VAULT OVER AND KICK FROM BEHIND',
+    kir: 'TAP FART AGAIN TO BURST EARLY',
+    tit: 'GRAB AND THROW THEM BEHIND YOU',
     pin: 'BOUNCE A BEAN ACROSS THE FLOOR',
     bri: 'HIT AGAIN ON THE RETURN TRIP',
     sku: 'VANISH AND KICK FROM BEHIND',
@@ -479,8 +484,14 @@
     bot: 'BOUNCE SHOTS BACK AT THEM',
     pep: 'LEAP BACK AND LEAVE HOT CHILIES',
   };
+  const signatureHelp = {
+    rex: 'BEFORE THE STAMP, FART OR FWD + FART FOR 25 MORE',
+    gas: 'AFTER THE COUNTER HITS, FWD + FART FOR 30 MORE',
+    vip: 'LEAVE ROOM TO LAND. JAB AFTER THE HEEL HITS',
+    kir: 'TAP WHEN YOUR WRIST FLASHES. THE TAP IS FREE',
+    tit: 'BEATS A BLOCK. THEY CAN JUMP OR JAB FIRST',
+  };
   function moveRows(mv) {
-    if (!mv.sb) return [['FART', M[mv.sn].nm], ['SIDE + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm], ['SUPER', M[mv.sx].nm]];
     return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
       ['AWAY + FART', M[mv.sb].nm], ['SUPER', M[mv.sx].nm]];
   }
@@ -602,8 +613,8 @@
     if (!online() && sel.lock[0] && !sel.lock[1]) txt(ctx, mode === 'practice' ? 'PICK A PARTNER' : 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
     else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
     const pick = CH[sel.cur[selWho()]];
-    if (pick && pick.mv.sb) {
-      txt(ctx, M[pick.mv.sb].nm + ' / 30 GAS', 640, 627, 18, GAS, 'center');
+    if (pick) {
+      txt(ctx, M[pick.mv.sb].nm + ' / ' + M[pick.mv.sb].cost + ' GAS', 640, 627, 18, GAS, 'center');
       txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
     }
     // everyone ready?
@@ -750,19 +761,26 @@
       big(ctx, online() ? 'LEAVE THE MATCH?' : 'PAUSED', 640, 168, online() ? 3 : 4, 'gold');
       if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 201, 18, RED, 'center');
       menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 273, 60, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
+      const top = touching() ? 384 : 432;
       for (let s = 0; s < 2; s++) {
         if (training && s === 0 && S.f.every(f => CH[f.ch].id === 'rex')) {
-          txt(ctx, 'REX COMBOS', 320, 432, 26, RED, 'center');
+          txt(ctx, 'REX COMBOS', 320, top, 26, RED, 'center');
           const tips = ['PUNCH, PUNCH, KICK', 'FORWARD + KICK   OVERHEAD', 'PUNCH + KICK   THROW / ESCAPE', 'DOWN + KICK   SWEEP', 'TAP TWICE   DASH / BACKDASH'];
-          tips.forEach((label, i) => txt(ctx, label, 320, 468 + i * 30, 18, BONE, 'center'));
+          tips.forEach((label, i) => txt(ctx, label, 320, top + 36 + i * 30, 18, BONE, 'center'));
           continue;
         }
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
-        txt(ctx, C.name, cx, 432, 26, s ? BLUE : RED, 'center');
+        txt(ctx, C.name, cx, top, 26, s ? BLUE : RED, 'center');
         const rows = moveRows(mv);
-        for (let k = 0; k < rows.length; k++) { txt(ctx, rows[k][0], cx - 36, 468 + k * 30, 18, GREY, 'right'); txt(ctx, rows[k][1], cx - 21, 468 + k * 30, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left'); }
+        for (let k = 0; k < rows.length; k++) {
+          const y = top + 36 + k * 30;
+          txt(ctx, rows[k][0], cx - 36, y, 18, GREY, 'right');
+          txt(ctx, rows[k][1], cx - 21, y, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
+        }
+        txt(ctx, M[mv.sb].cost + ' GAS / ' + signatureTips[C.id], cx, top + 186, 18, GAS, 'center');
+        if (signatureHelp[C.id]) txt(ctx, signatureHelp[C.id], cx, top + 210, 18, BONE, 'center');
       }
-      if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 642, 26, GAS, 'center');
+      if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 387, 18, GREY, 'center');
       hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');
     }
   }
@@ -1030,6 +1048,11 @@
       const f = state.f[0];
       f.x = dir === 1 ? 300 : 980; f.f = dir; f.mt = options.meter ?? 30;
       state.f[1].x = dir === 1 ? sim.XR : sim.XL;
+      if (mv === 'vip_sb') {
+        // Leave room for the crossover. Keep the sheet clock free of hitstop.
+        state.f[1].x = sim.W / 2;
+        state.f[1].inv = M[mv].dur;
+      }
       if (M[mv]) {
         if (M[mv].air) { f.y = GY - 170; f.vy = -5; }
         f.st = 'atk'; f.mv = mv;

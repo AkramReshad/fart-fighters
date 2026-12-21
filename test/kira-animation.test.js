@@ -86,15 +86,51 @@ test('Stink Grenade launches from the rear seam of Kira’s shorts in both facin
   }
 });
 
+test('Fire Mission stays a capsule from the rear seam through all six warning ticks', async () => {
+  for (const face of [1, -1]) {
+    const match = fight(face, 300);
+    const { actor, state } = match;
+    await actor.art.load();
+    play(match, B.S | (face > 0 ? B.L : B.R));
+    for (let i = 0; i < 14; i++) play(match);
+    const [shot] = state.pr;
+    assert.equal(shot.k, 'capsule');
+    assert.ok(Math.hypot(shot.x - actor.butt.x, shot.y - actor.butt.y) < 1);
+    assert.equal(actor.buttDir.x, face);
+    for (let age = 0; age < 28; age++) {
+      const { x, y, width, height, circles, strokes } = drawBomb(state, shot);
+      assert.deepEqual([x, y], [shot.x, shot.y]);
+      assert.ok(width > height && width <= 42, 'switched to a bomb or explosion on tick ' + age);
+      assert.equal(circles.includes(70), age >= 22, 'burst radius at tick ' + age);
+      const ready = age + 1 >= 4 && age + 1 <= 15;
+      let wrist;
+      actor.art.foreground({
+        save() {}, restore() {}, fillRect(x, y, w, h) { wrist = [x + w / 2, y + h / 2]; },
+        translate() {}, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, stroke() {}
+      }, actor, match.fighter);
+      assert.equal(!!wrist, ready, 'wrist before input ' + (age + 1));
+      // On the turn the bracer is still above the belt, before the knee goes down.
+      if (age === 3) assert.ok(Math.hypot(wrist[0] - match.fighter.x - face * 19,
+        wrist[1] - match.fighter.y + 129) < 6, 'first flash missed the turning wrist');
+      assert.equal(strokes.includes('#61ffff'), ready, 'capsule before input ' + (age + 1));
+      play(match);
+    }
+    assert.equal(state.pr.length, 0);
+  }
+});
+
 function drawBomb(state, bomb) {
   fx.SPR.ok = true;
+  const circles = [], strokes = [];
   let x, y, angle, sx, sy, shot;
   fx.drawProjectiles({
-    save() {}, restore() {},
+    save() {}, restore() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {},
+    stroke() { strokes.push(this.strokeStyle); },
+    arc(_x, _y, radius) { circles.push(radius); },
     translate(tx, ty) { x = tx; y = ty; },
     rotate(radians) { angle = radians; },
     scale(w, h) { sx = w; sy = h; },
-    drawImage() { shot = { x, y, angle, sx, sy }; }
+    drawImage(image, u, v, width, height) { shot = { x, y, angle, sx, sy, width, height, circles, strokes }; }
   }, { f: state.f, pr: [bomb] }, 1);
   assert.ok(shot, 'missing capsule at age ' + bomb.t);
   return shot;

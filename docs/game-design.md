@@ -212,7 +212,7 @@ In Bunker Buster he turns away and launches backward, hips first. In Seismic Too
 
 ### Roster briefs
 
-The [original five movesets](original-five-movesets.md) propose a different rhythm and finishing distance for each fighter’s Punch, Punch, Kick. Toward + Fart keeps the side move slot. Away + Fart would give each a signature move. Both directions still trigger the same side move for these five in the playable game.
+All 15 fighters have a [playable signature](../README.md#signature-moves) on Away + Fart for 30 gas. Toward + Fart keeps the side move. The [original five movesets](original-five-movesets.md) cover counterplay and follow-ups for Kickback, Parry and Riposte, Switch Heel, Fire Mission and Ring Toss. Their proposed Punch, Punch, Kick rhythms and finishing distances remain an isolated experiment.
 
 The next ten are proposed identities for the existing fighters. Test each signature in play.
 
@@ -274,7 +274,7 @@ Use each [existing arena](../src/stages.js) to sell the force of the action. On 
 
 Future arenas include the Bean Factory with conveyors and bursting pipes, the Royal Banquet Hall with appalled aristocrats, a Space Station with emergency ventilation and floating debris, the Chili Championship with cheering spectators and erupting sauce vats, and the lavish Grand Bathroom.
 
-The current [HUD](../src/fx.js#L510) divides the bar into quarters while regular specials cost 20, 25 or 30 gas. Show actual availability using move data. Add signature readiness, reacting portraits, brief counter and punish feedback, and an unobstructed view of hazards. Check cost, command and purpose in selection and pause. Keep critical cues legible without color or sound, especially under landscape touch controls.
+The current [HUD](../src/fx.js) shows the gas count above the bar. The count turns green at the signature cost and gives way to a Super prompt at 100. Regular specials cost 20, 25 or 30 gas. Add reacting portraits, brief counter and punish feedback, and an unobstructed view of hazards. Check cost, command and purpose in selection and pause. Keep critical cues legible without color or sound, especially under landscape touch controls.
 
 ## Reasons to play again
 
@@ -351,6 +351,7 @@ Open [index.html](../index.html) in a desktop browser. For the standalone bundle
 | --- | --- |
 | Move, jump, crouch | WASD or arrows |
 | Punch / kick / fart | F / G / H or J / K / L |
+| Signature | Away + Fart, 30 gas |
 | Super | T, I or Space |
 | Guard / low guard | Away / down + away |
 | Dash | Tap forward twice |

@@ -53,11 +53,29 @@ In a browser, use the [local server](#run-the-first-comparison) and open [one mo
 | `guard`, `movement` | Breath and pressure poses, foot plants, changes of direction, stops, a second crouch after rising, dash, jump and crossover landing. |
 | `normals`, `transitions` | Live contact in combos and air attacks, held Down, low block, a throw escape, an interrupted special and an empty tank. |
 | `reactions`, `finish` | Hit stop, block, sweep, throw, wake-up, knockout during a kick, ground contact and victory. |
-| `sn`, `ss`, `sd`, `sx`, `specials` | Neutral, side, down and super moves at close and long range. Check the end of the super freeze, changes of scale, flight, propulsion angle, holds and recovery. |
+| `sn`, `ss`, `sd`, `sb`, `sx`, `specials` | Neutral, forward, down, away and super moves at close and long range. Check flight, propulsion, active reach, changes of scale, holds and recovery. |
 
 **Read the first failed transition.** The frame number counts from the start of the input sequence. The `t` number is the fighter’s current move or state tick. The preview marks the failed frame in orange with neighboring drawings on the same grid. The blue marks show the controller’s head position and the center of the visible silhouette. For a walk or stop failure, use [the footwork sheet](http://127.0.0.1:8000/test/animation.html?fighter=kir&draft&feet) to see the support points.
 
 Measure the body relative to the moving fighter, and a grounded boot relative to the street. A lifted foot can change silhouette area. A jump can carry the same drawing through space. Check the reported transition before changing a limit. Rerun the affected group and the full cast. Reserve playback for the first move, flagged transitions and the finished fight at player size. The numbers cannot tell whether a thumb is on the right side, whether a fist reads clearly behind a spark or whether the performance feels like the character.
+
+### Check the signatures
+
+Rebuild with `node build.js` after a simulation change. The draft loader replaces only one fighter’s drawings and controller. Run `node scripts/browser-use/motion.js vip sb` for Switch Heel or replace `vip` with another fighter ID. Run `node --test test/signatures.test.js test/cpu.test.js test/net/lockstep.test.js` to check the input rules, CPU decisions and two-player timing. The [full motion check](#check-motion-automatically) adds keyboard, touch and gamepad input through both builds.
+
+With the [local server](#run-the-first-comparison) running, compare the replays below. Use `&left` to mirror any take and `&record` for a silent capture. The first half second shows guard. Count move ticks from the press.
+
+| Move | What to watch |
+| --- | --- |
+| [Kickback](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=sb) | Stamp on 13. The hook reaches on 19–22. Compare [54 gas](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=sb&meter=54&follow=sn) with [Cannon at 55](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=sb&meter=55&follow=sn&gap=320) and [Rush at 55](http://127.0.0.1:8000/test/animation.html?fighter=rex&play=sb&meter=55&follow=ss&gap=320). Only one finish can hit. |
+| [Parry and Riposte](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=sb) | Rex kicks into the glove on tick 8. Hold the boot through the freeze, then aim the blade from the rear. Compare the [empty glove](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=sb&miss) and [Butt Blade follow-up](http://127.0.0.1:8000/test/animation.html?fighter=gas&play=sb&meter=60&follow=ss). |
+| [Switch Heel](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb) | Keep the jet visible across the ponytail. The second palm lands on 39 and the heel hits on 53–55. Compare [standing guard from the new side](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb&guard=high) with the [fold at the wall](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb&wall). |
+| [Fire Mission](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb) | Ejection on 14 is capsule age zero. [Tap again at age 10](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&follow=10&gap=195). Check the seam, cyan wrist and six warning ticks. Keep the capsule visible through the last warning frame. The bomb and explosion share its sheet. |
+| [Ring Toss](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&wall=self) | The hands close on 20. Follow the opponent above the clasped palms, through the turn and into the pavement. Repeat against [Viper](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&opponent=vip&left) and compare a [miss](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&gap=150). |
+
+For a counter or grab, inspect the second animation clock with `moves=gas_riposte` or `moves=tit_toss` on that fighter’s sheet. A sheet cannot show a collision, the victim’s travel or which side owns the landing. Use the live replays for those checks.
+
+**Test what the player sees.** A cue on the current drawing tells the player what the next input will do. Kira’s wrist and capsule light at ages 3–14 for presses on ticks 4–15. Compare the [last accepted tap](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&follow=15) with [one tick late](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&follow=16). During a freeze, keep an accepted tap until play resumes. Run `node --test test/kira-animation.test.js test/signatures.test.js` to check the visible cue, the warning countdown and the same input during a freeze.
 
 ### Major Kira on Bean Street
 
@@ -154,7 +172,7 @@ Expect one measured rectangle per drawing. Check the silhouettes over a dark bac
 node tools/pack-fighter.js tit
 ```
 
-The atlas must fit within 4096 × 4096. Check decoded memory as well as file size. Each pixel needs four bytes in RGBA. Titan’s 3,952 × 4,096 atlas has 167 body and 18 effect drawings and uses about 62 MiB when decoded. Count unused keys before reducing silhouette detail. At this size each new fighter adds significant memory even when the compressed file is small. Check startup and the first mirror match on a phone.
+The atlas must fit within 4096 × 4096. Check decoded memory as well as file size. Each pixel needs four bytes in RGBA. Titan’s 4,048 × 4,094 atlas has 179 body and 18 effect drawings and uses about 63 MiB when decoded. Count unused keys before reducing density. A density change can move the measured sole by a pixel even at the same display height. Repeat the walk, stop and contact checks on the new bitmap and register any shifted support points. Check startup and the first mirror match on a phone.
 
 The packer reserves the names `density` and `src`. It stages the bitmap and frame file together. The [build check](../tools/fighter-atlas.js) and draft preview verify that the two match. Different fighters can export in parallel. A busy output means another writer has claimed `src/.<id>-packing`. If a crash left that directory behind, confirm the writer has stopped, move the directory aside, repack the fighter from the masters and rebuild both editions.
 
@@ -188,7 +206,7 @@ For a lighting check, keep the camera, gap and inputs fixed. Compare the ponytai
 | `wake`, `wakeTurn` | Take a sweep from Rex. In the second take he follows with Ripper Rush while the fighter is down. |
 | `jab`, `jab2`, `kick`, `cp`, `sweep`, `jp`, `jk` | The second punch requires the first one to land. Jump punch and jump kick start with a real jump. |
 | `basics`, `chain`, `combo`, `low` | Separate jab and kick, jab into kick, [jab → cross → kick](http://127.0.0.1:8000/test/animation.html?fighter=tit&opponent=gas&play=combo&gap=139) and [crouch punch → sweep](http://127.0.0.1:8000/test/animation.html?fighter=gas&opponent=tit&play=low&gap=120&left). |
-| `sn`, `ss`, `sd`, `sx` | Neutral, side, down and super. Use `sb` where the roster defines an away move. |
+| `sn`, `ss`, `sd`, `sb`, `sx` | Neutral, forward, down, [away](#check-the-signatures) and super. |
 | `backdash`, `rex_throw`, `rex_overhead` | Rex’s moves. Every opponent can escape his grab. |
 
 ## Time the drawings
@@ -306,7 +324,7 @@ Check the recoil of the other fighter. A guarded hit opens a blue arc. A clean h
 
 With the local server running, open the [exposure sheet](http://127.0.0.1:8000/test/animation.html). The page reads the built game unless you add `&draft`. These examples show [Rex’s strike windows](http://127.0.0.1:8000/test/animation.html?fighter=rex&moves=jab,jab2,kick,sweep&ticks=0,3,4,6,8,10,13&boxes) and [Gaston facing left](http://127.0.0.1:8000/test/animation.html?fighter=gas&moves=idle,sn,ss,sd,sx&ticks=0,6,8,14,16,24&left&boxes).
 
-Use the fighter ID, comma-separated move IDs or special slots (`sn,ss,sd,sx`) and ascending ticks. Add `meter=100` to check the full-pressure stance. The blue rectangle is the hurtbox, the orange rectangle is the active strike and the lime dot marks the emission point. Each panel follows the fighter's root. Check travel, grabs, cancels and reactions against a live opponent.
+Use the fighter ID, comma-separated move IDs or special slots (`sn,ss,sd,sb,sx`) and ascending ticks. Add `meter=100` to check the full-pressure stance. The blue rectangle is the hurtbox, the orange rectangle is the active strike and the lime dot marks the emission point. Each panel follows the fighter's root. Check travel, grabs, cancels and reactions against a live opponent.
 
 In this [reference sheet](http://127.0.0.1:8000/test/animation.html?fighter=rex&moves=jab,kick,sweep,ss,sd&ticks=0,4,6,8,14,22&boxes), follow the end of the red glove at tick 4, then the sneaker on the kick and sweep at tick 8. The last two rows show how far the seat moves when changing the propulsion angle.
 

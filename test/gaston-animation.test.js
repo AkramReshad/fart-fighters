@@ -129,6 +129,30 @@ test('a held crouch keeps the low guard on the idle tick after each low attack',
   }
 });
 
+test('the counter holds the incoming kick on the glove, then thrusts from the rear to its live reach', () => {
+  for (const face of [1, -1]) {
+    const match = duel(165, face), { state, f, rival, actor, step } = match;
+    step(B.S | (face > 0 ? B.L : B.R), B.K);
+    for (let i = 0; i < 8; i++) step();
+    assert.equal(state.ev[0].k, 'parry');
+    assert.ok(state.stop > 0);
+    const contact = actor.pose;
+    while (state.stop) {
+      assert.equal(rival.mv, 'kick');
+      assert.deepEqual(actor.pose, contact);
+      assert.equal(effects(match).length, 0);
+      step();
+    }
+    for (let i = 0; i < 8; i++) step();
+    const [blade] = effects(match);
+    assert.equal(blade.name, 'blade');
+    assert.deepEqual([blade.x, blade.y], [actor.butt.x, actor.butt.y]);
+    const [x, y, w, h] = sim.hitBox(f, sim.M[f.mv].hit[0]);
+    assert.ok(Math.abs(blade.tipX - (face > 0 ? x + w : x)) < 5);
+    assert.ok(blade.tipY >= y && blade.tipY <= y + h);
+  }
+});
+
 test('Crescent Cut hands off a visible blade tip to the low projectile on both sides', () => {
   for (const face of [1, -1]) {
     const match = duel(540, face), { state, f, actor, step } = match;

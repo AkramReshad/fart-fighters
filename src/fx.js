@@ -64,21 +64,35 @@
   function ring(x, y, r, gr, col, max, lw) { parts.push({ t: 'ring', x: x, y: y, r: r, gr: gr, col: col, life: 0, max: max || 14, lw: lw || 5 }); }
   function star(x, y, r, col) { parts.push({ t: 'star', x: x, y: y, r: r, life: 0, max: 7, rot: rnd(0, 6), col: col }); }
   const counterSpace = 282;
-  function word(txt, x, y, size, col, behind = false, speaker, origin = x) {
+  function word(txt, x, y, size, col, behind = false, speaker, origin = x, replaces) {
     if (!txt) return;
     const k = size < 40 ? 1 : (size < 62 || txt.length > 10) ? 2 : 3;
     const label = { t: 'word', txt, x: Math.max(90, Math.min(W - 90, x)), y: Math.max(140, y), vy: -1.1,
       life: 0, max: 46 + size * .3, rot: rnd(-.22, .22), k, col: col || '#d8f24a', behind, speaker, origin };
     if (speaker != null) {
-      // Pulse each fighter's own caption on rapid repeats.
-      const prior = parts.findIndex(p => p.t === 'word' && p.speaker === speaker && p.txt === txt);
-      if (prior >= 0) parts.splice(prior, 1);
-      const other = parts.find(p => p.speaker === 1 - speaker && p.txt === txt);
+      // A linked finish replaces the first burst's caption. Keep each
+      // fighter's speech separate from foreground reactions such as armor.
+      let paired = false;
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        if (p.t !== 'word' || p.speaker !== speaker || p.behind !== behind) continue;
+        if (p.txt === txt || p.txt === replaces || paired) parts.splice(i, 1);
+        else if (behind) {
+          // Keep the two newest words per fighter. A fresh double burst
+          // from Hiccup retires the previous pair in the same tick.
+          paired = true;
+          p.k = label.k = 1;
+          p.rot *= .5;
+          p.y = 184;
+          label.y = 240;
+        }
+      }
+      const other = parts.find(p => p.speaker === 1 - speaker && p.behind === behind);
       if (other) {
         // Reserve space at peak scale. Split only intersecting words, in
         // stage order, and keep the placement after the first word fades.
         const reserve = behind ? counterSpace : 0;
-        const width = FF.font.width(txt, k) * 1.2 + 36;
+        const width = Math.max(FF.font.width(txt, label.k), FF.font.width(other.txt, other.k)) * 1.2 + 36;
         const inset = Math.min(W / 2, reserve + width / 2);
         const center = p => Math.max(inset, Math.min(W - inset, p.x));
         if (other.side || Math.abs(center(label) - center(other)) < width) {
@@ -181,12 +195,25 @@
           const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
           const compact = sz === 0 || (rising && e.w?.length > 9);
           const labelX = rising && compact ? (x < W / 2 ? W - 210 : 210) : x + offset;
-          word(e.w, labelX, sz === 0 ? 270 : rising ? 186 : 222, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true, e.i, S.f[e.i].x);
+          const labelY = sz === 0 ? 270 : rising ? 186 : 222;
+          const setup = M[e.linked]?.ev?.[0]?.w;
+          word(e.w, labelX, labelY, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true, e.i, S.f[e.i].x, setup);
         } else word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
       case 'pressure': au.sfx('pressure', { pan: 0.6 * (2 * S.f[e.i].x / W - 1) }); break;
+      case 'parry':
+        star(e.x, e.y, 49, '#fffce1');
+        sparks(e.x, e.y, 11, '#ffdc5e', 10);
+        ring(e.x, e.y, 12, 6, '#ffeeb6', 10, 4);
+        au.sfx('armor'); break;
+      case 'airburst':
+        ring(e.x, e.y, e.r * .5, 5, '#fff57c', 12, 7);
+        star(e.x, e.y, e.r, '#fbffd0');
+        gas(e.x, e.y, 0, 0, 16, { sp: 7, r: 20, life: 16 });
+        sparks(e.x, e.y, 14, '#deff45', 11);
+        fx.shake = Math.max(fx.shake, 7); au.sfx('boom'); break;
       case 'hit': {
         const p = e.p;
         // An ambush alternates visible sides while its simulated attacker
@@ -609,6 +636,8 @@
       for (let b = 0; b < 5; b++) { const px = (b * 61 + T * 0.8) % Math.max(3, fw); c.fillRect(snap(mir ? mx + mw - px : mx + px), snap(my + mh - 3 - ((T * 0.4 + b * 5) % (mh - 3))), 3, 3); }
       c.fillStyle = INK; for (let s2 = 1; s2 < 4; s2++) c.fillRect(mx + mw * s2 / 4 - 1.5, my, 3, mh);
       txt(c, full ? 'MAX! HIT SUPER!' : 'FART-O-METER', mir ? mx + mw : mx, my - 12, 18, full ? ((T >> 3) % 2 ? '#ffffff' : '#ddff44') : '#ccee88', mir ? 'right' : 'left');
+      if (!full) txt(c, Math.floor(f.mt) + ' GAS', mir ? mx : mx + mw, my - 12, 18,
+        f.mt >= M[CH[f.ch].mv.sb].cost ? '#bbff33' : '#bbbbcc', mir ? 'left' : 'right');
       const co = fx.callout[i];
       if (co && !fx.superT && !(co.t < 14 && (co.t & 1))) {
         const size = fx.callout[1 - i] ? 18 : 26;

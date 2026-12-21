@@ -10,7 +10,8 @@ function motionSampler({ sim, anim }) {
   // Only propulsion needs a continuous heading. A spinning blade can
   // reverse as it crosses the body. Ignore detached effects and faint tips.
   function plume(actor, f) {
-    if (!actor.art.jet || !sim.M[f.mv]?.ev?.some(e => e.jet || e.down)) return;
+    if (!actor.art.jet || !(sim.M[f.mv]?.ev?.some(e => e.jet || e.down) ||
+        ['rex_sb', 'vip_sb', 'tit_toss'].includes(f.mv))) return;
     let effect;
     const art = {
       effect(c, clip, t, x, y, angle, size, width = size) {
@@ -20,6 +21,7 @@ function motionSampler({ sim, anim }) {
       }
     };
     actor.art.jet(ctx, { ...actor, art }, f);
+    if (f.mv === 'vip_sb') actor.art.foreground(ctx, { ...actor, art }, f);
     return effect;
   }
 
@@ -85,9 +87,8 @@ function outlineChange(a, b) {
 }
 
 // Real inputs drive the same simulation and animation controllers as a fight.
-function motionTake({ sim, anim }, ch, sample, { face, gap, meter = 30, steps, input, hp = 100, rivalHp = 100 }) {
-  const rex = sim.CH.findIndex(c => c.id === 'rex');
-  const state = sim.newMatch(ch, rex, 1), [f, rival] = state.f;
+function motionTake({ sim, anim }, ch, sample, { face, gap, meter = 30, steps, input, hp = 100, rivalHp = 100, opponent = 'rex' }) {
+  const state = sim.newMatch(ch, sim.CH.findIndex(c => c.id === opponent), 1), [f, rival] = state.f;
   state.phase = 'fight';
   f.x = (sim.W - face * gap) / 2;
   f.f = face;
@@ -147,7 +148,7 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
       check([b.x, b.y, b.headX, b.headY, b.root].every(Number.isFinite), a, b, 'missing body or head position');
       // An airborne or cancelled move need not use its isolated preview pose.
       // Keep the hand or boot out for every active tick the player actually sees.
-      if (!b.frozen && normalMoves.includes(b.move)) {
+      if (!b.frozen && (normalMoves.includes(b.move) || b.move === 'rex_sb' || b.move === 'vip_sb')) {
         const hit = sim.M[b.move].hit[0];
         if (b.tick >= hit.a[0] && b.tick <= hit.a[1]) {
           const reach = (hit.b[0] + hit.b[2]) * sim.CH[ch].sc;
@@ -372,11 +373,13 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
 
   function special(slot, face) {
     const move = sim.CH[ch].mv[slot], m = sim.M[move];
-    const button = { sn: B.S, ss: B.S | (face > 0 ? B.R : B.L), sd: B.S | B.D, sx: B.X }[slot];
+    const away = face > 0 ? B.L : B.R, toward = face > 0 ? B.R : B.L;
+    const button = { sn: B.S, ss: B.S | toward, sb: B.S | away, sd: B.S | B.D, sx: B.X }[slot];
     for (const gap of [116, 820]) {
       const rows = run(m.nm + ' gap ' + gap, face, { gap, meter: Math.max(30, m.cost), steps: m.dur + 147,
         input: t => [t === 12 ? button : 0] });
       performance(rows, move, 4, slot === 'sx' ? 28 : 15);
+      if (move === 'tit_sb' && gap === 116) performance(rows, 'tit_toss', 8, 8);
       continuity(rows, .27, .43, 1.54);
       if (slot === 'sx') {
         // On release the super clock still reads zero. A generic attack
@@ -390,6 +393,28 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
       const last = rows.at(-1);
       check(last.state === 'idle' && !last.hidden && last.soles.length >= 2, rows[0], last, 'missing grounded recovery');
     }
+    if (slot !== 'sb') return;
+    function follow(label, gap, response, next, tick, action) {
+      const rows = run(label, face, { gap, meter: 60, steps: 130,
+        input: t => [t === 0 ? button : t === tick ? next : 0, t === 0 ? response : 0] });
+      performance(rows, action, 5, 15);
+      continuity(rows, .27, .43, 1.54);
+    }
+    if (move === 'rex_sb') {
+      follow('Kickback to Cannon', 310, 0, B.S, 8, 'rex_sn');
+      follow('Kickback to Rush', 310, 0, B.S | toward, 8, 'rex_ss');
+    }
+    if (move === 'gas_sb') follow('Riposte', 155, B.K, 0, 0, 'gas_riposte');
+    if (move === 'kir_sb') follow('Early burst', 170, 0, B.S, 21, move);
+    // The other player's animation must survive the lift and the side swap.
+    const carried = run('Caught in Ring Toss', face, { gap: 106, steps: 147, opponent: 'tit',
+      input: t => [0, t === 12 ? toward | B.S : 0] });
+    performance(carried, 'grabbed', 5, 7);
+    const apex = carried.reduce((top, row) => row.rootY < top.rootY ? row : top);
+    check(apex.rootY + apex.headY < sim.GY - 342, carried[0], apex, 'head disappeared below the raised hands');
+    const last = carried.at(-1);
+    check(last.face === -face && last.state === 'idle' && last.soles.length >= 2,
+      apex, last, 'did not wake facing Titan on the new side');
   }
 
   for (const face of [1, -1]) {
@@ -401,7 +426,7 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
     if (['reactions', 'all'].includes(mode)) reactions(face);
     if (['transitions', 'all'].includes(mode)) transitions(face);
     if (['finish', 'all'].includes(mode)) finish(face);
-    for (const slot of ['sn', 'ss', 'sd', 'sx']) if (['specials', slot, 'all'].includes(mode)) special(slot, face);
+    for (const slot of ['sn', 'ss', 'sd', 'sb', 'sx']) if (['specials', slot, 'all'].includes(mode)) special(slot, face);
   }
   if (!checks) throw Error('Unknown motion check ' + mode);
   if (failures.size) throw Error(name + ' — ' + [...failures.values()].slice(0, 12).join('\n'));

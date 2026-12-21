@@ -1,6 +1,6 @@
 # Fart Fighters | Original five movesets
 
-**Design proposal.** In the [playable game](../index.html), either horizontal direction plus Fart still selects the same move for these five fighters. The proposed controls keep **Toward + Fart** for that slot and give **Away + Fart** a new job. The illustrations are pose studies. The [starter experiment](#starter-experiment) measures the proposed basic combos in isolation.
+**Playable now.** The [game](../index.html) gives each fighter a signature on **Away + Fart**. **Toward + Fart** still performs the original side special. The five signatures, their follow-ups and their counters are live. The other move changes in the tables below are design proposals. The [starter experiment](#starter-experiment) measures the proposed basic combos in isolation.
 
 ## One input, five decisions
 
@@ -18,11 +18,13 @@ Every fighter starts a new match with 30 gas. Spend it on one of these moves or 
 
 **Controls.** Keep Punch, Kick, Fart and Super on every device. Read direction relative to the opponent when Fart is pressed. Down wins on a downward diagonal. Holding Away alone guards. Signatures start on the ground once the fighter is free to act. A press queued near the end of recovery keeps its selected move through a side change. It cannot cut a basic attack short.
 
-**Cost and defense.** Spend gas at startup, even on a miss or interruption. Insufficient gas gives the usual dud. Holding a button never repeats it. A mid can be blocked standing or crouching. Guard low against sweeps and high against overheads and jumping attacks. A tick is 1/60 of a second. Move timing starts at zero and pauses during impact freezes. All new timings are starting points for playtesting.
+**Cost and defense.** Spend gas at startup, even on a miss or interruption. Insufficient gas gives the usual dud. Holding a button never repeats it. A mid can be blocked standing or crouching. Guard low against sweeps and high against overheads and jumping attacks. A tick is 1/60 of a second. Move timing starts at zero and pauses during impact freezes.
+
+Use the [Bean Street replays](fighter-animation.md#check-the-signatures) to compare the hit, miss and paid finishes. Run `node --test test/signatures.test.js` for timing, guard, interruptions, wall behavior and saved fight states.
 
 ## Punch, Punch, Kick
 
-Keep the easy three-hit knockdown. Change the rhythm, the shape of each hit and where the fighters end up. A clean sequence builds 25 gas. From the opening 30, that gives every fighter 55 to spend. A guard prevents knockdown. A missed punch breaks the chain.
+The proposed changes keep the easy three-hit knockdown and vary the rhythm, shape and finishing distance. A clean sequence builds 25 gas. From the opening 30, that gives every fighter 55 to spend. A guard prevents knockdown. A missed punch breaks the chain.
 
 ![Third strikes in the same order. Rex turns his back, Gaston points his toe, Viper hooks inward, Kira drives the sole forward and Titan keeps the shin folded under his knee.](design/original-five-finishers.png)
 
@@ -61,7 +63,7 @@ One press buys the whole move. Before the stamp, tap Fart alone for an early, lo
 
 **Parry and Riposte.** Plant both boots. The white glove snaps open on ticks 4–8 and curls shut on 9. Catch one direct frontal mid or overhead, including a jumping strike. Stop the remaining attack and pivot into one automatic blade thrust. The point must physically reach the rival. Aim for the reach of Rex’s standing kick. Longer attacks can be parried with their owner still beyond the point.
 
-Lows, throws, projectiles, clouds, Supers and strikes with active armor beat the glove. An empty attempt lasts 30 ticks, exposing his chest as he inspects the cuff. On a damaging riposte, spend another 30 on Butt Blade to push farther out or take the spacing and save the gas.
+Lows, throws, projectiles, clouds, Supers and strikes with active armor beat the glove. An empty attempt lasts 30 ticks, exposing his chest as he inspects the cuff. On a damaging riposte, press Toward + Fart to spend another 30 on the existing airborne Butt Blade or take the spacing and save the gas.
 
 | Input | Attack and response |
 | --- | --- |
@@ -80,7 +82,7 @@ Lows, throws, projectiles, clouds, Supers and strikes with active armor beat the
 
 **Switch Heel.** Plant one hand and fire a narrow jet down and back. Aim one body width past the rival’s position at takeoff. The arc is visible, vulnerable and fixed once airborne. Plant the other palm and one boot on the far side, look back and whip the free heel high. Give the defender at least 12 ticks in which they can act and see that side before the strike. The heel hits once. A clean hit gives Viper a close jab. A close block lets the defender jab her as she unfolds.
 
-A jab can interrupt the first plant and a rising strike can catch the vault. If a wall denies the landing, fold the legs and land empty on the entry side. If positions overlap or reverse after the second plant, the heel misses. Never turn it around mid-strike. This leaves instant disappearance and the corner attack to Smudge.
+A jab can interrupt the first plant and a rising strike can catch the vault. If a wall denies the landing, fold the legs and land empty on the entry side. If positions overlap or reverse after the second plant, the heel misses. Viper also folds if a defender still recovering from an attack has fewer than 12 ticks to respond. Never turn the heel around mid-strike. This leaves instant disappearance and the corner attack to Smudge.
 
 | Input | Attack and response |
 | --- | --- |
@@ -99,7 +101,7 @@ A jab can interrupt the first plant and a rising strike can catch the vault. If 
 
 **Fire Mission.** Check the cyan bracer, turn, and eject one ring-marked capsule from the back of the shorts on a shallow arc. Drop to one knee and raise the wrist. A single press gives a midair burst about 300 stage units ahead. Tap Fart again during the wrist flash to pop it closer. Holding the button gives the default. The second tap is free and controls only this capsule.
 
-Count from ejection. The wrist lights on ticks 4–15. A fresh tap starts a six-tick warning ring immediately. Otherwise the ring starts on 22 and bursts on 28. The capsule keeps flying through the warning. Only the burst can hit a fighter, so a rival can run under it. The floor triggers it early. A clash can remove it. Reflection transfers ownership and ends wrist control. At a wall it stops and the fuse continues. One guardable blast, zero lingering clouds.
+Count from ejection. The wrist and capsule light just before each valid tap on ticks 4–15. A fresh tap starts a six-tick warning ring. A tap during an impact freeze takes effect as soon as the capsule moves again. Otherwise the ring starts on 22 and bursts on 28. The capsule keeps flying through the warning. Only the burst can hit a fighter, so a rival can run under it. The floor triggers it early. A clash can remove it. Reflection transfers ownership and ends wrist control. At a wall it stops and the fuse continues. One guardable blast, zero lingering clouds.
 
 An interruption before ejection stops the launch. After ejection it ends wrist control and leaves the current fuse running. The same rule keeps a timed burst independent of Kira’s recovery. Her other grenades always follow their own paths.
 
@@ -120,7 +122,7 @@ An interruption before ejection stops the launch. After ejection it ends wrist c
 
 **Ring Toss.** Dig the rear heel in, open both taped palms low and reach a half step on tick 20. Allow 24 stage units beyond body contact, including the step. The approach has no armor. Catch a grounded opponent through standing or crouching guard. Bear-hug, pivot on the planted boot and fire a downward burst to dump the rival behind Titan in a knockdown. At the wall, step inward through the pivot so both bodies fit in their new order.
 
-Jump, jab or use Rex’s early backdash immunity before the hands close. Once caught, the toss is committed. It cannot catch an airborne, stunned, downed or wake-up-protected fighter. On a miss, leave Titan closing his hands on air for at least 25 ticks. On simultaneous grabs, separate both fighters. No follow-up grab until the defender has had a chance to act.
+Jump, jab or use Rex’s early backdash immunity before the hands close. A Super activated on the exact grab tick wins the tie. Once caught, the toss is committed. It cannot catch an airborne, stunned, downed or wake-up-protected fighter. On a miss, leave Titan closing his hands on air for at least 25 ticks. On simultaneous grabs, separate both fighters. No follow-up grab until the defender has had a chance to act.
 
 | Input | Attack and response |
 | --- | --- |

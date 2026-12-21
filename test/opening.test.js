@@ -18,7 +18,7 @@ function loadGame() {
   win.window = win;
   win.FF = { stages: [{}], anim: { makeActor: () => ({}) } };
   const context = vm.createContext(win);
-  for (const filename of ['sim.js', 'cpu.js', 'audio.js', 'fx.js', 'main.js']) {
+  for (const filename of ['sim.js', 'cpu.js', 'audio.js', 'font.js', 'fx.js', 'main.js']) {
     vm.runInContext(readFileSync(join(__dirname, '../src', filename), 'utf8'), context, { filename });
   }
   return { ...win.FF, blur: listeners.get('blur'), keydown: listeners.get('keydown'), spoken };
@@ -49,6 +49,57 @@ test('offline blur discards Rex’s queued opening special', () => {
   sim.step(S, 0, 0);
   assert.equal(S.f[0].mv, null);
   assert.equal(S.f[0].mt, 30);
+});
+
+test('a paid finish replaces the Kickback caption, keeping an earlier Cannon and the rival’s caption', () => {
+  const FF = loadGame();
+  const { sim, fx } = FF, { B } = sim;
+  const S = sim.newMatch(0, 3, 0);
+  S.phase = 'fight';
+  S.f[0].mt = 80;
+  S.f[1].x = sim.XR;
+  FF.anim.releaseOrigin = actor => actor.butt;
+  fx.SPR.ok = true;
+  const captions = [];
+  FF.font.draw = (_ctx, text, x) => { if (!x) captions.push(text); };
+  const actors = S.f.map(f => ({ art: {}, butt: { x: f.x, y: 460 }, buttDir: { x: f.f, y: 0 } }));
+  for (let t = -49; t <= 21; t++) {
+    const input = t === -49 ? B.S : t === 0 ? B.L | B.S : t === 8 ? B.R | B.S : 0;
+    sim.step(S, input, t === 0 ? B.R | B.S : 0);
+    for (const event of S.ev) if (event.k === 'fart') fx.onEvent(event, S, actors);
+    S.ev.length = 0;
+    fx.update(null);
+  }
+  const rows = [];
+  fx.drawWords({ save() {}, translate(x, y) { rows.push(y); }, scale() {}, rotate() {}, restore() {} }, 0, true);
+  assert.deepEqual(captions, ['PFFFT!', 'CHUNK!', 'BRRRRT!']);
+  assert.ok(Math.abs(rows[0] - rows[2]) >= 44, 'the older Cannon and Rush captions overlap');
+});
+
+test('Hiccup keeps both current captions clear of a previous double burst at the wall', () => {
+  const FF = loadGame();
+  const { sim, fx } = FF;
+  const S = sim.newMatch(sim.CH.findIndex(c => c.id === 'hip'), 0, 0);
+  S.phase = 'fight';
+  S.f[0].x = sim.XL;
+  S.f[0].mt = 55;
+  S.f[1].x = sim.XR;
+  fx.SPR.ok = true;
+  fx.SPR.gas = [{}];
+  const captions = [], rows = [];
+  FF.font.draw = (_ctx, text, x) => { if (!x) captions.push(text); };
+  const actors = [{ head: { x: 135, y: 360 }, butt: { x: 55, y: 460 }, buttDir: { x: -1, y: 0 } }, { art: {} }];
+  for (let t = 0; t <= 60; t++) {
+    sim.step(S, t === 0 ? sim.B.L | sim.B.S : t === 42 ? sim.B.S : 0, 0);
+    for (const e of S.ev) if (e.k === 'fart' || e.k === 'burp') fx.onEvent(e, S, actors);
+    S.ev.length = 0;
+    fx.update(null);
+    if (t !== 16 && t !== 60) continue;
+    captions.length = rows.length = 0;
+    fx.drawWords({ save() {}, translate(x, y) { rows.push(y); }, scale() {}, rotate() {}, restore() {} }, 0, true);
+    assert.deepEqual(captions, t === 16 ? ['GLURP!', 'PIP!'] : ['PRRRT!', 'BUUURP!']);
+    assert.ok(Math.abs(rows[0] - rows[1]) >= 44);
+  }
 });
 
 for (const press of [95, 98]) {

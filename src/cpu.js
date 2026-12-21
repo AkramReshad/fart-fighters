@@ -205,6 +205,47 @@
     return false;
   }
 
+  function wantsSignature(S, me, dist) {
+    const f = S.f[me], o = S.f[1 - me], dir = o.x > f.x ? 1 : -1;
+    switch (CH[f.ch].id) {
+      case 'rex':
+        return dist >= 123 && dist <= 151 && clampX(f.x - dir * 54) === f.x - dir * 54;
+      case 'gas':
+        return false; // timed against a visible strike below
+      case 'tit': {
+        const contact = 31 * (CH[f.ch].sc + CH[o.ch].sc);
+        if (dist > contact + 19 || sim.airborne(o)) return false;
+        if (o.st === 'getup') return sim.protectedTicks(o) <= M.tit_sb.grabAt - 5;
+        return sim.neutral(o) && !sim.protectedTicks(o);
+      }
+      case 'vip': {
+        const landing = o.x + dir * M.vip_sb.offset;
+        return dist > 155 && dist < 360 && clampX(landing) === landing && !sim.airborne(o);
+      }
+      case 'kir': return dist > 172 && dist < 374;
+      case 'hon': case 'pep': case 'bot': return dist < 210;
+      default: return dist > 160;
+    }
+  }
+
+  function followUp(S, me, toward, dist, ai) {
+    const f = S.f[me], o = S.f[1 - me];
+    if (S.stop || f.pin & B.S) return 0;
+    if (f.mv === 'rex_sb' && f.t === 8 && f.mt >= 25 && dist > 181 && ai.random() < .2 * (ai.lv + 1))
+      return sim.airborne(o) || ai.random() < .5 ? B.S : B.S | toward;
+    if (f.mv === 'gas_riposte' && f.hc === 1 && f.t === M.gas_riposte.hit[0].a[0] &&
+        f.mt >= M.gas_ss.cost && ai.random() < .3 * (ai.lv + 1))
+      return B.S | toward;
+    if (f.mv === 'kir_sb') {
+      const p = S.pr.find(p => p.o === me && sim.canSignal(f, p));
+      if (p) {
+        const burst = p.x + (1 + M.kir_sb.warning) * p.vx;
+        if (Math.abs(burst - o.x) <= 25 && dist < 265 && ai.random() < .25 * (ai.lv + 1)) return B.S;
+      }
+    }
+    return 0;
+  }
+
   function choose(S, me, ai, pilot) {
     if (ai.q.length) { const st = ai.q[0]; if (--st[1] <= 0) ai.q.shift(); return st[0]; }
     if (S.phase !== 'fight') return 0;
@@ -213,6 +254,9 @@
     const react = [0.2, 0.5, 0.82][lv], aggro = [0.4, 0.62, 0.85][lv], rest = [14, 6, 1][lv];
     const q = function (list) { list.push([0, rest + ((r() * rest) | 0)]); ai.q = list; const st = ai.q[0]; if (--st[1] <= 0) ai.q.shift(); return st[0]; };
     if (!sim.neutral(f)) {
+      if (f.mv === 'rex_sb' || f.mv === 'gas_riposte' || f.mv === 'kir_sb') return followUp(S, me, toward, dist, ai);
+      if (f.mv === 'vip_sb' && f.hc === 1 && f.t === M.vip_sb.dur - 3 && dist < 150 && r() < aggro)
+        return B.P;
       if (f.st === 'atk' && f.hc === 1 && r() < aggro * 0.5) {
         if (f.mv === 'jab') { ai.q = [[B.P, 2], [0, 3]]; return 0; }
         if (f.mv === 'jab2') { ai.q = f.mt >= 30 && r() < 0.5 ? [[B.S | (r() < 0.5 ? toward : B.D), 2], [0, 2]] : [[B.K, 2], [0, 2]]; return 0; }
@@ -220,9 +264,26 @@
       return 0;
     }
     let threat = false, low = false, proj = false;
-    if (o.st === 'atk' && !(pilot && usesDelayedCheck(o.mv))) { const m = M[o.mv]; if (dist < 250 || m.sup) { threat = true; low = !!(m.hit && m.hit[0].lv === 'l'); } }
+    const showingGrab = o.mv === 'tit_sb' && o.t >= 7 && o.t < M.tit_sb.grabAt;
+    if (o.st === 'atk' && o.mv !== 'tit_sb' && !(pilot && usesDelayedCheck(o.mv))) {
+      const m = M[o.mv];
+      if (dist < 250 || m.sup) { threat = true; low = m.hit?.[0].lv === 'l'; }
+    }
     for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
     if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
+    if (threat && !proj && !low && f.mt >= 30 && CH[f.ch].id === 'gas') {
+      const m = M[o.mv], wait = m.hit?.[0].a[0] - o.t - 1;
+      if (!m.sup && !m.armor && wait >= 4 && wait <= 8 && dist < 201 && r() < react) return away | B.S;
+    }
+    // Respond once to the open hands. A mistaken low guard loses to the grab.
+    if (showingGrab && dist < 136 && !proj) {
+      if (r() < react) return q([[B.U, 2], [0, 14], [B.K, 2]]);
+      return q([[away | B.D, M.tit_sb.grabAt - o.t]]);
+    }
+    if (o.mv === 'vip_sb' && o.t >= M.vip_sb.plant && o.t < M.vip_sb.hit[0].a[0] && !o.skill?.miss && dist < 220 && !proj) {
+      const guard = r() < react ? away : toward;
+      return q([[guard, M.vip_sb.hit[0].a[1] + 1 - o.t]]);
+    }
     if (threat && r() < react) {
       if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
       return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
@@ -237,9 +298,8 @@
       }
     }
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
-    const closeSpecial = ['hon', 'pep', 'bot'].includes(CH[f.ch].id);
-    if (CH[f.ch].mv.sb && f.mt >= 30 && (closeSpecial ? dist < 210 : dist > 160) && r() < 0.04 * (lv + 1))
-      return q([[away | B.S, 2], [0, 8]]);
+    if (f.mt >= 30 && wantsSignature(S, me, dist) && (!pilot || o.st === 'walk') && r() < 0.04 * (lv + 1))
+      return M[CH[f.ch].mv.sb].neutral ? away | B.S : q([[away | B.S, 2], [0, 8]]);
     if (dist > 430) {
       if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
       if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);

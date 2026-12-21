@@ -29,6 +29,19 @@
   const highBoot = sheet('airKick', [[1,1],[3,2],[6,3],[10,4],[18,5],[25,2],[27,6]]);
   const kickArc = sheet('bootDive', [[354,1],[365,2],[377,3],[388,4],[408,5]]);
   const parry = sheet('defense', [[0,2],[2,3],[6,2],[9,1],[12,4]]);
+  const glove = sequence([
+    [0, 'idle', 1], [2, 'parry', 2], [4, 'parry', 3], [7, 'parry', 4],
+    [9, 'parry', 5], [14, 'parry', 6], [20, 'parry', 5], [24, 'parry', 2], [27, 'idle', 1]
+  ]);
+  const riposte = sequence([
+    [0, 'parry', 4], [2, 'riposte', 1], [4, 'riposte', 2], [6, 'riposte', 3],
+    [8, 'riposte', 4], [12, 'riposte', 5], [15, 'riposte', 3], [18, 'riposte', 6],
+    [21, 'turn', 3], [23, 'turn', 2], [26, 'idle', 1]
+  ]);
+  const carried = sequence([
+    [0, 'defense', 5], [4, 'hurt', 4], [7, 'flung', -1], [10, 'flung', -2],
+    [13, 'flung', -3], [15, 'flung', 3], [18, 'flung', 4], [21, 'flung', 5], [24, 'fall', 1]
+  ]);
   const cover = sheet('lowDefense', [[0,2],[2,3],[6,2],[10,1]]);
   const escape = sheet('defense', [[0,6],[5,4],[8,1]]);
   const faceHit = sheet('hurt', [[0,1],[2,2],[7,1],[10,3]]);
@@ -166,6 +179,8 @@
         if (t < 37) return turn(36 - t);
         return guard(0);
       case 'gas_ss': return flight(t);
+      case 'gas_sb': return glove(t);
+      case 'gas_riposte': return f.skill?.waist && t < 2 ? cel('catch', 2) : riposte(t);
       case 'gas_sd':
         if (t === 0 || t >= 37) return guard(0);
         if (t < 2 || t >= 34) return cel('crouch', 1);
@@ -184,7 +199,7 @@
       case 'jump': return airborne(t);
       case 'dash': return dash(t);
       case 'block': return f.cr ? cover(t) : parry(t);
-      case 'grabbed': return cel('defense', 5, state.grab?.until - state.frame > 4 ? 5 : 12);
+      case 'grabbed': return state.grab?.dir ? carried(t) : cel('defense', 5, state.grab?.until - state.frame > 4 ? 5 : 12);
       case 'hit': {
         const reaction = FF.cels.hitReaction(f, 155);
         if (reaction === 'escape') return escape(t);
@@ -270,6 +285,7 @@
   // Right-facing reference ink. Offsets are in stage units from the pivot,
   // x towards the opponent, y above ground, measured at the visible seam.
   const vents = {
+    riposte: [[-35,153],[3,136],[55,132],[77,133],[55,136],[38,141]],
     crescent: [[37,152],[64,148],[61,157],[60,155],[61,147],[49,145]],
     flight: [[-38,66],[-48,127],[-66,123],[-78,127],[-81,116],[-68,149]],
     roll: [[-72,121],[-44,175],[3,214],[65,164],[25,116],[2,86]],
@@ -289,6 +305,9 @@
     dud: [[-33,150],[-44,135],[-19,119],[-35,149],[-38,148],[-34,151]]
   };
   const heads = {
+    catch: [null,-12,null],
+    parry: [-10,-10,-14,18,-9,-10],
+    riposte: [0,5,8,-33,-26,-9],
     fence: [-4,-3,0,-10,0,1],
     advance: [-1,0,-3,0,0,-9],
     transfer: [-9,0,0,-12,-13],
@@ -510,6 +529,12 @@
 
   function foreground(ctx, actor, f) {
     if (f.st !== 'atk') return;
+    if (f.mv === 'gas_riposte' && f.t >= 6 && f.t <= 15) {
+      const [x, , w] = sim.M.gas_riposte.hit[0].b, seat = actor.butt;
+      const length = (x + w) * sim.CH[f.ch].sc - (seat.x - f.x) * f.f;
+      const size = Math.min(1, (f.t - 5) / 3, (16 - f.t) / 5);
+      actor.art.effect(ctx, 'blade', f.t - 6, seat.x, seat.y, -.025 * f.f, size * .83, size * length / 190 * f.f);
+    }
     if (f.mv === 'gas_sd' && f.t >= 5 && f.t <= 30) spin(ctx, actor, f, true);
     if (f.mv === 'gas_sx' && f.t >= 33 && f.t < 46) excalibur(ctx, actor, f);
   }

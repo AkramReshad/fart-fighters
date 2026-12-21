@@ -38,6 +38,20 @@
   const wake = sheet('rise', [[0, 1], [3, 2], [6, 3], [9, 4], [12, 5], [15, 6]]);
   const celebrate = sheet('win', [[0, 1], [8, 2], [16, 3], [22, 4], [44, 5], [61, 6], [75, 5], [82, 4]]);
   const dud = sheet('grabDud', [[0, 4], [7, 5], [11, 6]]);
+  const reach = sequence([
+    [0, 'idle', 1], [3, 'clinch', 1], [7, 'clinch', 2], [13, 'clinch', 1],
+    [16, 'clinch', 3], [20, 'clinch', 4], [24, 'clinch', 5], [30, 'clinch', 6],
+    [36, 'clinch', 5], [40, 'clinch', 2], [44, 'clinch', 1], [47, 'idle', 1]
+  ]);
+  const ringToss = sequence([
+    [0, 'clinch', 4], [2, 'toss', 1], [7, 'toss', 2], [12, 'toss', 3],
+    [15, 'toss', -4], [20, 'toss', -5], [25, 'toss', -6], [31, 'clinch', 5],
+    [35, 'clinch', 2], [39, 'clinch', 1], [43, 'idle', 1]
+  ]);
+  const carried = sequence([
+    [0, 'grabDud', 1], [4, 'grabDud', 2], [7, 'hurt', -1], [10, 'fall', -1],
+    [13, 'fall', -2], [15, 'fall', 2], [19, 'fall', 3], [23, 'fall', 4]
+  ]);
   const entrance = sheet('intro', [[0, 1], [13, 2], [24, 3], [33, 4], [38, 5], [49, 6]]);
   const pivot = sheet('turn', [[0, -2], [1, -3], [3, -4], [4, -5]]);
   const fog = sheet('fogBank', [[0, 1], [12, 2], [19, 3], [25, 4], [30, 5], [36, 6]]);
@@ -121,6 +135,8 @@
     intro: [[27, 321], [23, 320], [23, 319], [17, 297], [13, 298], [13, 296]],
     fall: [[-101, 263], [-118, 266], [-134, 245], [-139, 159], [-156, 137], [-178, 111]],
     grabDud: [[17, 294], [18, 294], [32, 300], [17, 291], [9, 288], [13, 290]],
+    clinch: [[20, 272], [52, 237], [56, 265], [48, 264], [85, 203], [42, 258]],
+    toss: [[65, 202], [22, 285], [31, 278], [6, 285], [-38, 217], [-91, 150]],
     rise: [[-157, 158], [-120, 196], [-86, 197], [-22, 247], [12, 271], [20, 279]],
     win: [[11, 294], [15, 289], [17, 291], [18, 290], [18, 290], [24, 288]],
     fogBank: [[-48, 291], [-57, 285], [-59, 279], [-77, 274], [-62, 287], [-53, 288]],
@@ -176,6 +192,8 @@
   function pose(f, state, motion = {}) {
     if (f.st === 'atk') {
       if (f.mv === 'tit_sn') return fogPose(f.t, motion.entry);
+      if (f.mv === 'tit_sb') return !f.t && motion.entry ? motion.entry : reach(f.t);
+      if (f.mv === 'tit_toss') return ringToss(f.t);
       if (f.mv === 'tit_ss') return bunkerPose(f, motion);
       if (f.mv === 'tit_sd') return seismicPose(f, motion.entry);
       if (f.mv === 'tit_sx') {
@@ -235,7 +253,7 @@
         return crouch(f.t < 6 && !motion.fromLow ? f.t : 6 + (f.t % 44));
       case 'jump':
         return f.t === 0 && motion.fromLow ? cel('crouch', 4) : leap(f.t);
-      case 'grabbed': return cel('grabDud', state.grab?.until - state.frame > 4 ? 1 : 2);
+      case 'grabbed': return state.grab?.dir ? carried(f.t) : cel('grabDud', state.grab?.until - state.frame > 4 ? 1 : 2);
       case 'hit': {
         const reaction = FF.cels.hitReaction(f, 179);
         if (reaction === 'escape' && f.t < 6) return cel('grabDud', 3);
@@ -354,6 +372,7 @@
   }
 
   const vents = {
+    toss: [[-22, 94], [-17, 136], [0, 126], [24, 130], [13, 114], [-15, 88]],
     dropTuck: [[-30, 135], [-25, 101], [-24, 76], [-8, 20]],
     drop: [null, [-8, 35], [-5, 12], [0, 3], [0, 3], [0, 3]],
     rockUp: [[0, 12], [-16, 27], [-19, 68], [-18, 56]],
@@ -383,7 +402,10 @@
     if (f.st !== 'atk') return;
     const { t, mv } = f, { x, y } = actor.butt;
     c.save();
-    if (mv === 'tit_sn' && t >= 25 && t < 31) {
+    if (mv === 'tit_toss' && t >= 18 && t < 27) {
+      const size = Math.min(1, (t - 16) / 4, (27 - t) / 4);
+      actor.art.effect(c, 'bunkerFx', t - 18, x, y, Math.PI / 2 + .36 * f.f, size, .68 * size);
+    } else if (mv === 'tit_sn' && t >= 25 && t < 31) {
       const length = .35 + (t - 25) * .035;
       c.globalAlpha *= (31 - t) / 6;
       actor.art.effect(c, 'bunkerFx', 0, x, y, -.05 * f.f, .6, length * f.f);

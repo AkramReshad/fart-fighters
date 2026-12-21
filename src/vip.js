@@ -54,6 +54,25 @@
   const bodyHit = sequence([[0, 'hurt', 3], [6, 'hurt', 6], [13, 'idle', 1]]);
   const lowHit = sequence([[0, 'hurt', 4], [7, 'crouch', 2], [13, 'crouch', 3]]);
   const escape = sequence([[0, 'grabbed', 3], [5, 'grabbed', 4], [9, 'idle', 1]]);
+  const carried = sequence([
+    [0, 'grabbed', 1], [3, 'grabbed', 2], [6, 'hurt', 5, 0, 22], [9, 'fall', -1, 0, 44],
+    [12, 'tumble', -1, 0, 67], [15, 'tumble', 1, 0, 58], [18, 'tumble', 2, 0, 49],
+    [21, 'tumble', 3, 0, 28], [24, 'tumble', 4]
+  ]);
+  const switchHeel = sequence([
+    [0, 'idle', 1], [2, 'crouch', 2], [4, 'vault', 1], [6, 'vault', 2],
+    [8, 'spring', 1], [10, 'spring', 2], [12, 'spring', 3], [14, 'spring', 4],
+    [15, 'vault', 4], [16, 'vault', 5], [18, 'twist', 1], [20, 'twist', 2],
+    [22, 'vault', 6], [24, 'twist', -3], [27, 'twist', -4], [29, 'twist', -5],
+    [32, 'twist', -6], [36, 'heel', 1], [39, 'heel', 2], [43, 'heel', 6],
+    [47, 'whip', 4], [50, 'whip', 1], [52, 'whip', 2], [53, 'heel', 4],
+    [55, 'whip', 3], [58, 'whip', 4], [61, 'heel', 6], [64, 'crouch', 3],
+    [67, 'crouch', 4], [70, 'idle', 1]
+  ]);
+  const fold = sequence([
+    [43, 'heel', 6], [48, 'heel', 2], [53, 'heel', 6], [57, 'crouch', 3],
+    [61, 'crouch', 4], [66, 'breath', 4], [69, 'idle', 1]
+  ]);
   const getup = sequence([[0, 'fall', 4], [5, 'fall', 5], [10, 'fall', 6], [15, 'crouch', 4]]);
   const reverseGetup = sequence([
     [0, 'fall', -4], [3, 'riseTurn', -1], [6, 'risePivot', 1],
@@ -90,6 +109,26 @@
 
   // Head, hip and seat coordinates relative to the registered root.
   const marks = {
+    spring: [
+      [72,84,20,76,0,68], [71,89,22,94,3,94],
+      [18,82,21,148,3,147], [9,89,18,138,-3,153]
+    ],
+    vault: [
+      [76,105,3,84,-15,82], [65,90,-3,91,-22,88], null,
+      [30,88,40,146,35,151], [8,94,20,142,12,147], [6,23,9,81,2,93]
+    ],
+    twist: [
+      [-23,78,12,141,26,148], [-34,55,7,94,4,107], [-4,46,51,22,58,14],
+      [-31,22,15,59,24,61], [-62,54,17,89,24,101], [-72,87,17,126,37,130]
+    ],
+    heel: [
+      [42,95,-7,108,-25,117], [55,92,-4,74,-20,73], null,
+      [45,131,16,80,-9,80], null, [50,102,1,64,-18,64]
+    ],
+    whip: [
+      [45,118,-2,68,-17,68], [28,127,4,69,-15,68],
+      [40,121,6,66,-17,73], [43,123,-1,70,-17,68]
+    ],
     idle: [[13, 187, -4, 98, -34, 97]],
     breath: [
       [15, 191, -5, 99, -38, 98], [13, 184, -6, 96, -38, 96],
@@ -452,6 +491,7 @@
       if (f.mv === 'cp') return lowPunch(f.t);
       if (f.mv === 'sweep') return sweep(f.t);
       if (f.mv === 'vip_sn') return poot(f.t);
+      if (f.mv === 'vip_sb') return f.skill?.miss && f.t >= 43 ? fold(f.t) : switchHeel(f.t);
       if (f.mv === 'vip_ss') return jetFlight(f.t);
       if (f.mv === 'vip_sd') {
         if (f.t >= 189) return spinLanding(f.t);
@@ -476,7 +516,7 @@
     if (f.st === 'jump') return jumpPose(f);
     if (f.st === 'crouch') return motion?.heldLow ? cel('crouch', 3) : crouch(f.t);
     if (f.st === 'block') return (f.cr ? lowBlock : highBlock)(f.t);
-    if (f.st === 'grabbed') return cel('grabbed', state.grab && state.grab.until - state.frame < 4 ? 2 : 1);
+    if (f.st === 'grabbed') return state.grab?.dir ? carried(f.t) : cel('grabbed', state.grab && state.grab.until - state.frame < 4 ? 2 : 1);
     if (f.st === 'hit') {
       if (hitReaction(f, 175) === 'escape') return escape(f.t);
       if (motion?.lowHit || hitReaction(f, 118) === 'body') return lowHit(f.t);
@@ -775,6 +815,11 @@
 
   function foreground(c, actor, f) {
     if (f.st !== 'atk') return;
+    if (f.mv === 'vip_sb' && f.t >= 9 && f.t < 16) {
+      const age = f.t - 9, key = age < 1 ? 0 : age < 2 ? 1 : 2;
+      const size = Math.min(1.25, (age + 3) / 4, (7 - age) / 3);
+      actor.art.effect(c, 'jetFx', key * 2, actor.butt.x, actor.butt.y, -.55 * f.f, size * .8, size * f.f);
+    }
     if (f.mv === 'vip_sd') cycloneGas(c, actor, f, true);
     if (f.mv === 'vip_sx' && f.t >= 65 && f.t <= 66 && actor.pose.clip === 'ambushEnd' &&
       (actor.pose.number === 2 || actor.pose.number === 3) && !actor.presentation?.hidden) {

@@ -13,7 +13,7 @@ Choose **Training**, then pick your fighter and a partner. You start on the left
 
 Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset the same pair, and **P** for moves. On phones, tap the controls under the health bars.
 
-Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Rex can also use forward + Kick for an overhead, double-tap away to backdash, and press Punch + Kick together to grab. Anyone can press Punch + Kick to escape a grab.
+Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Rex can also use forward + Kick for an overhead, double-tap away to backdash, and press Punch + Kick together to grab. Anyone can press Punch + Kick to escape Rex’s grab. Jump or jab before Titan catches you.
 
 | | Keys | Or |
 |---|---|---|
@@ -24,12 +24,19 @@ Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Rex
 | Super fart (full meter) | T | I or Space |
 | Pause | P or Enter | P or Enter |
 
-Both key sets control your fighter at the same time, so use whichever is comfortable. Rex Stone, Sir Gaston, Viper, Major Kira and Titan keep their original controls. Use Fart alone, either side + Fart, or Down + Fart. The other ten fighters use Forward + Fart for their side move and Away + Fart for a signature move (30 gas). Tap forward twice for a short dash. Gamepads work too.
+Both key sets control your fighter. Tap forward twice to dash. Use Fart alone, Forward + Fart or Down + Fart for your three regular specials. The same moves work on a gamepad or the touch controls.
 
 ## Signature moves
 
+All 15 fighters start with enough gas for a signature. Hold **away from your opponent** and tap **Fart** to spend 30 gas. On the left, press **A + H**. After switching sides, use **D + H**. Keep the direction horizontal because Down takes priority. The number above the meter turns green at 30. Super still costs 100 gas.
+
 | Fighter | Away + Fart | How to use it |
 |---|---|---|
+| Rex Stone | Kickback | Slip a jab and spring back with a hook. Before the heel stamp, tap Fart for Toot Cannon or Forward + Fart for Ripper Rush. Each replacement costs 25 more. |
+| Sir Gaston | Parry and Riposte | Open the glove as a strike arrives. Gaston counters automatically. If the blade hits, Forward + Fart chains into Butt Blade for 30 more. |
+| Viper | Switch Heel | Leave space behind the opponent. Vault over them, kick high, then jab on a clean hit. |
+| Major Kira | Fire Mission | Watch the cyan wrist flash. Tap Fart again for a free early burst, or let the capsule fly farther. |
+| Titan | Ring Toss | Get close enough to hug. Throw a blocking opponent behind you to get out of a corner. |
 | Pinto | Bean Ball | Recoil as a bouncing bean skips down the stage. |
 | Brioche | Croissant | Catch an opponent on the return trip for a second hit. |
 | Smudge | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |

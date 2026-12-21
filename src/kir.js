@@ -2,6 +2,16 @@
   const { sim, cels, kirFrames: frames } = FF;
   const { cel, sheet, sequence, walkCycle, walkDistance, hitReaction } = cels;
   const guard = cel('jab', 1);
+  const carried = sequence([
+    [0, 'release', 1], [4, 'release', 2], [7, 'fall', -1, 0, 12], [10, 'fall', -3, 0, 25],
+    [13, 'fall', -2, 0, 39], [15, 'fall', 2, 0, 32], [18, 'fall', 4, 0, 27], [22, 'fall', 5]
+  ]);
+  const mission = sequence([
+    [0, 'jab', 1], [2, 'signal', 1], [6, 'grenade', 2], [8, 'grenade', 3],
+    [11, 'grenade', 4], [15, 'relay', 1], [16, 'relay', 2], [18, 'relay', 3],
+    [19, 'relay', 4], [21, 'signal', 4], [26, 'signal', 6], [29, 'signal', 4],
+    [32, 'signal', 6], [35, 'signal', 3], [37, 'signal', 2], [40, 'jab', 1]
+  ]);
   const breathe = sequence([
     [0, 'jab', 1], [9, 'idle', 1], [16, 'idle', 2], [21, 'idle', 3],
     [30, 'idle', 2], [37, 'jab', 1], [44, 'idle', 1], [49, 'jab', 1]
@@ -210,6 +220,15 @@
       [19, 216, 13, 128, -19, 122], [18, 217, 12, 129, -21, 124],
       [19, 218, 13, 129, -20, 123], [19, 218, 13, 129, -21, 123]
     ],
+    relay: [
+      [-6,212,11,128,54,116], [8,187,11,102,21,91],
+      [47,161,11,68,-10,64], [39,151,11,65,-9,63]
+    ],
+    signal: [
+      [23,222,8,135,-24,128], [57,205,11,120,-11,118],
+      [34,168,8,78,-15,78], [37,143,13,65,-9,62],
+      [35,141,11,64,-10,61], [34,150,12,64,-8,62]
+    ],
     grenade: [
       [43, 235, 24, 144, -2, 148], [44, 235, 21, 147, -9, 150],
       [-4, 233, 13, 141, 48, 139], [-74, 222, 7, 153, 56, 145],
@@ -273,6 +292,9 @@
       case 'jp': return t > 30 ? leap(f, motion.rocket) : airPunch(t);
       case 'jk': return t > 32 ? leap(f, motion.rocket) : airKick(t);
       case 'kir_sn': return grenade(t);
+      case 'kir_sb':
+        if (f.skill?.trigger && t < 35) return cel('signal', t - f.skill.trigger < 4 ? 5 : 6);
+        return mission(t);
       case 'kir_ss': return slide(t);
       case 'kir_sd': return launch(t);
       case 'kir_sx': {
@@ -322,7 +344,7 @@
         const where = hitReaction(f, 161);
         return (where === 'escape' ? escape : where === 'body' ? bodyHit : headHit)(f.t);
       }
-      case 'grabbed': return cel('release', S.grab?.until - S.frame > 3 ? 1 : 2);
+      case 'grabbed': return S.grab?.dir ? carried(f.t) : cel('release', S.grab?.until - S.frame > 3 ? 1 : 2);
       case 'airhit': case 'down': case 'ko': return fall(f, motion);
       case 'getup': {
         const p = getup(f.t);
@@ -427,6 +449,7 @@
     m.down = !!(f.in & sim.B.D);
 
     const drawing = actor.pose = pose(f, S, m);
+    m.remote = f.mv === 'kir_sb' && S.pr.some(p => S.f[p.o] === f && sim.canSignal(f, p));
     const [headX, headY, hipX, hipY] = marks(drawing);
     const pivotX = f.x + f.f * drawing.dx;
     const pivotY = f.y - drawing.lift;
@@ -537,7 +560,9 @@
   function jet(ctx, actor, f) {
     if (f.st !== 'atk') return;
     const t = f.t, { x, y } = actor.butt, { art } = actor;
-    if (f.mv === 'kir_sn' && t >= 15 && t < 22) {
+    if (f.mv === 'kir_sb' && t >= 14 && t < 16) {
+      art.effect(ctx, 'jetFx', 10, x, y, -.54 * f.f, .58, -.65 * f.f);
+    } else if (f.mv === 'kir_sn' && t >= 15 && t < 22) {
       const size = (22 - t) / 11;
       art.effect(ctx, 'jetFx', 10, x, y, -.44 * f.f, size, -size * f.f);
     } else if (f.mv === 'kir_ss' && t >= 7 && t < 28) {
@@ -562,10 +587,67 @@
     [40, 28, -.13], [33, 22, -.24], [26, 16, -.28], [19, 11, -.28],
     [13, 7, -.24], [8, 4, -.19], [4, 2, -.13], [2, 1, -.07], [1, 0, 0]
   ];
+  // Match the lit bracer and the ring on the one controllable capsule.
+  function reticle(ctx, x, y, radius, color, angle) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      ctx.moveTo(radius + 5, 0);
+      ctx.lineTo(radius - 5, 0);
+      ctx.moveTo(radius * Math.cos(.17), radius * Math.sin(.17));
+      ctx.arc(0, 0, radius, .17, Math.PI / 2 - .17);
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#121039';
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const bracer = {
+    relay: { 2: [19, 129], 3: [32, 109], 4: [28, 96] },
+    signal: { 4: [52, 99], 5: [49, 97], 6: [38, 99] }
+  };
+  function foreground(ctx, actor, f) {
+    if (f.mv !== 'kir_sb') return;
+    const { clip, number } = actor.pose;
+    const pressed = clip === 'signal' && number === 5;
+    if (!actor.motion.remote && !pressed) return;
+    const [dx, height] = bracer[clip][number];
+    const x = f.x + f.f * dx, y = f.y - height;
+    const color = pressed ? '#fff14a' : '#56fcff';
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x - 8, y - 2, 16, 4);
+    reticle(ctx, x, y, 15 + 2 * Math.sin(f.t), color, f.t * .14);
+    ctx.restore();
+  }
+
   const projectiles = {
+    capsule(ctx, p, art, owner) {
+      const t = cels.projectileAge(p), warning = p.life <= sim.M.kir_sb.warning;
+      const color = warning ? '#ffdf35' : sim.canSignal(owner, p) ? '#61ffff' : '#f6fff6';
+      if (warning) {
+        const r = sim.PK.capsule.radius;
+        ctx.save();
+        ctx.globalAlpha *= .18;
+        ctx.fillStyle = '#ffb515';
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        reticle(ctx, p.x, p.y, r, color, t * .08);
+      }
+      drawGrenade(ctx, p, art, 1.08);
+      reticle(ctx, p.x, p.y, warning ? 19 + p.life * 4 : 22, color, -t * .19);
+    },
     nade(ctx, p, art) {
-      const angle = Math.atan2(p.vy, p.vx);
-      art.effect(ctx, 'projectiles', 2 * (Math.floor(cels.projectileAge(p) / 4) % 2), p.x, p.y, angle, 1);
+      drawGrenade(ctx, p, art, 1);
     },
     bomb(ctx, p, art, owner) {
       const age = cels.projectileAge(p);
@@ -594,5 +676,10 @@
     }
   };
 
-  cels.register('kir', frames, { pose, advance, releaseOrigin, footworkHint, actionHint, restoreStep, palette, jet, projectiles });
+  function drawGrenade(ctx, p, art, size) {
+    const key = Math.floor(cels.projectileAge(p) / 4) % 2;
+    art.effect(ctx, 'projectiles', key * 2, p.x, p.y, Math.atan2(p.vy, p.vx), size);
+  }
+
+  cels.register('kir', frames, { pose, advance, releaseOrigin, footworkHint, actionHint, restoreStep, palette, jet, foreground, projectiles });
 })();

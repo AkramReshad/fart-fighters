@@ -33,8 +33,9 @@ async function verifyControls(file, win, direct) {
     game.S.phase = 'fight';
   }
   function tap(key) { press(key, true); press(key, false); }
-  async function withHeldButton(check) {
-    const pad = { connected: true, axes: [], buttons: [{ pressed: true }] };
+  async function withHeldButton(check, button = 0, horizontal = 0) {
+    const pad = { connected: true, axes: [horizontal, 0], buttons: [] };
+    pad.buttons[button] = { pressed: true };
     Object.defineProperty(win.navigator, 'getGamepads', { configurable: true, value: () => [pad] });
     try { await check(); } finally { delete win.navigator.getGamepads; }
   }
@@ -99,7 +100,8 @@ async function verifyControls(file, win, direct) {
   if (!audio.isMuted() || audio._ctx) throw Error(file + ' training opened an audio device');
 
   for (const [events, expected] of [
-    ['FfGg', 'jab'], ['FGfg', 'rex_throw'], ['DdHh', 'rex_sn'], ['DHdh', 'rex_ss'], ['SsHh', 'rex_sn']
+    ['FfGg', 'jab'], ['FGfg', 'rex_throw'], ['DdHh', 'rex_sn'], ['DHdh', 'rex_ss'], ['SsHh', 'rex_sn'],
+    ['AHah', 'rex_sb'], ['ASHash', 'rex_sd']
   ]) {
     reset();
     // Uppercase presses and lowercase releases all happen within one tick.
@@ -116,6 +118,12 @@ async function verifyControls(file, win, direct) {
     await until(() => game.S.frame >= 2);
     if (game.S.f[0].mv !== 'jab') throw Error(file + ' combined a released punch with a gamepad kick');
   });
+
+  reset();
+  await withHeldButton(async () => {
+    await until(() => game.S.frame >= 2);
+    if (game.S.f[0].mv !== 'rex_sb') throw Error(file + ' lost the gamepad signature');
+  }, 1, -1);
 
   reset();
   const touch = win.FF.touch;
@@ -137,6 +145,15 @@ async function verifyControls(file, win, direct) {
     throw Error(file + ' lost the touch punch or the following movement');
   }
   finger('touchend', 2, right);
+  reset();
+  const left = { x: dc.x - dc.r * .7, y: dc.y };
+  const fart = btn.find(button => button.k === 'S');
+  finger('touchstart', 3, left);
+  finger('touchstart', 4, fart);
+  finger('touchend', 4, fart);
+  finger('touchend', 3, left);
+  await until(() => game.S.frame >= 2);
+  if (game.S.f[0].mv !== 'rex_sb') throw Error(file + ' dropped Away during a short touch signature');
   touch.setOn(false);
   const before = game.S;
   press('P', true); press('P', false);
@@ -182,6 +199,18 @@ async function verifyMatch(file, FF, ch) {
     if (a[i+3] >= 160 && b[i+3] >= 160 && Math.abs(a[i] - b[i]) + Math.abs(a[i+1] - b[i+1]) + Math.abs(a[i+2] - b[i+2]) > 60) changed++;
   }
   if (changed < 500) throw Error(file + ' mirror fighters look identical');
+
+  // Contact sheets enter the selected attack without a live input.
+  const board = new Image(), move = sim.CH[ch].mv.sb;
+  board.src = game.debugSheet(ch, [[move, [0, 8, 21, 39, 53]]], 5, { scale: 1 });
+  await board.decode();
+  if (move === 'vip_sb') {
+    // The last panel should have a boot 105–135 units left of the root.
+    // A dummy on the wall forces a short landing and leaves this area empty.
+    ctx.drawImage(board, 460 - board.naturalWidth, 0);
+    const boot = ctx.getImageData(230 - 135, 360 - 200, 30, 110).data;
+    if (boot.every((v, i) => v === boot[i % 4])) throw Error(file + ' sheet omitted the far-side heel');
+  }
 }
 
 function verifyReflection(file, { sim, fx, cels }, ch) {
