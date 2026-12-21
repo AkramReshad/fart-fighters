@@ -212,7 +212,9 @@ In Bunker Buster he turns away and launches backward, hips first. In Seismic Too
 
 ### Roster briefs
 
-The first five set the performance standard. The next ten are proposed identities for the existing fighters. Test each signature in play. The original five also need a deliberate decision about a dedicated Away + Fart move and compatibility with their existing side inputs.
+The [original five movesets](original-five-movesets.md) propose a different rhythm and finishing distance for each fighter’s Punch, Punch, Kick. Toward + Fart keeps the side move slot. Away + Fart would give each a signature move. Both directions still trigger the same side move for these five in the playable game.
+
+The next ten are proposed identities for the existing fighters. Test each signature in play.
 
 | Fighter and role | Personality and acting cue | Silhouette, face and costume | Motion and signature play | Sound identity |
 | --- | --- | --- | --- | --- |
