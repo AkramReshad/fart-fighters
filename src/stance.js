@@ -34,14 +34,16 @@
   function register(id, design) {
     const frames = FF[id + 'Frames'];
     const { steps, brakes, tempo, specials, vents, heads } = design;
-    const stride = steps.at(-1)[0];
+    const stride = steps[steps.length - 1][0], cycle = tempo[tempo.length - 1];
     const { walk, phase } = walkCycle(stride, steps.map(([at, ...key], i) =>
       [i ? (steps[i - 1][0] + at) / 2 : 0, ...key]));
-    const brake = distance => brakes.findLast(key => key[0] <= distance);
+    function brake(distance) {
+      for (let i = brakes.length - 1; i > 0; i--) if (brakes[i][0] <= distance) return brakes[i];
+      return brakes[0];
+    }
     const breathe = sheet('guard', (design.guard || [1,2,3,4,5,6]).map((n, i) => [tempo[i], n]));
     const normal = { ...basics, ...design.normal };
     function idle(t, meter) {
-      const cycle = tempo.at(-1);
       // Shorter breaths as the meter fills. Keep the stance and cadence on hit stop.
       const period = meter >= 100 ? cycle - 10 : meter >= 75 ? cycle - 5 : cycle;
       return breathe(t % period * cycle / period);

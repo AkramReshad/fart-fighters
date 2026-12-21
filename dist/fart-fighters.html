@@ -2575,14 +2575,16 @@
   function register(id, design) {
     const frames = FF[id + 'Frames'];
     const { steps, brakes, tempo, specials, vents, heads } = design;
-    const stride = steps.at(-1)[0];
+    const stride = steps[steps.length - 1][0], cycle = tempo[tempo.length - 1];
     const { walk, phase } = walkCycle(stride, steps.map(([at, ...key], i) =>
       [i ? (steps[i - 1][0] + at) / 2 : 0, ...key]));
-    const brake = distance => brakes.findLast(key => key[0] <= distance);
+    function brake(distance) {
+      for (let i = brakes.length - 1; i > 0; i--) if (brakes[i][0] <= distance) return brakes[i];
+      return brakes[0];
+    }
     const breathe = sheet('guard', (design.guard || [1,2,3,4,5,6]).map((n, i) => [tempo[i], n]));
     const normal = { ...basics, ...design.normal };
     function idle(t, meter) {
-      const cycle = tempo.at(-1);
       // Shorter breaths as the meter fills. Keep the stance and cadence on hit stop.
       const period = meter >= 100 ? cycle - 10 : meter >= 75 ? cycle - 5 : cycle;
       return breathe(t % period * cycle / period);
@@ -7332,6 +7334,11 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       // combo
       const cb = fx.combo[i];
       if (cb.t > 0 && cb.n >= 2 && !(cb.t < 14 && (cb.t & 1))) {
+        if (FF.touch?.rects?.controlsBelowHealth) {
+          // Share the tag row with the player label when the controls occupy both corners.
+          txt(c, cb.n + ' HIT COMBO', mir ? bx : bx + bw, by - 12, 26, cb.t > 74 ? '#ffffee' : GRAD.gold, mir ? 'left' : 'right');
+          continue;
+        }
         const x = mir ? W - 102 : 102, k = cb.t > 74 ? 4 : 3;
         FF.font.draw(c, cb.n + '', x, 192, k, ['#ffffaa', '#ffee44', '#ffcc22', '#ff9911'], INK, mir ? 'right' : 'left');
         txt(c, 'HIT COMBO', x, 222, 26, '#ffffee', mir ? 'right' : 'left');
@@ -10456,8 +10463,9 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     const by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
     // PAUSE/BACK and FULL SCREEN go beside the health bars or just below them on narrower screens.
     const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
-    const SW = room >= 48 ? Math.min(W2, room) : W2;
-    const sy = room >= 48 ? si.t + M : gameTop + gh * 0.165;
+    L.controlsBelowHealth = room < 48;
+    const SW = L.controlsBelowHealth ? W2 : Math.min(W2, room);
+    const sy = L.controlsBelowHealth ? gameTop + gh * 0.165 : si.t + M;
     place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
     const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
     L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
@@ -11801,7 +11809,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
         if (mv === 'dash') f.vx = sim.dashSpeed(f) * dir;
         if (mv === 'backdash') f.vx = -18 * dir;
       }
-      for (let n = 0; n <= frames.at(-1); n++) {
+      for (let n = 0; n <= frames[frames.length - 1]; n++) {
         anim.advance(actor, f, state);
         const col = frames.indexOf(n);
         if (col >= 0) {

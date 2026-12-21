@@ -487,6 +487,11 @@
       // combo
       const cb = fx.combo[i];
       if (cb.t > 0 && cb.n >= 2 && !(cb.t < 14 && (cb.t & 1))) {
+        if (FF.touch?.rects?.controlsBelowHealth) {
+          // Share the tag row with the player label when the controls occupy both corners.
+          txt(c, cb.n + ' HIT COMBO', mir ? bx : bx + bw, by - 12, 26, cb.t > 74 ? '#ffffee' : GRAD.gold, mir ? 'left' : 'right');
+          continue;
+        }
         const x = mir ? W - 102 : 102, k = cb.t > 74 ? 4 : 3;
         FF.font.draw(c, cb.n + '', x, 192, k, ['#ffffaa', '#ffee44', '#ffcc22', '#ff9911'], INK, mir ? 'right' : 'left');
         txt(c, 'HIT COMBO', x, 222, 26, '#ffffee', mir ? 'right' : 'left');

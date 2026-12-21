@@ -177,8 +177,9 @@
     const by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
     // PAUSE/BACK and FULL SCREEN go beside the health bars or just below them on narrower screens.
     const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
-    const SW = room >= 48 ? Math.min(W2, room) : W2;
-    const sy = room >= 48 ? si.t + M : gameTop + gh * 0.165;
+    L.controlsBelowHealth = room < 48;
+    const SW = L.controlsBelowHealth ? W2 : Math.min(W2, room);
+    const sy = L.controlsBelowHealth ? gameTop + gh * 0.165 : si.t + M;
     place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
     const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
     L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };

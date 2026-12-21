@@ -1110,7 +1110,7 @@
         if (mv === 'dash') f.vx = sim.dashSpeed(f) * dir;
         if (mv === 'backdash') f.vx = -18 * dir;
       }
-      for (let n = 0; n <= frames.at(-1); n++) {
+      for (let n = 0; n <= frames[frames.length - 1]; n++) {
         anim.advance(actor, f, state);
         const col = frames.indexOf(n);
         if (col >= 0) {

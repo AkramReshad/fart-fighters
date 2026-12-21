@@ -18,6 +18,38 @@ const guardSoles = {
 const drawn = Object.keys(guardSoles);
 const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'], kir: ['kir_ss'] };
 
+// The 640px touch cabinet places Pause and Full Screen directly below the
+// health bars. Both combo counts must stay clear of the buttons and tags.
+function verifyTouchCombos(file, win) {
+  const { sim, fx, game } = win.FF;
+  const bounds = id => win.document.getElementById(id).getBoundingClientRect();
+  const screen = bounds('game');
+  const buttonTop = (bounds('tc-pause').top - screen.top) * sim.H / screen.height;
+  const board = document.createElement('canvas');
+  board.width = sim.W; board.height = 240;
+  const c = board.getContext('2d', { willReadFrequently: true });
+  function paint() {
+    c.clearRect(0, 0, board.width, board.height);
+    fx.hud(c, game.S, { practice: true, tags: ['OPPONENT', 'TRAINING'] });
+    return c.getImageData(0, 0, board.width, board.height).data;
+  }
+  const previous = fx.combo;
+  try {
+    const empty = paint();
+    fx.combo = [{ n: 3, t: 79 }, { n: 12, t: 60 }];
+    const shown = paint(), visible = [false, false];
+    for (let i = 0; i < shown.length; i += 4) {
+      if (shown[i] === empty[i] && shown[i + 1] === empty[i + 1] && shown[i + 2] === empty[i + 2]) continue;
+      const x = i / 4 % sim.W, y = Math.floor(i / 4 / sim.W);
+      if (y >= buttonTop || empty[i + 3]) throw Error(file + ' touch combo overlaps controls or header at ' + x + ',' + y);
+      visible[x < sim.W / 2 ? 0 : 1] = true;
+    }
+    if (!visible.every(Boolean)) throw Error(file + ' missing touch combo count');
+  } finally {
+    fx.combo = previous;
+  }
+}
+
 async function verifyControls(file, win, direct) {
   const { game, sim, stages, audio } = win.FF;
   function press(code, down) {
@@ -168,6 +200,7 @@ async function verifyControls(file, win, direct) {
   const touch = win.FF.touch;
   touch.setOn(true);
   await until(() => game.S.frame >= 3);
+  verifyTouchCombos(file, win);
   const { btn, dc } = touch.rects;
   function finger(event, identifier, point) {
     const e = new win.Event(event, { cancelable: true });
