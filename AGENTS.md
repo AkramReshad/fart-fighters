@@ -8,14 +8,20 @@ Exercise judgment beyond the literal task. Ask what the player should see, hear,
 
 Never ship subpar work to check a box. If a local fix leaves the experience poor, diagnose the underlying cause. Change the approach when necessary. Keep iterating while there is a useful path forward. If a real blocker remains, preserve the best playable version and state exactly what falls short. Keep unfinished experiments separate from the shipped game.
 
-## Document every process and automate its tests
+## Document and test critical, repeatable workflows
 
-Every process used to create, verify or ship Fart Fighters must have current documentation and automated tests. This includes creative work and delegated assignments. If you use an existing process that lacks either, fill the gap as part of the task.
+Require process documentation and automated workflow tests only when **all four conditions** hold.
 
-- Keep a guide in the repository so the next session can reproduce the process without repeating the exploration. Include required inputs, tools, exact steps and commands, expected outputs, acceptance criteria and any pitfalls you discovered.
-- Add or extend automated tests for each process. Exercise the real workflow and check its observable results. Cover known failure modes and turn each defect you fix into a regression test. Verify that the test catches the defect.
-- Document how to run the tests and interpret failures. Automate what can be measured and describe what still needs playtesting, visual inspection or listening.
-- Before calling the work complete, follow the documented steps, run the tests and verify the result. Ship the documentation and tests with the change. Reuse existing guides and tests when they already cover the process.
+- The method applies across multiple fighters, assets, systems or releases.
+- Getting it wrong would seriously compromise the game’s quality or our ability to ship.
+- Running the workflow or rediscovering the method costs substantial compute or AI agent tokens.
+- We already use it repeatedly or have concrete plans to do so.
+
+Turning approved character sheets into playable fighters qualifies. Reuse the same guide and automated checks across the roster. Add fighter-specific coverage where a fighter introduces unique behavior.
+
+For qualifying workflows, record the inputs, steps, commands, expected results, pitfalls and acceptance criteria. Test observable results and known failure modes. Explain how to run the tests, interpret failures and assess what still needs playtesting, visual inspection or listening. Update and verify the guide and tests when the method changes or a failure exposes a gap.
+
+Routine code changes, isolated bug fixes, refactors, small asset tweaks and one-off experiments do not trigger this requirement. Continue to test changed behavior and guard against regressions as usual.
 
 ## Judge the result like a player
 
