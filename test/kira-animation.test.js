@@ -4,14 +4,14 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const context = vm.createContext({});
+const context = vm.createContext({ Image: class { set src(_) { this.onload(); } } });
 context.window = context;
-for (const file of ['sim', 'cels', 'kir-frames', 'kir', 'anim']) {
+for (const file of ['sim', 'cels', 'kir-frames', 'kir', 'anim', 'fx']) {
   const path = join(__dirname, '../src', file + '.js');
   vm.runInContext(readFileSync(path, 'utf8'), context, { filename: path });
 }
 
-const { sim, anim } = context.FF;
+const { sim, anim, fx } = context.FF;
 const { B, XL, XR, W } = sim;
 const kira = sim.CH.findIndex(f => f.id === 'kir');
 const rex = sim.CH.findIndex(f => f.id === 'rex');
@@ -29,9 +29,9 @@ function fight(face, gap, wall = false) {
   return { state, fighter, actor };
 }
 
-function play(match, input = 0) {
+function play(match, input = 0, other = 0) {
   match.state.ev.length = 0;
-  sim.step(match.state, input, 0);
+  sim.step(match.state, input, other);
   anim.advance(match.actor, match.fighter, match.state);
 }
 
@@ -86,25 +86,79 @@ test('Stink Grenade launches from the rear seam of Kira’s shorts in both facin
   }
 });
 
-test('Carpet Bomber drops six capsules below Kira’s active seat in both corners', () => {
+function drawBomb(state, bomb) {
+  fx.SPR.ok = true;
+  let x, y, angle, sx, sy, shot;
+  fx.drawProjectiles({
+    save() {}, restore() {},
+    translate(tx, ty) { x = tx; y = ty; },
+    rotate(radians) { angle = radians; },
+    scale(w, h) { sx = w; sy = h; },
+    drawImage() { shot = { x, y, angle, sx, sy }; }
+  }, { f: state.f, pr: [bomb] }, 1);
+  assert.ok(shot, 'missing capsule at age ' + bomb.t);
+  return shot;
+}
+
+test('Carpet Bomber fires all six capsules out of the rear seam in flight and at either wall', async () => {
   for (const face of [1, -1]) {
     const match = fight(face, 340, true);
     const { fighter, actor, state } = match;
+    await actor.art.load();
     fighter.mt = 100;
     play(match, B.X);
     const releases = [];
     for (let i = 0; i < 200; i++) {
+      const { x: dropX, y: dropY } = fighter;
       play(match);
       for (const bomb of state.pr) {
-        if (bomb.k !== 'bomb' || bomb.t !== 1 || releases.includes(fighter.t)) continue;
+        if (bomb.k !== 'bomb') continue;
+        if (bomb.t === 2) {
+          const shot = drawBomb(state, bomb);
+          assert.ok((fighter.x - shot.x) * face > 45 && shot.y < fighter.y - 35,
+            'capsule must travel out along the jet before falling');
+        }
+        if (bomb.t === 16) {
+          const { x, y } = drawBomb(state, bomb);
+          assert.deepEqual([x, y], [bomb.x, bomb.y], 'missed the landing line');
+        }
+        if (bomb.t !== 1 || releases.includes(fighter.t)) continue;
         releases.push(fighter.t);
-        assert.ok(Math.abs(bomb.x - actor.butt.x) <= 7, 'drop detached sideways from the seat');
-        assert.ok(Math.abs(bomb.y - bomb.vy - actor.butt.y) <= 1, 'drop detached vertically from the seat');
+        assert.equal(bomb.x, dropX, 'shifted the simulated drop line');
+        assert.equal(bomb.y - bomb.vy, dropY - 40, 'changed the simulated release height');
+        // The rear edge on the flying drawing is 25 px behind and 49 px above the pivot.
+        const shot = drawBomb(state, bomb);
+        const seam = fighter.x - 25 * face;
+        assert.equal(shot.angle, face * Math.PI / 2, 'capsule must point backwards');
+        assert.deepEqual([shot.sx, shot.sy], [.78, .78], 'wrong capsule size on release');
+        // The lit fuse is 21 px above the pivot on the upright capsule.
+        assert.ok(Math.abs(shot.x + face * 21 * shot.sy - seam) < 3, 'fuse must touch the back of the shorts');
+        assert.ok(Math.abs(shot.y - (fighter.y - 49)) <= 5, 'capsule must clear the thigh');
+        assert.ok(Math.abs(actor.butt.x - seam) < 5 && Math.abs(actor.butt.y - shot.y) < 5,
+          'capsule and exhaust must share the rear seam');
       }
     }
     assert.deepEqual(releases, [33, 41, 49, 57, 65, 73]);
     assert.equal(fighter.st, 'idle');
   }
+});
+
+test('a jump punch on the release tick leaves the grenade clear of Kira’s boot during hitstop', async () => {
+  const match = fight(1, 314);
+  const { fighter, actor, state } = match;
+  await actor.art.load();
+  fighter.mt = 100;
+  for (let t = 0; t <= 85; t++) play(match, t === 0 ? B.X : 0, t === 49 ? B.U : t === 64 ? B.P : 0);
+  assert.equal(fighter.st, 'airhit');
+  assert.ok(state.stop > 0);
+  const bomb = state.pr.find(p => p.k === 'bomb' && p.t === 1);
+  assert.ok(bomb, 'expected a simultaneous release');
+  const shot = drawBomb(state, bomb);
+  assert.ok(shot.x < fighter.x - 50, 'interrupted capsule appeared against the trailing boot');
+  const freeze = state.stop;
+  for (let t = 0; t <= freeze; t++) play(match);
+  const next = drawBomb(state, bomb);
+  assert.ok(next.y > shot.y && Math.hypot(next.x - shot.x, next.y - shot.y) < 20, 'jump after hitstop');
 });
 
 test('Rocket Jump carries the airborne pose into the first controllable air attack', () => {

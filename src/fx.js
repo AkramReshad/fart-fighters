@@ -473,7 +473,7 @@
       c.save();
       const art = projectileArt(S, p);
       if (art) {
-        art.projectiles[p.k](c, p, art);
+        art.projectiles[p.k](c, p, art, S.f[p.o]);
         c.restore();
         continue;
       }

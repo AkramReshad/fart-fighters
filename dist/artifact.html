@@ -3686,6 +3686,7 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRkCfHABXRUJQVlA4WAoAAAAQAAAAHwgAv
     [0, 'jab', 1], [4, 'idle', 4], [10, 'carpet', 1], [19, 'rocket', 1],
     [27, 'carpet', 2], [33, 'rocket', 2]
   ]);
+  const bombRelease = cel('carpet', 5);
   const bomber = sequence([
     [0, 'carpet', 2], [4, 'rocket', 2], [8, 'rocket', 3], [11, 'carpet', 3],
     [17, 'rocket', 4], [22, 'carpetBridge', 1], [26, 'carpetBridge', 2], [29, 'carpet', 4],
@@ -3833,8 +3834,8 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRkCfHABXRUJQVlA4WAoAAAAQAAAAHwgAv
     ],
     carpet: [
       [47, 188, 6, 112, -22, 107], [36, 171, -15, 85, -46, 84],
-      [58, 232, 5, 144, -21, 134], [76, 88.6, 11, 47.6, -5, 39.6],
-      [68, 86.2, 9, 48.2, -5, 40.2], [52, 245, 0, 156, -32, 149]
+      [58, 232, 5, 144, -21, 134], [76, 88.6, 11, 47.6, -23, 48.6],
+      [68, 86.2, 9, 48.2, -24, 46.2], [52, 245, 0, 156, -32, 149]
     ]
   };
 
@@ -3882,7 +3883,7 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRkCfHABXRUJQVlA4WAoAAAAQAAAAHwgAv
       case 'kir_ss': return slide(t);
       case 'kir_sd': return launch(t);
       case 'kir_sx': {
-        if (t >= 29 && t < 77) return cel('carpet', (t - 29) % 8 < 4 ? 4 : 5);
+        if (t >= 29 && t < 77 && (t - 29) % 8 >= 4) return bombRelease;
         return bomber(t);
       }
       case 'dud': return dud(t);
@@ -4160,15 +4161,34 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRkCfHABXRUJQVlA4WAoAAAAQAAAAHwgAv
     }
   }
 
+  // Distance behind and above the simulated drop, then pitch in radians.
+  // A simultaneous hit skips the attached pose and starts on the free arc.
+  const ejection = [
+    [45, 26, 1.44],
+    [46, 34, 1.32], [51, 40, .87], [50, 39, .40], [46, 34, .07],
+    [40, 28, -.13], [33, 22, -.24], [26, 16, -.28], [19, 11, -.28],
+    [13, 7, -.24], [8, 4, -.19], [4, 2, -.13], [2, 1, -.07], [1, 0, 0]
+  ];
   const projectiles = {
     nade(ctx, p, art) {
       const angle = Math.atan2(p.vy, p.vx);
       art.effect(ctx, 'projectiles', 2 * (Math.floor(cels.projectileAge(p) / 4) % 2), p.x, p.y, angle, 1);
     },
-    bomb(ctx, p, art) {
+    bomb(ctx, p, art, owner) {
       const age = cels.projectileAge(p);
       const key = 2 + Math.floor(age / 3) % 2;
-      art.effect(ctx, 'projectiles', key * 2, p.x, p.y, .09 * Math.sin(age * .7), 1);
+      const face = owner?.f, arc = ejection[age - 1];
+      if (!arc || (face !== 1 && face !== -1)) {
+        art.effect(ctx, 'projectiles', key * 2, p.x, p.y, .09 * Math.sin(age * .7), 1);
+        return;
+      }
+      if (age === 1 && owner.mv === 'kir_sx' && Number.isFinite(owner.x) && Number.isFinite(owner.y)) {
+        const seat = seatPoint(bombRelease, owner.x, owner.y, face);
+        art.effect(ctx, 'projectiles', key * 2, seat.x - 18 * face, seat.y, Math.PI / 2 * face, .78);
+        return;
+      }
+      const [back, lift, angle] = arc;
+      art.effect(ctx, 'projectiles', key * 2, p.x - back * face, p.y - lift, angle * face, 1);
     },
     boom(ctx, p, art) {
       const age = cels.projectileAge(p);
@@ -6388,7 +6408,7 @@ FF.titFrames.src = "data:image/webp;base64,UklGRur2PwBXRUJQVlA4WAoAAAAQAAAAbw8A/
       c.save();
       const art = projectileArt(S, p);
       if (art) {
-        art.projectiles[p.k](c, p, art);
+        art.projectiles[p.k](c, p, art, S.f[p.o]);
         c.restore();
         continue;
       }
