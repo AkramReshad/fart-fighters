@@ -202,7 +202,7 @@ async function verifyMatch(file, FF, ch) {
 
   // Contact sheets enter the selected attack without a live input.
   const board = new Image(), move = sim.CH[ch].mv.sb;
-  board.src = game.debugSheet(ch, [[move, [0, 8, 21, 39, 53]]], 5, { scale: 1 });
+  board.src = game.debugSheet(ch, [[move, [0, 8, 21, 30, 44]]], 5, { scale: 1 });
   await board.decode();
   if (move === 'vip_sb') {
     // The last panel should have a boot 105–135 units left of the root.

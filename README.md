@@ -32,11 +32,11 @@ All 15 fighters start with enough gas for a signature. Hold **away from your opp
 
 | Fighter | Away + Fart | How to use it |
 |---|---|---|
-| Rex Stone | Kickback | Slip a jab and spring back with a hook. Before the heel stamp, tap Fart for Toot Cannon or Forward + Fart for Ripper Rush. Each replacement costs 25 more. |
-| Sir Gaston | Parry and Riposte | Open the glove as a strike arrives. Gaston counters automatically. If the blade hits, Forward + Fart chains into Butt Blade for 30 more. |
+| Rex Stone | Kickback | Slip a jab and spring past your starting spot with a hook. Before the heel stamp, tap Fart for Toot Cannon or Forward + Fart for Ripper Rush. Each replacement costs 25 more. |
+| Sir Gaston | Parry and Riposte | Raise the glove when they start a punch or a high kick. Gaston counters automatically. If the blade hits, Forward + Fart chains into Butt Blade for 30 more. |
 | Viper | Switch Heel | Leave space behind the opponent. Vault over them, kick high, then jab on a clean hit. |
-| Major Kira | Fire Mission | Watch the cyan wrist flash. Tap Fart again for a free early burst, or let the capsule fly farther. |
-| Titan | Ring Toss | Get close enough to hug. Throw a blocking opponent behind you to get out of a corner. |
+| Major Kira | Fire Mission | Kira aims once at launch. If they run in, tap Fart again during the cyan wrist flash for a free early burst. |
+| Titan | Ring Toss | Start at kicking distance. Titan steps in, grabs through guard and throws the opponent behind him. |
 | Pinto | Bean Ball | Recoil as a bouncing bean skips down the stage. |
 | Brioche | Croissant | Catch an opponent on the return trip for a second hit. |
 | Smudge | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |
@@ -49,6 +49,8 @@ All 15 fighters start with enough gas for a signature. Hold **away from your opp
 | El Fuego | Hot Retreat | Leap back and leave three burning chilies in your wake. |
 
 At full meter, Queen B calls a swarm from both sides, PU 3000 sucks fighters into a scrap press, and El Fuego sends flames across the floor in both directions.
+
+See [the original five movesets](docs/original-five-movesets.md) for counters, [Bean Street replays](docs/fighter-animation.md#check-the-signatures) for timing and the [Normal CPU check](docs/original-five-movesets.md#check-signatures-against-normal-cpu) for hit rates.
 
 ## Phones and tablets
 

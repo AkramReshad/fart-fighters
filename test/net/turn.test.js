@@ -44,7 +44,7 @@ async function invoke(event, from = origin) {
   const events = [];
   const host = FF.net.host(e=>events.push(e.t), { relayOnly:true });
   await tick();
-  assert.match(peerId, /^fartfighters-v7-[A-Z2-9]{4}$/);
+  assert.match(peerId, /^fartfighters-v8-[A-Z2-9]{4}$/);
   assert.equal(options.config.iceTransportPolicy,'relay');
   assert.equal(options.config.iceServers[1].urls[0],'turns:turn.example:443?transport=tcp');
   assert(!JSON.stringify(options).includes(':53'));

@@ -297,7 +297,7 @@ function signatureMatch(id, gap, wall = false) {
 }
 
 test('CPU spends on the signature at its own range and saves Switch Heel at a blocked landing', () => {
-  for (const [id, gap] of [['rex', 141], ['tit', 109], ['vip', 233], ['kir', 301]]) {
+  for (const [id, gap] of [['rex', 141], ['tit', 152], ['vip', 233], ['kir', 301]]) {
     const { cpu, play } = signatureMatch(id, gap);
     play(1);
     assert.equal(cpu.mv, id + '_sb');
@@ -321,9 +321,69 @@ test('Gaston times a parry against a visible kick and guards low against a sweep
   }
 });
 
-test('Kira uses a second press for a closer target without spending more gas', () => {
+test('Normal can commit a jab into the open glove', () => {
+  const { match } = signatureMatch('gas', 125);
+  step(match, B.L | B.S, 0);
+  const rex = create(1, () => .31);
+  for (let i = 0; i < 12; i++) step(match, 0, rex(match, 1));
+  assert.equal(match.ev.filter(e => e.k === 'parry').length, 1);
+  assert.equal(match.f[0].mv, 'gas_riposte');
+});
+
+test('Normal waits under a high vault but still jumps an incoming projectile', () => {
+  const { match } = signatureMatch('vip', 210);
+  step(match, B.L | B.S, 0);
+  for (let t = 0; t < 14; t++) step(match, 0, 0);
+  const rex = create(1, () => .1);
+  assert.equal(rex(match, 1), 0);
+  match.pr.push({ k: 'bean', o: 0, x: match.f[1].x - 80, vx: 10 });
+  assert.equal(rex(match, 1), B.U | B.L);
+});
+
+test('Normal can catch Switch Heel on the first or a later active tick of a jab', () => {
+  for (const [side, rival, gap, start, contact] of [[0, 'rex', 205, 23, 4], [1, 'vip', 245, 18, 5]]) {
+    const { match } = signatureMatch('vip', gap);
+    match.f[1].ch = CH.findIndex(c => c.id === rival);
+    if (side) for (const f of match.f.reverse()) {
+      f.x = FF.sim.W - f.x;
+      f.f *= -1;
+    }
+    const decide = create(1, () => .1);
+    step(match, side ? 0 : B.L | B.S, side ? B.R | B.S : 0);
+    for (let t = 0; t < start; t++) step(match, 0, 0);
+    const jab = decide(match, 1 - side);
+    assert.equal(jab, B.P);
+    step(match, side ? jab : 0, side ? 0 : jab);
+    for (let t = 0; t < contact; t++) step(match, 0, 0);
+    assert.equal(match.f[1 - side].t, contact);
+    assert.equal(match.f[side].st, 'airhit');
+    assert.deepEqual(match.ev.filter(e => e.k === 'hit').map(e => e.v), [side]);
+  }
+});
+
+test('a late anti-air faces the side Viper occupies when the defender starts the jab', () => {
+  // At gap 340 she crosses just before slot 1 can turn. At 399 (slot 1)
+  // or 315 (slot 0) the roots coincide and the last facing is retained.
+  for (const [slot, gap, reaches] of [[1, 340, true], [0, 340, false], [1, 399, false], [0, 315, false]]) {
+    const { match } = signatureMatch('vip', gap);
+    if (!slot) match.f.reverse();
+    const move = B.L | B.S;
+    step(match, slot ? move : 0, slot ? 0 : move);
+    for (let t = 0; t < 24; t++) step(match, 0, 0);
+    const input = create(1, () => .1)(match, slot);
+    assert.equal(input === B.P, reaches, 'defender ' + slot + ', gap ' + gap);
+    // Force the jab even when declined, verifying whether it could have hit.
+    step(match, slot ? 0 : B.P, slot ? B.P : 0);
+    for (let t = 0; t < 4; t++) step(match, 0, 0);
+    assert.deepEqual(match.ev.filter(e => e.k === 'hit').map(e => e.v), reaches ? [1 - slot] : []);
+  }
+});
+
+test('Kira advances the fuse when the rival runs in after launch, spending no more gas', () => {
   const { match, cpu, play } = signatureMatch('kir', 202);
-  play(35);
+  play(15);
+  play(10, B.L);
+  play(10);
   const blast = match.ev.find(e => e.k === 'airburst');
   assert.ok(Math.abs(blast.x - match.f[1].x) <= 25);
   assert.ok(match.f[1].hp < 100);
@@ -332,13 +392,13 @@ test('Kira uses a second press for a closer target without spending more gas', (
 
 test('Viper follows a clean side switch with a close jab', () => {
   const { match, play } = signatureMatch('vip', 205);
-  play(88);
+  play(79);
   const contacts = match.ev.filter(e => e.k === 'hit').map(e => [e.n, e.p]);
   assert.deepEqual(contacts, [[1, 10], [2, 4]]);
 });
 
 test('a CPU defender commits to one read of Titan’s hands or Viper’s landing side', () => {
-  for (const [id, gap, cue] of [['tit', 105, 7], ['vip', 225, 39]]) {
+  for (const [id, gap, cue] of [['tit', 167, 7], ['vip', 225, 30]]) {
     for (const correct of [true, false]) {
       const match = newMatch(CH.findIndex(c => c.id === id), 0, 0);
       match.phase = 'fight';

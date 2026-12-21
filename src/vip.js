@@ -60,18 +60,18 @@
     [21, 'tumble', 3, 0, 28], [24, 'tumble', 4]
   ]);
   const switchHeel = sequence([
-    [0, 'idle', 1], [2, 'crouch', 2], [4, 'vault', 1], [6, 'vault', 2],
-    [8, 'spring', 1], [10, 'spring', 2], [12, 'spring', 3], [14, 'spring', 4],
-    [15, 'vault', 4], [16, 'vault', 5], [18, 'twist', 1], [20, 'twist', 2],
-    [22, 'vault', 6], [24, 'twist', -3], [27, 'twist', -4], [29, 'twist', -5],
-    [32, 'twist', -6], [36, 'heel', 1], [39, 'heel', 2], [43, 'heel', 6],
-    [47, 'whip', 4], [50, 'whip', 1], [52, 'whip', 2], [53, 'heel', 4],
-    [55, 'whip', 3], [58, 'whip', 4], [61, 'heel', 6], [64, 'crouch', 3],
-    [67, 'crouch', 4], [70, 'idle', 1]
+    [0, 'idle', 1], [1, 'crouch', 2], [2, 'vault', 1], [4, 'vault', 2],
+    [5, 'spring', 1], [7, 'spring', 2], [9, 'spring', 3], [10, 'spring', 4],
+    [11, 'vault', 4], [12, 'vault', 5], [14, 'twist', 1], [15, 'twist', 2],
+    [17, 'vault', 6], [18, 'twist', -3], [20, 'twist', -4], [22, 'twist', -5],
+    [24, 'twist', -6], [27, 'heel', 1], [30, 'heel', 2], [34, 'heel', 6],
+    [38, 'whip', 4], [41, 'whip', 1], [43, 'whip', 2], [44, 'heel', 4],
+    [46, 'whip', 3], [49, 'whip', 4], [52, 'heel', 6], [55, 'crouch', 3],
+    [58, 'crouch', 4], [61, 'idle', 1]
   ]);
   const fold = sequence([
-    [43, 'heel', 6], [48, 'heel', 2], [53, 'heel', 6], [57, 'crouch', 3],
-    [61, 'crouch', 4], [66, 'breath', 4], [69, 'idle', 1]
+    [34, 'heel', 6], [39, 'heel', 2], [44, 'heel', 6], [48, 'crouch', 3],
+    [52, 'crouch', 4], [57, 'breath', 4], [60, 'idle', 1]
   ]);
   const getup = sequence([[0, 'fall', 4], [5, 'fall', 5], [10, 'fall', 6], [15, 'crouch', 4]]);
   const reverseGetup = sequence([
@@ -492,7 +492,7 @@
       if (f.mv === 'cp') return lowPunch(f.t);
       if (f.mv === 'sweep') return sweep(f.t);
       if (f.mv === 'vip_sn') return poot(f.t);
-      if (f.mv === 'vip_sb') return f.skill?.miss && f.t >= 43 ? fold(f.t) : switchHeel(f.t);
+      if (f.mv === 'vip_sb') return f.skill?.miss && f.t >= 34 ? fold(f.t) : switchHeel(f.t);
       if (f.mv === 'vip_ss') return jetFlight(f.t);
       if (f.mv === 'vip_sd') {
         if (f.t >= 189) return spinLanding(f.t);
@@ -816,9 +816,10 @@
 
   function foreground(c, actor, f) {
     if (f.st !== 'atk') return;
-    if (f.mv === 'vip_sb' && f.t >= 9 && f.t < 16) {
-      const age = f.t - 9, key = age < 1 ? 0 : age < 2 ? 1 : 2;
-      const size = Math.min(1.25, (age + 3) / 4, (7 - age) / 3);
+    const age = f.t - sim.M.vip_sb.takeoff;
+    if (f.mv === 'vip_sb' && age >= 0 && age < 6) {
+      const key = Math.min(age, 2);
+      const size = Math.min(1.25, (age + 3) / 4, (6 - age) / 3);
       actor.art.effect(c, 'jetFx', key * 2, actor.butt.x, actor.butt.y, -.55 * f.f, size * .8, size * f.f);
     }
     if (f.mv === 'vip_sd') cycloneGas(c, actor, f, true);

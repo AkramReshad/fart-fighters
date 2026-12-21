@@ -48,7 +48,7 @@ test('a signature cannot cancel a landed jab, but a late buffer survives a side 
   assert.equal(f.f, -1);
 });
 
-test('Kickback slips a jab, returns half the actual skid, and loses to the same jab against the wall', () => {
+test('Kickback slips a jab, steps through the starting line and still needs space behind Rex', () => {
   for (const room of [100, 33, 0]) {
     const { f, other, run, events } = duel('rex', 145);
     const start = f.x = XL + room;
@@ -59,13 +59,23 @@ test('Kickback slips a jab, returns half the actual skid, and loses to the same 
     run(42);
     if (room) {
       assert.ok(travel > 30 && travel <= room);
-      assert.equal(f.x, start - travel / 2);
+      assert.equal(f.x, start + travel / 4);
       assert.equal(f.hp, 100);
       assert.equal(f.mt, 0);
       assert.deepEqual(events('hit').map(e => e.v), [1]);
     } else {
       assert.deepEqual(events('hit').map(e => e.v), [0]);
     }
+  }
+});
+
+test('the hook catches a brief retreat but still falls short of a clean getaway', () => {
+  for (const steps of [10, 16]) {
+    const { run, events } = duel('rex', 155);
+    run(1, back);
+    run(steps, 0, B.R);
+    run(45);
+    assert.deepEqual(events('hit').map(e => e.v), steps === 10 ? [1] : []);
   }
 });
 
@@ -144,12 +154,13 @@ test('a stuffed Kickback loses its buffered finish and a blocked hook gives the 
   assert.equal(guarded.f.hp, 96);
 });
 
-test('the glove catches only ticks 4 through 8, stops the strike and answers once', () => {
-  for (const contact of [3, 4, 8, 9]) {
+test('a glove raised on contact or up to 20 ticks early stops a kick and answers once', () => {
+  for (const contact of [-1, 0, 20, 21]) {
     const { f, other, run, events } = duel('gas', 170);
-    const lead = 8 - contact;
-    for (let t = 0; t < 60; t++) run(1, t === lead ? back : 0, t === 0 ? B.K : 0);
-    const caught = contact === 4 || contact === 8;
+    const kick = Math.max(0, contact - 8);
+    const glove = kick + 8 - contact;
+    for (let t = 0; t < 70; t++) run(1, t === glove ? back : 0, t === kick ? B.K : 0);
+    const caught = contact === 0 || contact === 20;
     assert.equal(events('parry').length, caught ? 1 : 0, 'tick ' + contact);
     assert.equal(f.hp === 100, caught);
     assert.equal(other.hp < 100, caught);
@@ -157,9 +168,9 @@ test('the glove catches only ticks 4 through 8, stops the strike and answers onc
   }
 });
 
-test('a missed glove exposes Gaston for 30 ticks and never releases a blade', () => {
+test('a missed glove commits Gaston for 36 ticks and never releases a blade', () => {
   const { f, run, events } = duel('gas', 135);
-  run(30, back);
+  run(36, back);
   assert.equal(f.mv, 'gas_sb');
   run(1);
   assert.equal(f.st, 'idle');
@@ -238,18 +249,19 @@ test('Switch Heel spends a visible arc crossing, plants before a single high, an
 });
 
 test('Switch Heel requires twelve opportunities to act after the plant, excluding attack recovery', () => {
-  for (const [move, input, attackAt, freeTicks] of [
-    ['cp', B.D | B.P, 25, 12], ['cp', B.D | B.P, 26, 11], ['kick', B.K, 12, 4], ['kick', B.K, 27, 0],
+  for (const [move, input, gap, attackAt, freeTicks] of [
+    ['cp', B.D | B.P, 206, 16, 12], ['cp', B.D | B.P, 206, 17, 11],
+    ['kick', B.K, 420, 3, 4], ['kick', B.K, 206, 18, 0],
   ]) {
-    const { f, other, run, events } = duel('vip', 206);
+    const { f, other, run, events } = duel('vip', gap);
     run(1, back);
     run(attackAt - 1);
     run(1, 0, input);
-    run(39 - attackAt);
+    run(30 - attackAt);
     assert.ok(f.x > other.x && f.y === GY);
     assert.equal(other.mv, move);
     let chances = 0;
-    for (let t = 40; t < 53; t++) {
+    for (let t = 31; t < 44; t++) {
       if (other.st === 'idle') chances++;
       run(1);
     }
@@ -295,7 +307,7 @@ test('Switch Heel has no corner teleport, no tracking and no protection on the f
 test('a crossover after Viper plants cannot redirect the heel', () => {
   const { f, other, run, events } = duel('vip', 180);
   run(1, back);
-  run(39);
+  run(30);
   assert.ok(f.x > other.x && f.y === GY);
   other.x = f.x + 18;
   run(1);
@@ -359,13 +371,34 @@ test('a wrist tap during Stink Grenade hitstop starts one six-tick warning when 
   assert.equal(f.mt, 0);
 });
 
-test('the capsule flies through fighters, can be guarded and stops at the wall until the fuse expires', () => {
+test('Fire Mission sets a shorter flight at release and keeps flying to the original spot', () => {
   const close = ejection(120);
   close.run(40);
-  assert.equal(close.other.hp, 100);
-  const wall = duel('kir', 180);
+  assert.deepEqual(close.events('hit').map(e => e.v), [1]);
+  assert.ok(Math.abs(close.events('airburst')[0].x - close.f.x - 180) < 1);
+  const under = ejection(300);
+  under.run(38, 0, B.L);
+  assert.equal(under.other.hp, 100);
+  assert.ok(Math.abs(under.events('airburst')[0].x - under.f.x - 300) < 1);
+});
+
+test('Fire Mission takes aim after the rival steps on the release tick in either player slot', () => {
+  for (const side of [0, 1]) {
+    const { other, run, events } = duel('kir', 224, 'rex', side);
+    run(14, side ? forward : back);
+    const before = other.x;
+    run(1, 0, side ? B.R : B.L);
+    const target = other.x;
+    assert.ok(Math.abs(target - before) > 4);
+    run(28, 0, side ? B.L : B.R);
+    assert.ok(Math.abs(events('airburst')[0].x - target) < 1e-8);
+  }
+});
+
+test('the capsule can be guarded and stops at the wall until the fuse expires', () => {
+  const wall = duel('kir', 150);
   wall.other.x = XR;
-  wall.f.x = XR - 180;
+  wall.f.x = XR - 150;
   wall.run(42, back, B.R);
   assert.equal(wall.S.pr[0].x, XR);
   assert.equal(wall.other.hp, 100);
@@ -416,7 +449,7 @@ test('interrupting Kira prevents ejection or breaks the remote without killing a
   assert.ok(launched.f.hp < 100);
   launched.run(1, B.S);
   launched.run(28);
-  assert.ok(Math.abs(launched.events('airburst')[0].x - launched.f.x) > 280);
+  assert.ok(Math.abs(launched.events('airburst')[0].x - (640 - 60) - 180) < 1);
 });
 
 test('a clash removes the capsule and a mirror returns it with its original fuse', () => {
@@ -427,14 +460,25 @@ test('a clash removes the capsule and a mirror returns it with its original fuse
   assert.equal(clash.S.pr.length, 0);
   const mirror = duel('kir', 215, 'bot');
   mirror.run(1, back, forward);
-  mirror.run(25);
+  mirror.run(26);
   const p = mirror.S.pr.find(p => p.k === 'capsule');
   assert.deepEqual([p.o, p.source], [1, 0]);
   mirror.run(1, B.S);
-  mirror.run(15);
+  mirror.run(14);
   assert.equal(mirror.events('airburst').length, 0);
   mirror.run(1);
   assert.equal(mirror.f.hp < 100, true);
+});
+
+test('a mirror already touching the launcher reverses the same arc on the ejection tick', () => {
+  const speed = ejection(150, 'bot').S.pr[0].vx;
+  for (const side of [0, 1]) {
+    const { S, run } = duel('kir', 150, 'bot', side);
+    run(1, side ? forward : back, side ? back : forward);
+    run(14);
+    const shot = S.pr.find(p => p.k === 'capsule');
+    assert.deepEqual([shot.t, shot.o, shot.source, shot.vx], [0, 1 - side, side, side ? speed : -speed]);
+  }
 });
 
 test('Ring Toss catches through guard at the reach limit, carries over the top and reverses either corner', () => {
@@ -442,8 +486,8 @@ test('Ring Toss catches through guard at the reach limit, carries over the top a
     const { S, f, other, run, events } = duel('tit', 120, 'rex', side);
     f.x = side ? XR : XL;
     const guardStep = side ? 4.4 * .78 : 0;
-    other.x = f.x + f.f * (31 * (1.7 + 1.44) + 24 - guardStep);
-    run(20, side ? forward : back);
+    other.x = f.x + f.f * (31 * (1.7 + 1.44) + 24 + 88 - guardStep);
+    run(16, side ? forward : back);
     assert.equal(S.grab, null);
     run(1, 0, (side ? B.L : B.R) | (side ? 0 : B.D));
     assert.equal(other.st, 'grabbed');
@@ -464,15 +508,40 @@ test('Ring Toss catches through guard at the reach limit, carries over the top a
   }
 });
 
+test('Ring Toss closes the gap against walking guard without pushing a stationary rival away', () => {
+  for (const guard of [B.R, B.R | B.D]) {
+    const { f, other, run } = duel('tit', 145);
+    const start = f.x, rival = other.x;
+    run(1, back, guard);
+    run(16, 0, guard);
+    assert.equal(other.st, 'grabbed');
+    assert.ok(f.x > start && f.x <= start + 88);
+    if (guard & B.D) assert.equal(other.x, rival);
+  }
+});
+
+test('Ring Toss stops at body contact against standing guard at either wall', () => {
+  for (const side of [0, 1]) {
+    const { f, other, run } = duel('tit', 185, 'rex', side);
+    const wall = side ? XL : XR;
+    other.x = wall;
+    f.x = wall - f.f * (97.34 + 86);
+    run(17, side ? forward : back, side ? B.L : B.R);
+    assert.equal(other.st, 'grabbed');
+    assert.equal(other.x, wall);
+    assert.ok(Math.abs(Math.abs(f.x - wall) - 97.34) < 1e-8, 'clinch entered the push box');
+  }
+});
+
 test('jump, jab, range and early backdash beat Ring Toss, and a miss gives a full punish', () => {
   for (const beat of ['jump', 'jab', 'range', 'backdash']) {
-    const { f, other, run, events } = duel('tit', beat === 'range' ? 122 : 110);
+    const { f, other, run, events } = duel('tit', beat === 'range' ? 210 : 110);
     if (beat === 'backdash') {
       other.x = XR;
       f.x = XR - 100;
     }
     run(1, back, beat === 'jab' ? B.P : 0);
-    run(16);
+    run(12);
     run(1, 0, beat === 'backdash' ? B.R : 0);
     run(1);
     run(1, 0, beat === 'backdash' ? B.R : 0);
@@ -489,7 +558,7 @@ test('a Super on the grab tick takes priority over Ring Toss and plays through o
   for (const side of [0, 1]) {
     const { S, other, run, events } = duel('tit', 110, 'rex', side);
     other.mt = 100;
-    run(20, side ? forward : back);
+    run(16, side ? forward : back);
     run(1, 0, B.X);
     assert.equal(events('super').length, 1);
     assert.equal(events('grab').length, 0);
@@ -507,9 +576,11 @@ test('a cornered backdash has no extra throw immunity as it returns to idle', ()
   other.x = XR;
   f.x = XR - 107;
   run(1, 0, B.R);
-  run(1, back);
+  run(1);
   run(1, 0, B.R);
-  run(18);
+  run(2);
+  run(1, back);
+  run(15);
   assert.equal(other.st, 'backdash');
   run(1);
   assert.equal(events('grab').length, 1);
@@ -519,7 +590,7 @@ test('a cornered backdash has no extra throw immunity as it returns to idle', ()
 test('simultaneous Rex and Titan grabs separate in either slot', () => {
   for (const side of [0, 1]) {
     const { f, other, run, events } = duel('tit', 110, 'rex', side);
-    run(12, side ? forward : back);
+    run(8, side ? forward : back);
     run(1, 0, B.P | B.K);
     run(25);
     assert.equal(events('throwEscape').length, 1);
@@ -528,10 +599,23 @@ test('simultaneous Rex and Titan grabs separate in either slot', () => {
   }
 });
 
+test('two Titans meet halfway without overlapping and break a simultaneous clinch', () => {
+  const { S, f, other, run, events } = duel('tit', 240, 'tit');
+  run(1, back, forward);
+  for (let i = 0; i < 16; i++) {
+    run(1);
+    assert.ok(other.x - f.x >= 105.4 - 1e-9, 'overlap on step ' + i);
+    assert.ok(Math.abs(640 - f.x - (other.x - 640)) < 1e-9, 'off-center on step ' + i);
+  }
+  assert.equal(events('throwEscape').length, 1);
+  assert.equal(S.grab, null);
+  assert.equal(f.hp + other.hp, 200);
+});
+
 test('Ring Toss cannot grab through wake-up protection or on the tick stun ends', () => {
   for (const state of ['getup', 'down', 'hit', 'block', 'protected']) {
     const { other, run, events } = duel('tit', 105);
-    run(20, back);
+    run(16, back);
     if (state === 'protected') other.inv = 2;
     else Object.assign(other, { st: state, stun: 1, t: 1 });
     run(12);
@@ -554,10 +638,12 @@ test('a lethal toss scores only on touchdown, clears the hold and resets the nex
 });
 
 test('mid-move restores preserve the chosen finish, arc, fuse and throw through recovery', () => {
-  for (const [id, gap, when] of [['rex',145,7], ['vip',205,24], ['kir',210,24], ['tit',110,34]]) {
+  for (const [id, gap, when, tap] of [
+    ['rex',145,7,5], ['rex',185,17], ['vip',205,24], ['kir',210,24,22], ['tit',195,13], ['tit',110,34]
+  ]) {
     const { S, f, run } = duel(id, gap);
     f.mt = 55;
-    for (let t = 0; t < when; t++) run(1, t === 0 ? back : t === (id === 'kir' ? 22 : 5) ? B.S : 0);
+    for (let t = 0; t < when; t++) run(1, t === 0 ? back : t === tap ? B.S : 0);
     const copy = snapshot(S);
     assert.equal(checksum(copy), checksum(S));
     for (let t = 0; t < 80; t++) {

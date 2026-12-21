@@ -8,7 +8,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 7;
+  const VERSION = 8;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -210,27 +210,33 @@
     neutral: 1, dur: 43, stamp: 13, turn: [2, 9], fn: kickback,
     hit: [hb(19, 22, 25, 96, 80, 45, 11, 20, 4, { hs: 8, blockstun: 12 })]
   });
-  M.gas_sb = { nm: 'PARRY AND RIPOSTE', cost: 30, sp: 1, neutral: 1, dur: 30, parry: [4, 8] };
+  M.gas_sb = { nm: 'PARRY AND RIPOSTE', cost: 30, sp: 1, neutral: 1, dur: 36, parry: [0, 20] };
   M.gas_riposte = { dur: 30, sp: 1, turn: [3, 18],
     hit: [hb(8, 11, 17, 69, 101, 43, 12, 24, 4, { hs: 8 })],
     ev: [{ t: 7, k: 'fart', sz: 2, w: 'SHINK!' }] };
-  M.vip_sb = signature('SWITCH HEEL', 8, 'FWIP!', {
-    neutral: 1, dur: 72, takeoff: 9, plant: 39, offset: 105, ghost: [9, 38], ng: [9, 39], fn: vaultStep,
-    hit: [hb(53, 55, 14, 91, 88, 69, 10, 25, 1.2, { lv: 'h', hs: 7, blockstun: 11 })]
+  M.vip_sb = signature('SWITCH HEEL', 5, 'FWIP!', {
+    neutral: 1, dur: 63, takeoff: 6, plant: 30, offset: 105, ghost: [6, 29], ng: [6, 30], fn: vaultStep,
+    hit: [hb(44, 46, 14, 91, 88, 69, 10, 25, 1.2, { lv: 'h', hs: 7, blockstun: 11 })]
   });
   M.kir_sb = signature('FIRE MISSION', 13, 'CHUNK!', {
-    neutral: 1, dur: 43, turn: [4, 16], signal: [4, 15], warning: 6,
+    neutral: 1, dur: 43, turn: [4, 16], signal: [4, 15], warning: 6, minRange: 180,
     spawn: [{ t: 13, k: 'capsule', x: 40, y: 104, vx: 8.73, vy: -7.7 }]
   });
-  M.tit_sb = { nm: 'RING TOSS', cost: 30, sp: 1, neutral: 1, dur: 49, grabAt: 20 };
+  M.tit_sb = { nm: 'RING TOSS', cost: 30, sp: 1, neutral: 1, dur: 45, grabAt: 16,
+    stride: [3, 7, 11, 14, 17, 15, 11, 7, 3] };
   M.tit_toss = { dur: 47, sp: 1, impact: 26,
     throwHit: { d: 15, kb: 5, kd: 1, hs: 10, force: 1, sp: 1 } };
 
   // Store the measured skid. A wall can shorten any one of the steps.
-  const skid = [17, 15, 13, 10, 7, 4, 2], spring = [1, 3, 5, 5, 2];
-  const springWeight = spring.reduce((sum, n) => sum + n);
+  const skid = [17, 15, 13, 10, 7, 4, 2];
   function kickbackState(f) {
     return f.skill ??= { travel: 0 };
+  }
+  // The simulation and rear sneaker use the same distance on the return.
+  function kickbackReturn(f, tick) {
+    const { stamp, hit } = M.rex_sb;
+    const u = (tick - stamp) / (hit[0].a[0] - stamp);
+    return (f.skill?.travel || 0) * 1.25 * u * u * (3 - 2 * u);
   }
   function kickback(S, f, o, t, i) {
     const stamp = M.rex_sb.stamp;
@@ -250,18 +256,21 @@
       }
       S.ev.push({ k: 'land', x: f.x - f.f * 78, y: GY });
     }
-    const weight = spring[t - stamp - 1];
-    if (weight) f.x += f.f * action.travel / 2 * weight / springWeight;
+    // Drive through the starting line by a quarter of the actual skid.
+    if (t >= stamp && t < M.rex_sb.hit[0].a[0])
+      f.x += f.f * (kickbackReturn(f, t + 1) - kickbackReturn(f, t));
   }
 
+  function vaultPosition(arc, tick) {
+    const { takeoff, plant } = M.vip_sb;
+    const u = (tick - takeoff) / (plant - takeoff);
+    return { x: arc.from + (arc.to - arc.from) * u, y: GY - 4 * 237 * u * (1 - u) };
+  }
   function vaultStep(S, f, o, t) {
     const { takeoff, plant } = M.vip_sb;
     if (t < takeoff || t >= plant) return;
-    const { from, to, short } = f.skill;
-    const u = (t + 1 - takeoff) / (plant - takeoff);
-    f.x = from + (to - from) * u;
-    f.y = GY - 4 * 237 * u * (1 - u);
-    if (t + 1 === (takeoff + plant) / 2 && !short) f.f *= -1;
+    Object.assign(f, vaultPosition(f.skill, t + 1));
+    if (t + 1 === (takeoff + plant) / 2 && !f.skill.short) f.f *= -1;
     if (t + 1 === plant) S.ev.push({ k: 'land', x: f.x + f.f * 50, y: GY });
   }
 
@@ -806,13 +815,41 @@
     return f.st === 'atk' && f.t === M[f.mv].grabAt && !airborne(f);
   }
 
+  function bodyContact(a, b) {
+    return 31 * (CH[a.ch].sc + CH[b.ch].sc);
+  }
+
+  function plantStep(f, distance) {
+    if (!distance) return;
+    const action = f.skill ??= { travel: 0 };
+    action.travel += distance;
+    f.x += f.f * distance;
+  }
+
+  // Take a real step into the clinch. Share the available ground if two
+  // Titans step at once. Neither player can shove the other into range.
+  function approachClinch(a, b) {
+    // Walking away at a wall cannot give a throw extra ground.
+    clampX(a); clampX(b);
+    const { grabAt, stride } = M.tit_sb;
+    const dir = Math.sign(b.x - a.x);
+    const first = grabAt - stride.length + 1;
+    const stepA = a.mv === 'tit_sb' && a.f === dir ? stride[a.t - first] || 0 : 0;
+    const stepB = b.mv === 'tit_sb' && b.f === -dir ? stride[b.t - first] || 0 : 0;
+    if (!stepA && !stepB) return;
+    const room = Math.max(0, Math.abs(b.x - a.x) - bodyContact(a, b));
+    const scale = Math.min(1, room / (stepA + stepB));
+    plantStep(a, stepA * scale);
+    plantStep(b, stepB * scale);
+  }
+
   function canGrab(a, d, prior) {
     if (d.inv > 0 || airborne(d)) return false;
     // A newly activated Super owns this tick's freeze.
     if (d.st === 'atk' && !d.t && M[d.mv].sup) return false;
     if (d.st === 'backdash' && d.t < BACKDASH_THROW_IMMUNITY) return false;
     if (!neutral(d) && !['atk', 'dash', 'backdash'].includes(d.st)) return false;
-    const reach = 31 * (CH[a.ch].sc + CH[d.ch].sc) + 24;
+    const reach = bodyContact(a, d) + 24;
     const dx = (d.x - a.x) * a.f;
     // Do not throw someone on the tick they leave stun.
     if (a.mv === 'tit_sb' && (prior === 'hit' || prior === 'block')) return false;
@@ -822,7 +859,7 @@
   function throwEscape(S, i) {
     const a = S.f[i], d = S.f[1 - i];
     for (const f of [a, d]) {
-      f.st = 'hit'; f.mv = null; f.t = 0; f.stun = 11; f.cmb = 0; f.reaction = { escape: true };
+      f.st = 'hit'; f.mv = f.skill = null; f.t = 0; f.stun = 11; f.cmb = 0; f.reaction = { escape: true };
       clearAttackBuffer(f);
     }
     a.vx = -a.f * 6;
@@ -840,7 +877,7 @@
       } else {
         if (toss) {
           S.grab = { i, dir: a.f, start: a.x, caught: d.x };
-          a.mv = 'tit_toss'; a.t = 0;
+          a.mv = 'tit_toss'; a.skill = null; a.t = 0;
         } else S.grab = { i, until: S.frame + THROW_ESCAPE_FRAMES };
         a.vx = d.vx = 0;
         d.st = 'grabbed'; d.mv = d.skill = null; d.t = 0; d.f = -a.f; d.cmb = 0;
@@ -949,7 +986,18 @@
   }
 
   function flyCapsule(S, p) {
-    if (!p.t) return;
+    // Set the arc once, after both players have moved on the release tick.
+    // Keep the original fuse and let the defender dodge after ejection.
+    if (!p.t) {
+      // A mirror can already have reversed the shot this tick.
+      const source = p.source === 0 || p.source === 1 ? p.source : p.o;
+      const shooter = S.f[source];
+      const launch = M.kir_sb.spawn[0].x * CH[shooter.ch].sc;
+      const distance = (S.f[1 - source].x - p.x) * shooter.f;
+      const speed = Math.max(M.kir_sb.minRange - launch, distance) / p.life;
+      p.vx = Math.sign(p.vx) * Math.min(Math.abs(p.vx), speed);
+      return;
+    }
     const f = S.f[p.o], d = PK.capsule;
     if (f.mv === 'kir_sb' && f.skill?.pending && p.source === undefined) {
       p.life = M.kir_sb.warning;
@@ -1174,12 +1222,12 @@
     const a = S.f[0], b = S.f[1];
     const prior = [a.st, b.st];
     upd(S, 0); upd(S, 1);
+    if (a.mv === 'tit_sb' || b.mv === 'tit_sb') approachClinch(a, b);
     if (a.mv === 'vip_sb') switchHeel(a, b, prior[1]);
     if (b.mv === 'vip_sb') switchHeel(b, a, prior[0]);
     // push boxes
     if (!ghosted(a) && !ghosted(b)) {
-      const sa = CH[a.ch].sc, sb = CH[b.ch].sc;
-      const minD = 31 * (sa + sb), dy = Math.abs(a.y - b.y);
+      const minD = bodyContact(a, b), dy = Math.abs(a.y - b.y);
       if (dy < 110) {
         const dx = b.x - a.x, ad = Math.abs(dx);
         if (ad < minD) {
@@ -1239,6 +1287,7 @@
       if (s?.linked) mix(f.f, f.mv === 'rex_sn' ? 1 : f.mv === 'rex_ss' ? 2 : 3);
       if (s?.pending) mix(f.ch, f.f);
       if (s && f.mv === 'rex_sb') mix(s.travel, s.finish === 'rex_sn' ? 1 : s.finish === 'rex_ss' ? 2 : 0);
+      if (s && f.mv === 'tit_sb') mix(s.travel);
       if (s && f.mv === 'vip_sb') mix(s.from, s.to, s.short, s.miss, s.read);
     }
     if (S.grab?.dir) mix(S.grab.i, S.grab.dir, S.grab.start, S.grab.caught);
@@ -1254,6 +1303,6 @@
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
-    checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
-    dashSpeed, attackDuration, DASH_TAP_FRAMES, DASH_DRAG, ROUND_FRAMES, VERSION, CLOUD_FUSE_TICKS, validCloudFuse, canSignal };
+    checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, bodyContact, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
+    dashSpeed, attackDuration, kickbackReturn, vaultPosition, DASH_TAP_FRAMES, DASH_DRAG, ROUND_FRAMES, VERSION, CLOUD_FUSE_TICKS, validCloudFuse, canSignal };
 })(typeof window !== 'undefined' ? window : globalThis);

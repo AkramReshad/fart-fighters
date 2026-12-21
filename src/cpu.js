@@ -192,6 +192,31 @@
     return reach;
   }
 
+  // Compare the fixed arc with the full active window of a jab started
+  // next tick. An attack already in the input queue stays committed.
+  function vaultResponse(f, o, me, react, aggro, random, q) {
+    const { takeoff, plant, hit } = M.vip_sb, jab = M.jab.hit[0];
+    const first = o.t + 1 + jab.a[0], last = Math.min(plant - 1, o.t + 1 + jab.a[1]);
+    if (first > last) return;
+    // Slot 1 turns after slot 0 has moved. At equal roots keep facing.
+    const x = me === 1 ? sim.vaultPosition(o.skill, o.t + 1).x : o.x;
+    const box = sim.hitBox({ ...f, f: Math.sign(x - f.x) || f.f }, jab);
+    let overhead = o.y <= box[1];
+    for (let tick = first; tick <= last; tick++) {
+      const target = { ch: o.ch, ...sim.vaultPosition(o.skill, tick) };
+      overhead ||= target.y <= box[1];
+      if (!boxesOverlap(box, sim.hurt(target))) continue;
+      if (o.t < (takeoff + plant) / 2) return; // still rising, allow normal attacks
+      const correct = random() < react;
+      if (correct && random() < aggro) return B.P;
+      // Commit to one side and hold it from the plant through contact.
+      const landing = o.skill.to > f.x ? B.R : B.L;
+      const guard = correct ? (landing === B.R ? B.L : B.R) : landing;
+      return q([[0, plant - o.t], [guard, hit[0].a[1] + 1 - plant]]);
+    }
+    if (overhead) return 0;
+  }
+
   function kickCounter(seen, fighter, toward) {
     if (canPunish(seen, fighter, M.kick, B.K)) return B.K;
     if (seen.hc || seen.t < M.kick.hit[0].a[1]) return 0;
@@ -244,8 +269,7 @@
       case 'gas':
         return false; // timed against a visible strike below
       case 'tit': {
-        const contact = 31 * (CH[f.ch].sc + CH[o.ch].sc);
-        if (dist > contact + 19 || sim.airborne(o)) return false;
+        if (dist > sim.bodyContact(f, o) + 66 || sim.airborne(o)) return false;
         if (o.st === 'getup') return sim.protectedTicks(o) <= M.tit_sb.grabAt - 5;
         return sim.neutral(o) && !sim.protectedTicks(o);
       }
@@ -296,7 +320,8 @@
     }
     let threat = false, low = false, proj = false;
     const showingGrab = o.mv === 'tit_sb' && o.t >= 7 && o.t < M.tit_sb.grabAt;
-    if (o.st === 'atk' && o.mv !== 'tit_sb' && !(pilot && usesDelayedCheck(o.mv))) {
+    // The glove can't strike until it catches something.
+    if (o.st === 'atk' && o.mv !== 'tit_sb' && o.mv !== 'gas_sb' && !(pilot && usesDelayedCheck(o.mv))) {
       const m = M[o.mv];
       if (dist < 250 || m.sup) { threat = true; low = m.hit?.[0].lv === 'l'; }
     }
@@ -307,9 +332,13 @@
       if (!m.sup && !m.armor && wait >= 4 && wait <= 8 && dist < 201 && r() < react) return away | B.S;
     }
     // Respond once to the open hands. A mistaken low guard loses to the grab.
-    if (showingGrab && dist < 136 && !proj) {
+    if (showingGrab && dist < sim.bodyContact(o, f) + 90 && !proj) {
       if (r() < react) return q([[B.U, 2], [0, 14], [B.K, 2]]);
       return q([[away | B.D, M.tit_sb.grabAt - o.t]]);
+    }
+    if (o.mv === 'vip_sb' && o.skill && !o.skill.short && !proj && dist < 250 && o.t < M.vip_sb.plant) {
+      const response = vaultResponse(f, o, me, react, aggro, r, q);
+      if (response !== undefined) return response;
     }
     if (o.mv === 'vip_sb' && o.t >= M.vip_sb.plant && o.t < M.vip_sb.hit[0].a[0] && !o.skill?.miss && dist < 220 && !proj) {
       const guard = r() < react ? away : toward;

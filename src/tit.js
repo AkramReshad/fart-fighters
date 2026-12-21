@@ -39,9 +39,9 @@
   const celebrate = sheet('win', [[0, 1], [8, 2], [16, 3], [22, 4], [44, 5], [61, 6], [75, 5], [82, 4]]);
   const dud = sheet('grabDud', [[0, 4], [7, 5], [11, 6]]);
   const reach = sequence([
-    [0, 'idle', 1], [3, 'clinch', 1], [7, 'clinch', 2], [13, 'clinch', 1],
-    [16, 'clinch', 3], [20, 'clinch', 4], [24, 'clinch', 5], [30, 'clinch', 6],
-    [36, 'clinch', 5], [40, 'clinch', 2], [44, 'clinch', 1], [47, 'idle', 1]
+    [0, 'idle', 1], [2, 'clinch', 1], [5, 'clinch', 2],
+    [16, 'clinch', 4], [20, 'clinch', 5],
+    [26, 'clinch', 6], [32, 'clinch', 5], [36, 'clinch', 2], [40, 'clinch', 1], [43, 'idle', 1]
   ]);
   const ringToss = sequence([
     [0, 'clinch', 4], [2, 'toss', 1], [7, 'toss', 2], [12, 'toss', 3],
@@ -192,7 +192,18 @@
   function pose(f, state, motion = {}) {
     if (f.st === 'atk') {
       if (f.mv === 'tit_sn') return fogPose(f.t, motion.entry);
-      if (f.mv === 'tit_sb') return !f.t && motion.entry ? motion.entry : reach(f.t);
+      if (f.mv === 'tit_sb') {
+        if (!f.t && motion.entry) return motion.entry;
+        // Use the registered stepping boots for the length of ground won.
+        // In a close clinch the rear boot stays down and only the toe rises.
+        if (f.t >= 8 && f.t < sim.M.tit_sb.grabAt) {
+          const d = f.skill?.travel || 0;
+          if (d < 13) return cel('clinch', 3, -d);
+          if (d < 65.5) return walk(d);
+          return cel('gather', 3, 68 - d);
+        }
+        return reach(f.t);
+      }
       if (f.mv === 'tit_toss') return ringToss(f.t);
       if (f.mv === 'tit_ss') return bunkerPose(f, motion);
       if (f.mv === 'tit_sd') return seismicPose(f, motion.entry);

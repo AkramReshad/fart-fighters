@@ -183,7 +183,7 @@
     const inputs = actions.get(slot);
     const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
     const sequence = close || slot === 'footwork';
-    const signatureGap = { rex: 142, gas: 150, vip: 215, kir: 300, tit: 104 };
+    const signatureGap = { rex: 175, gas: 150, vip: 215, kir: 205, tit: 166 };
     const defaultGap = slot === 'sb' ? signatureGap[fighter.id] ?? 420 :
       round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);

@@ -33,6 +33,9 @@ function simulation(profile) {
     hit.b[1] = height;
     hit.b[2] = reach - hit.b[0];
     hit.kb = push;
+    // These proposed strikes use the simulation's proportional block
+    // pushback. The live standing kick has its own fixed block distance.
+    delete hit.blockKb;
     if (pause) hit.hs = pause;
     if (stun) hit.st = stun;
   });
@@ -126,8 +129,7 @@ for (const [id, profile] of Object.entries(proposals)) {
   for (const [rival, opponent] of sim.CH.entries()) {
     for (const player of [0, 1]) for (const face of [1, -1]) {
       if (id === 'tit') {
-        // Start at the push-box limit. Measure when Titan can first start
-        // the throw, before later backward walking can hide a corner trap.
+        // Check the hands alone, before a new Ring Toss takes its step.
         const touching = 31 * (sim.CH[ch].sc + opponent.sc);
         const catchRange = touching + 24;
         for (const guard of ['standing', 'low']) {
@@ -135,7 +137,7 @@ for (const [id, profile] of Object.entries(proposals)) {
           const run = replay(sim, ch, rival, setup);
           const label = ['Titan corner', opponent.id, player, face, guard].join(' / ');
           check(run, true, label);
-          assert.ok(run.recoveryGap > catchRange, label + ' left a blocked knee in Ring Toss range');
+          assert.ok(run.recoveryGap > catchRange, label + ' left a blocked knee in immediate grab range');
           corners++;
         }
       }
@@ -157,5 +159,5 @@ for (const [id, profile] of Object.entries(proposals)) {
   }
 }
 console.table(report);
-console.log(corners + ' close corner guards left Titan beyond proposed Ring Toss reach.');
+console.log(corners + ' close corner guards forced Titan to step before he could grab.');
 console.log(cases + ' proposed starter exchanges passed. Cells show hit ticks and final gap against idle Rex.');

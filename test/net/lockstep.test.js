@@ -212,7 +212,7 @@ function signatureCrossUp() {
       }
     }
   });
-  for (const log of events) assert.deepStrictEqual(log, ['vip_sb', [1, 150], 'kir_sb', [0, 226]]);
+  for (const log of events) assert.deepStrictEqual(log, ['vip_sb', [1, 141], 'kir_sb', [0, 226]]);
 }
 
 passthroughTest();

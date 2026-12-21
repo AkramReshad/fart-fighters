@@ -30,8 +30,8 @@
   const kickArc = sheet('bootDive', [[354,1],[365,2],[377,3],[388,4],[408,5]]);
   const parry = sheet('defense', [[0,2],[2,3],[6,2],[9,1],[12,4]]);
   const glove = sequence([
-    [0, 'idle', 1], [2, 'parry', 2], [4, 'parry', 3], [7, 'parry', 4],
-    [9, 'parry', 5], [14, 'parry', 6], [20, 'parry', 5], [24, 'parry', 2], [27, 'idle', 1]
+    [0, 'parry', 2], [2, 'parry', 3], [5, 'parry', 4], [12, 'parry', 3], [16, 'parry', 4],
+    [21, 'parry', 5], [24, 'parry', 6], [30, 'parry', 5], [32, 'parry', 2], [34, 'idle', 1]
   ]);
   const riposte = sequence([
     [0, 'parry', 4], [2, 'riposte', 1], [4, 'riposte', 2], [6, 'riposte', 3],

@@ -167,9 +167,12 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
     const button = move === 'jab' ? B.P : B.K, jab = move === 'jab';
     const attack = sim.M[move], hit = attack.hit[0], [first, last] = hit.a;
     const reach = (hit.b[0] + hit.b[2]) * sim.CH[ch].sc;
-    const rows = run(move, face, { steps: attack.dur + 8, input: t => [t === 5 ? button : 0] });
+    // The 600-unit gap guarantees a whiff. Include the extended return.
+    const duration = attack.dur + (attack.whiffRecovery ?? 0);
+    const rows = run(move, face, { steps: duration + 8, input: t => [t === 5 ? button : 0] });
     const keys = rows.filter(r => r.move === move);
-    if (keys.length !== attack.dur) throw Error(label + ' did not play through recovery');
+    if (keys.length !== duration || rows.at(-1).state !== 'idle')
+      throw Error(label + ' expected ' + duration + ' ticks then guard, saw ' + keys.length + ' then ' + rows.at(-1).state);
     const guard = rows[5], drive = keys[first - 1], hitPose = keys[first], fold = keys[last + 1];
     const delta = hitPose.edge - drive.edge;
     check(delta >= reach * .1, drive, hitPose, 'only ' + delta.toFixed(1) + ' units of extension on contact');
@@ -380,6 +383,19 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
         input: t => [t === 12 ? button : 0] });
       performance(rows, move, 4, slot === 'sx' ? 28 : 15);
       if (move === 'tit_sb' && gap === 116) performance(rows, 'tit_toss', 8, 8);
+      if (move === 'tit_sb' || move === 'rex_sb') {
+        // Check the propelling foot in stage space, before weight transfers.
+        // Include both a point-blank clinch and a full step into empty space.
+        const [start, end] = move === 'tit_sb' ? [7, 11] : [13, 16];
+        const load = rows.filter(r => r.move === move && r.tick >= start && r.tick <= end);
+        const rear = row => Math.min(...row.soles.map(x => x * face));
+        check(load.length === end - start + 1, rows[0], rows.at(-1), 'missing push-off');
+        for (const row of load) check(row.soles.length > 0, load[0], row, 'no planted shoe during push-off');
+        for (const row of load.slice(1)) {
+          const slip = Math.abs(rear(row) - rear(load[0]));
+          check(slip <= 5, load[0], row, 'rear shoe slid ' + slip.toFixed(1) + ' units before takeoff');
+        }
+      }
       continuity(rows, .27, .43, 1.54);
       if (slot === 'sx') {
         // On release the super clock still reads zero. A generic attack

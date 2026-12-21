@@ -66,7 +66,7 @@
   const kickback = sequence([
     [0, 'turn', 1], [1, 'turn', 3], [2, 'turn', 4], [3, 'slide', 1], [5, 'slide', 2],
     [7, 'slide', 3], [9, 'skid', 4], [11, 'skid', 5], [13, 'skid', 6],
-    [15, 'hook', 1], [17, 'hook', 2], [19, 'hook', 3], [21, 'hook', 4],
+    [17, 'hook', 2], [19, 'hook', 3], [21, 'hook', 4],
     [23, 'hook', 5], [27, 'crossTurn', 4], [30, 'hook', 6], [34, 'bob', 5],
     [37, 'bob', 3], [40, 'bob', 1]
   ]);
@@ -183,6 +183,14 @@
         break;
       case 'rex_sb':
         if (f.skill?.finish === 'rex_sn' && t >= 7) return cel('slide', t < 10 ? 2 : 1);
+        if (t >= 14 && t <= 16) {
+          // The step drawings place the rear shoe 18 and 43 units farther
+          // back. Match the measured return so a wall shortens the stride.
+          const d = sim.kickbackReturn(f, t);
+          if (d < 10) return cel('hook', 1, 1.5 - d);
+          return d < 31 ? cel('dashIn', 3, 18 - d) : cel('dashIn', 4, 43 - d);
+        }
+        if (t === 17 && f.skill?.travel > 45) return cel('dashIn', 4, 0, 7);
         return kickback(t);
       case 'rex_sx': {
         if (t === 0 && S.sf >= 0) return flex((36 - S.stop) * 1.5);

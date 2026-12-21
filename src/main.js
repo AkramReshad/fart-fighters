@@ -469,10 +469,10 @@
   let sel = null, tileActors = null, bigActors = null;
   const signatureTips = {
     rex: 'SLIP A PUNCH AND HOOK BACK',
-    gas: 'CATCH A STRIKE ON THE GLOVE',
+    gas: 'CATCH A PUNCH AS THEY SWING',
     vip: 'VAULT OVER AND KICK FROM BEHIND',
-    kir: 'TAP FART AGAIN TO BURST EARLY',
-    tit: 'GRAB AND THROW THEM BEHIND YOU',
+    kir: 'AUTO-AIMS AT LAUNCH',
+    tit: 'STEP IN AND TOSS THEM BEHIND YOU',
     pin: 'BOUNCE A BEAN ACROSS THE FLOOR',
     bri: 'HIT AGAIN ON THE RETURN TRIP',
     sku: 'VANISH AND KICK FROM BEHIND',
@@ -488,7 +488,7 @@
     rex: 'BEFORE THE STAMP, FART OR FWD + FART FOR 25 MORE',
     gas: 'AFTER THE COUNTER HITS, FWD + FART FOR 30 MORE',
     vip: 'LEAVE ROOM TO LAND. JAB AFTER THE HEEL HITS',
-    kir: 'TAP WHEN YOUR WRIST FLASHES. THE TAP IS FREE',
+    kir: 'TAP FART ON THE WRIST FLASH TO BURST EARLY',
     tit: 'BEATS A BLOCK. THEY CAN JUMP OR JAB FIRST',
   };
   function moveRows(mv) {
