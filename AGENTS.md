@@ -8,6 +8,15 @@ Exercise judgment beyond the literal task. Ask what the player should see, hear,
 
 Never ship subpar work to check a box. If a local fix leaves the experience poor, diagnose the underlying cause. Change the approach when necessary. Keep iterating while there is a useful path forward. If a real blocker remains, preserve the best playable version and state exactly what falls short. Keep unfinished experiments separate from the shipped game.
 
+## Document every process and automate its tests
+
+Every process used to create, verify or ship Fart Fighters must have current documentation and automated tests. This includes creative work and delegated assignments. If you use an existing process that lacks either, fill the gap as part of the task.
+
+- Keep a guide in the repository so the next session can reproduce the process without repeating the exploration. Include required inputs, tools, exact steps and commands, expected outputs, acceptance criteria and any pitfalls you discovered.
+- Add or extend automated tests for each process. Exercise the real workflow and check its observable results. Cover known failure modes and turn each defect you fix into a regression test. Verify that the test catches the defect.
+- Document how to run the tests and interpret failures. Automate what can be measured and describe what still needs playtesting, visual inspection or listening.
+- Before calling the work complete, follow the documented steps, run the tests and verify the result. Ship the documentation and tests with the change. Reuse existing guides and tests when they already cover the process.
+
 ## Judge the result like a player
 
 Keep game launches, previews, recordings and automated tests silent by default. This includes music, effects and the announcer. Measure audio through a silent output and intercept speech during tests. Only enable audible playback when explicitly requested. Leave system volume and mute settings untouched.
