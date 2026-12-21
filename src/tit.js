@@ -227,11 +227,12 @@
         return (f.mv === 'jp' ? airPunch : airKick)(f.t);
       }
       if (f.mv === 'kick') {
-        if (f.t === 0) return motion.entry || idle(0);
-        if (f.t >= 26) return idle(0);
-        const drawing = kick(f.t);
+        const t = FF.cels.kickPoseTick(f);
+        if (t === 0) return motion.entry || idle(0);
+        if (t >= 26) return idle(0);
+        const drawing = kick(t);
         // Hold the support sole until the lead foot takes the weight.
-        if (f.t >= 21 || motion.start === undefined) return drawing;
+        if (t >= 21 || motion.start === undefined) return drawing;
         return cel(drawing.clip, drawing.number, (motion.start - f.x) * f.f);
       }
     }

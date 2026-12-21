@@ -280,7 +280,7 @@
   }
 
   function attack(f, S, motion) {
-    const t = f.t;
+    const t = f.mv === 'kick' ? cels.kickPoseTick(f) : f.t;
     if (f.mv === 'kir_sx' && t === 0) return S.sf >= 0 ? charge(36 - S.stop) : bomber(0);
     if (motion.entry && (t === 0 || t === 1 && sim.M[f.mv]?.air)) return motion.entry;
     switch (f.mv) {
@@ -365,7 +365,8 @@
     const key = entries.indexOf(m.state === 'atk' ? m.move : m.state);
     if (key < 0 || key >= neutralEntries && !m.tick) return null;
     const flags = Number(Boolean(m.fromLow)) | (Number(Boolean(m.landing)) << 1) |
-      (Number(Boolean(m.rocket)) << 2) | (Number(Boolean(m.airborne)) << 3) | (Number(Boolean(m.down)) << 4);
+      (Number(Boolean(m.rocket)) << 2) | (Number(Boolean(m.airborne)) << 3) | (Number(Boolean(m.down)) << 4) |
+      (Number(m.blockedKick) << 5);
     return [key, m.tick, flags, m.travel, m.stalled, m.turn, m.drive ?? 0, m.meter, m.vy];
   }
 
@@ -373,13 +374,13 @@
     if (!Array.isArray(entry) || entry.length !== 9) return null;
     const [key, t, flags, travel, stalled, turnTick, drive, mt, vy] = entry;
     if (!cels.validTick(key, entries.length - 1) || !cels.validTick(t, sim.ROUND_FRAMES + 250) ||
-        !cels.validTick(flags, 31) || !finiteWithin(travel, sim.W * 2) ||
+        !cels.validTick(flags, 63) || !finiteWithin(travel, sim.W * 2) ||
         !cels.validTick(stalled, 15) || !cels.validTick(turnTick, 7) ||
         !validDrive(drive) || !finiteWithin(mt, 100) || mt < 0 || !finiteWithin(vy, 100)) return null;
     const action = entries[key];
     const isAttack = key >= neutralEntries;
     if (isAttack && (!t || t >= sim.M[action].dur)) return null;
-    const from = { st: isAttack ? 'atk' : action, mv: isAttack ? action : null, t, mt, vy,
+    const from = { st: isAttack ? 'atk' : action, mv: isAttack ? action : null, t, mt, vy, hc: flags & 32 ? 2 : undefined,
       y: flags & 8 ? sim.GY - 1 : sim.GY, in: flags & 16 ? sim.B.D : 0 };
     const motion = { fromLow: !!(flags & 1), landing: !!(flags & 2), rocket: !!(flags & 4),
       travel, stalled, turn: turnTick, drive };
@@ -438,6 +439,7 @@
     m.walkStart = f.walkStart;
     m.state = f.st;
     m.move = f.mv;
+    m.blockedKick = f.mv === 'kick' && f.hc === 2;
     m.lowBlock = f.st === 'block' && f.cr;
     m.tick = f.t;
     m.face = f.f;

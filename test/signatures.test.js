@@ -237,20 +237,23 @@ test('Switch Heel spends a visible arc crossing, plants before a single high, an
   }
 });
 
-test('Switch Heel requires twelve opportunities to act after the plant, excluding a whiffed kick’s recovery', () => {
-  for (const kickAt of [12, 13, 27]) {
+test('Switch Heel requires twelve opportunities to act after the plant, excluding attack recovery', () => {
+  for (const [move, input, attackAt, freeTicks] of [
+    ['cp', B.D | B.P, 25, 12], ['cp', B.D | B.P, 26, 11], ['kick', B.K, 12, 4], ['kick', B.K, 27, 0],
+  ]) {
     const { f, other, run, events } = duel('vip', 206);
     run(1, back);
-    run(kickAt - 1);
-    run(1, 0, B.K);
-    run(39 - kickAt);
-    assert.ok(f.x > other.x && f.y === GY && other.mv === 'kick');
+    run(attackAt - 1);
+    run(1, 0, input);
+    run(39 - attackAt);
+    assert.ok(f.x > other.x && f.y === GY);
+    assert.equal(other.mv, move);
     let chances = 0;
     for (let t = 40; t < 53; t++) {
       if (other.st === 'idle') chances++;
       run(1);
     }
-    assert.equal(chances, Math.max(0, 24 - kickAt));
+    assert.equal(chances, freeTicks);
     run(5);
     assert.deepEqual(events('hit').map(e => e.v), chances >= 12 ? [1] : [], chances + ' free ticks');
   }

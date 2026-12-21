@@ -3,8 +3,12 @@ const { test } = require('node:test');
 const { create } = require('../src/cpu.js');
 const { B, CH, newMatch, step } = globalThis.FF.sim;
 
-function exchange(cpuSide, gap, attackTick, ticks, { random, attack = B.K } = {}) {
-  const match = newMatch(0, 0, 0);
+function exchange(cpuSide, gap, attackTick, ticks, {
+  random, attack = B.K, recoveryInput = 0, cpuId = 'rex', playerId = 'rex',
+} = {}) {
+  const cpuIndex = CH.findIndex(fighter => fighter.id === cpuId);
+  const playerIndex = CH.findIndex(fighter => fighter.id === playerId);
+  const match = newMatch(cpuSide ? playerIndex : cpuIndex, cpuSide ? cpuIndex : playerIndex, 0);
   match.phase = 'fight';
   match.f[0].x = 640 - gap / 2;
   match.f[1].x = 640 + gap / 2;
@@ -13,7 +17,7 @@ function exchange(cpuSide, gap, attackTick, ticks, { random, attack = B.K } = {}
   const decide = create(1, random || (() => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32));
   const inputs = [], contacts = [];
   for (let tick = 0; tick < ticks; tick++) {
-    const playerInput = tick === attackTick ? attack : 0;
+    const playerInput = tick === attackTick ? attack : tick > attackTick ? recoveryInput : 0;
     const cpuInput = decide(match, cpuSide);
     const cpuMove = cpu.mv, playerMove = player.mv;
     inputs.push(cpuInput);
@@ -25,6 +29,30 @@ function exchange(cpuSide, gap, attackTick, ticks, { random, attack = B.K } = {}
   }
   return { inputs, contacts, cpuHp: cpu.hp, playerHp: player.hp };
 }
+
+test('Normal Viper guards instead of walking into Titan’s standing kick', () => {
+  const result = exchange(1, 250, 0, 15, { cpuId: 'vip', playerId: 'tit', random: () => 0.5 });
+  assert.equal(result.inputs[6], B.L);
+  assert.equal(result.inputs[7], B.R);
+  assert.deepEqual(result.contacts, [{ tick: 8, blocked: 1, damage: 8, cpuMove: null, playerMove: 'kick' }]);
+  assert.equal(result.cpuHp, 100);
+});
+
+test('Normal Viper takes his turn after blocking a close kick', () => {
+  const result = exchange(1, 180, 0, 37, { cpuId: 'vip', playerId: 'tit', random: () => 0.5, recoveryInput: B.L });
+  assert.equal(result.inputs[28], B.K);
+  assert.deepEqual(result.contacts, [
+    { tick: 8, blocked: 1, damage: 8, cpuMove: null, playerMove: 'kick' },
+    { tick: 36, blocked: 0, damage: 8, cpuMove: 'kick', playerMove: 'kick' },
+  ]);
+});
+
+test('Normal Viper waits out Titan’s kick and walks back in to punish the whiff', () => {
+  const result = exchange(1, 271, 0, 36, { cpuId: 'vip', playerId: 'tit', random: () => 0.5, recoveryInput: B.L });
+  assert.deepEqual(result.inputs.slice(19, 24), [0, B.L, B.L, B.L, B.K]);
+  assert.deepEqual(result.contacts, [{ tick: 35, blocked: 0, damage: 8, cpuMove: 'kick', playerMove: 'kick' }]);
+  assert.equal(result.cpuHp, 100);
+});
 
 for (const [side, name, toward, away] of [[0, 'left', B.R, B.L], [1, 'right', B.L, B.R]]) {
   test(`Rex on the ${name} guards a kick that reaches after six observed ticks`, () => {
@@ -177,6 +205,10 @@ test('Rex forgets the previous round’s repeated kicks', () => {
   assert.deepEqual(repeatKicks([0, 48, 96], { roundAt: 96 }), [[8, 0], [56, 0], [104, 0]]);
 });
 
+const trainingKicks = [0, 40, 80];
+const earlyBaitResponse = 117;
+const lateBaitResponse = 129;
+
 function baitExchange(cpuSide, responseTick, {
   gap = 240, gas = 30, opponent = 'rex', response = B.K, random = () => 0.10,
 } = {}) {
@@ -187,7 +219,7 @@ function baitExchange(cpuSide, responseTick, {
   cpu.mt = gas;
   let tick = 0;
   const decide = create(1, () => random(tick));
-  const trainingKicks = [0, 32, 64], contacts = [], inputs = [];
+  const contacts = [], inputs = [];
   let dashTick, punishTick;
   for (; tick <= responseTick + 30; tick++) {
     const training = trainingKicks.includes(tick);
@@ -201,8 +233,8 @@ function baitExchange(cpuSide, responseTick, {
     const playerInput = training ? B.K : tick === responseTick ? response : 0;
     const cpuState = cpu.st, playerFrame = player.t;
     step(match, cpuSide ? playerInput : cpuInput, cpuSide ? cpuInput : playerInput);
-    if (tick > 64 && cpu.st === 'dash' && cpuState !== 'dash') dashTick ??= tick;
-    if (tick > 64 && cpu.st === 'atk' && cpuState !== 'atk') punishTick ??= tick;
+    if (tick > trainingKicks.at(-1) && cpu.st === 'dash' && cpuState !== 'dash') dashTick ??= tick;
+    if (tick > trainingKicks.at(-1) && cpu.st === 'atk' && cpuState !== 'atk') punishTick ??= tick;
     for (const event of match.ev) {
       if (event.k === 'hit') contacts.push({ tick, victim: event.v, blocked: event.blk, damage: event.p, cpuState, playerFrame });
     }
@@ -213,41 +245,42 @@ function baitExchange(cpuSide, responseTick, {
 
 for (const [side, name] of [[0, 'left'], [1, 'right']]) {
   test(`Rex on the ${name} baits an early kick and loses the exchange to a delayed kick`, () => {
-    const early = baitExchange(side, 93);
-    assert.equal(early.punishTick, 107);
-    assert.deepEqual(early.contacts, [{ tick: 115, victim: 1 - side, blocked: 0, damage: 8, cpuState: 'atk', playerFrame: 21 }]);
+    const early = baitExchange(side, earlyBaitResponse);
+    assert.equal(early.punishTick, 131);
+    assert.deepEqual(early.contacts, [{ tick: 139, victim: 1 - side, blocked: 0, damage: 8, cpuState: 'atk', playerFrame: 21 }]);
     assert.deepEqual([early.cpuHp, early.playerHp], [100, 92]);
 
-    const late = baitExchange(side, 105);
-    assert.equal(late.dashTick, 104);
-    assert.deepEqual(late.contacts, [{ tick: 113, victim: side, blocked: 0, damage: 8, cpuState: 'dash', playerFrame: 7 }]);
+    const late = baitExchange(side, lateBaitResponse);
+    assert.equal(late.dashTick, 128);
+    assert.deepEqual(late.contacts, [{ tick: 137, victim: side, blocked: 0, damage: 8, cpuState: 'dash', playerFrame: 7 }]);
     assert.deepEqual([late.cpuHp, late.playerHp], [92, 100]);
   });
 }
 
 test('Rex uses Ripper Rush when a baited whiff is beyond kick range and he has the gas', () => {
-  const fueled = baitExchange(1, 93, { gap: 246.5 });
-  assert.equal(fueled.punishTick, 107);
-  assert.deepEqual(fueled.contacts, [{ tick: 120, victim: 0, blocked: 0, damage: 12, cpuState: 'atk', playerFrame: 26 }]);
+  const fueled = baitExchange(1, earlyBaitResponse, { gap: 246.5 });
+  assert.equal(fueled.punishTick, 131);
+  assert.deepEqual(fueled.contacts, [{ tick: 144, victim: 0, blocked: 0, damage: 12, cpuState: 'atk', playerFrame: 26 }]);
   assert.equal(fueled.gas, 5);
 
-  const empty = baitExchange(1, 93, { gap: 246.5, gas: 0 });
+  const empty = baitExchange(1, earlyBaitResponse, { gap: 246.5, gas: 0 });
   assert.deepEqual(empty.contacts, []);
   assert.equal(empty.punishTick, undefined);
 });
 
 test('Rex drops the bait and crouch-blocks when Kira switches to Afterburner', () => {
-  const result = baitExchange(1, 93, { gap: 228, opponent: 'kir', response: B.R | B.S });
-  assert.deepEqual(result.contacts, [{ tick: 101, victim: undefined, blocked: 1, damage: 9, cpuState: 'crouch', playerFrame: 7 }]);
+  const result = baitExchange(1, earlyBaitResponse, { gap: 228, opponent: 'kir', response: B.R | B.S });
+  assert.deepEqual(result.contacts, [{ tick: 125, victim: undefined, blocked: 1, damage: 9, cpuState: 'crouch', playerFrame: 7 }]);
 });
 
 test('A sweep only interrupts the bait once its delayed observation arrives', () => {
-  const random = tick => tick < 94 ? 0.10 : 0.50;
-  const idle = baitExchange(1, 93, { response: 0, random });
-  const sweep = baitExchange(1, 93, { response: B.D | B.K, random });
-  assert.deepEqual(sweep.inputs.slice(93, 100), idle.inputs.slice(93, 100));
-  assert.equal(idle.inputs[100], 0);
-  assert.equal(sweep.inputs[100], B.R | B.D);
+  const random = tick => tick <= earlyBaitResponse ? 0.10 : 0.50;
+  const idle = baitExchange(1, earlyBaitResponse, { response: 0, random });
+  const sweep = baitExchange(1, earlyBaitResponse, { response: B.D | B.K, random });
+  const observation = earlyBaitResponse + 7;
+  assert.deepEqual(sweep.inputs.slice(earlyBaitResponse, observation), idle.inputs.slice(earlyBaitResponse, observation));
+  assert.equal(idle.inputs[observation], 0);
+  assert.equal(sweep.inputs[observation], B.R | B.D);
 });
 
 function signatureMatch(id, gap, wall = false) {

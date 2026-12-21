@@ -32,6 +32,14 @@
     return Number.isInteger(t) && t >= 0 && t <= limit;
   }
 
+  function kickPoseTick(f) {
+    const sim = FF.sim, move = sim.M.kick, planted = 22;
+    if (f.hc === undefined || f.t <= planted) return f.t;
+    // Keep the contact and foot plant on time. Slow the return to guard.
+    const recovery = move.dur - planted;
+    return planted + (f.t - planted) * recovery / (sim.attackDuration(f, move) - planted);
+  }
+
   // A missing age in a match snapshot must never select an invalid frame.
   function projectileAge(p) {
     return validTick(p.t, Number.MAX_SAFE_INTEGER) ? p.t : 0;
@@ -157,6 +165,6 @@
       throw failed.reason;
     }
   }
-  FF.cels = { cel, sheet, sequence, validTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
+  FF.cels = { cel, sheet, sequence, validTick, kickPoseTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
     get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();

@@ -137,7 +137,7 @@
   }
 
   function attack(f, state, motion) {
-    const t = f.t;
+    const t = f.mv === 'kick' ? FF.cels.kickPoseTick(f) : f.t;
     if (f.mv === 'gas_sx' && t === 0) return salute(36 - state.stop);
     if (t === 0 && motion.entry) return motion.entry;
     switch (f.mv) {

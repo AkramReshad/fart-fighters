@@ -96,8 +96,9 @@
     if (motion.from === 'jab2' && f.t === 1 && motion.entry?.clip === 'cross' && motion.entry.number === 5) {
       return cel('crossTurn', 4);
     }
-    const drawing = kick(f.t);
-    if (f.t >= 22 || motion.start === undefined) return drawing;
+    const t = FF.cels.kickPoseTick(f);
+    const drawing = kick(t);
+    if (t >= 22 || motion.start === undefined) return drawing;
     // Hold the rear sneaker until the front toe lands. Absorb only the kick's
     // own travel so a dash cancel or a shove at the wall can still move Rex.
     const travel = Math.max(0, Math.min(15, (f.x - motion.start) * f.f));

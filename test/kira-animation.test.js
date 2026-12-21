@@ -35,6 +35,20 @@ function play(match, input = 0, other = 0) {
   anim.advance(match.actor, match.fighter, match.state);
 }
 
+test('a late blocked-kick cancel carries the same planted pose through rejoin', () => {
+  const match = fight(1, 130);
+  const { fighter, actor, state } = match;
+  play(match, B.K, B.R);
+  for (let tick = 0; tick < 40 && fighter.t < 27; tick++) play(match, 0, B.R);
+  const recovery = actor.pose;
+  play(match, B.S, B.R);
+  assert.equal(fighter.mv, 'kir_sn');
+  assert.deepEqual(actor.pose, recovery);
+  const peer = anim.makeActor(kira);
+  anim.advance(peer, fighter, state, JSON.parse(JSON.stringify(anim.footworkHint(actor))));
+  assert.deepEqual(peer.pose, recovery);
+});
+
 test('a sweep from standing has the same startup after a previous crouch', () => {
   function startup(duck) {
     const match = fight(1, 480), poses = [];

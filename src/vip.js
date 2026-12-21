@@ -483,9 +483,10 @@
       if (f.mv === 'jab') return f.t === 1 && motion?.jabPlant ? motion.jabPlant : jab(f.t);
       if (f.mv === 'kick' || f.mv === 'jab2') {
         const standingKick = f.mv === 'kick', plant = standingKick ? 22 : 16;
-        const p = (standingKick ? kick : cross)(f.t);
-        if (f.t >= plant || !Number.isFinite(f.x) || !f.f) return p;
-        const hold = standingKick || f.t < 14 ? 1 : (16 - f.t) / 3;
+        const t = standingKick ? FF.cels.kickPoseTick(f) : f.t;
+        const p = (standingKick ? kick : cross)(t);
+        if (t >= plant || !Number.isFinite(f.x) || !f.f) return p;
+        const hold = standingKick || t < 14 ? 1 : (16 - t) / 3;
         return cel(p.clip, p.number, -hold * (motion?.attackTravel ?? authoredAdvance(f)));
       }
       if (f.mv === 'cp') return lowPunch(f.t);

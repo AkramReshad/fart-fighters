@@ -303,6 +303,7 @@
         expr = 'h'; snap = true;
         break;
       case 'atk': {
+        if (f.mv === 'kick') t = FF.cels.kickPoseTick(f);
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
         // A punch can interrupt either half of a step without moving the root.
         if (f.mv === 'jab' || f.mv === 'cp') r = footwork(f, S, motion, r);

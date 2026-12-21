@@ -8,7 +8,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 6;
+  const VERSION = 7;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -71,7 +71,8 @@
   // normals — these build the fart gauge (g)
   M.jab = { dur: 15, cancel: 1, hit: [hb(4, 7, 14, 112, 72, 32, 4, 15, 5, { g: 7, hs: 4 })] };
   M.jab2 = { dur: 22, cancel: 1, vel: [[2, 4, null]], hit: [hb(6, 10, 14, 106, 82, 36, 6, 18, 7, { g: 8, hs: 5 })] };
-  M.kick = { dur: 28, cancel: 1, vel: [[3, 3, null]], hit: [hb(8, 13, 14, 88, 100, 50, 8, 20, 11, { g: 10, hs: 6, ender: 1 })] };
+  M.kick = { dur: 28, blockRecovery: 6, whiffRecovery: 8, cancel: 1, vel: [[3, 3, null]],
+    hit: [hb(8, 13, 14, 88, 100, 50, 8, 20, 11, { g: 10, hs: 6, ender: 1, blockKb: 3 })] };
   M.cp = { dur: 15, cancel: 1, low: 1, hit: [hb(4, 7, 14, 56, 70, 30, 4, 14, 5, { g: 6, hs: 4 })] };
   M.sweep = { dur: 31, cancel: 1, low: 1, hit: [hb(8, 12, 10, 0, 104, 34, 7, 20, 6, { g: 10, lv: 'l', kd: 1, la: -6.5, hs: 6 })] };
   M.jp = { dur: 60, air: 1, hit: [hb(5, 22, 6, 60, 66, 60, 6, 18, 6, { g: 8, lv: 'h', hs: 5 })] };
@@ -509,6 +510,10 @@
     return f.inv;
   }
   function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
+  function attackDuration(f, move = M[f.mv]) {
+    if (f.hc === 2) return move.dur + (move.blockRecovery ?? 0);
+    return move.dur + (f.hc ? 0 : move.whiffRecovery ?? 0);
+  }
 
   function rexPressure(f) {
     if (CH[f.ch].id !== 'rex') return 0;
@@ -539,12 +544,13 @@
     const canBlk = (neutral(d) || d.st === 'block') && !airborne(d);
     if (!h.force && canBlk && (d.in & back) && !(h.lv === 'l' && !dn) && !(h.lv === 'h' && dn)) {
       const chip = special ? h.d * 0.25 * AC.pow * DC.def : 0;
+      const push = h.blockKb ?? (h.kb || 4) * 0.7;
       d.hp = Math.max(d.hp - chip, chip > 0 && d.hp > 1 ? 1 : d.hp);
-      d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = h.blockstun || Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
+      d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = h.blockstun || Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * push; d.mv = null;
       gainMeter(S, ai, (h.g || 0) * 0.5); gainMeter(S, 1 - ai, 2);
       S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
       S.ev.push({ k: 'hit', x: cx, y: cy, dir, p: h.d, blk: 1, sp: special });
-      if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
+      if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * push;
       return 2;
     }
     const armored = d.st === 'atk' && M[d.mv].armor && d.t >= M[d.mv].armor[0] && d.t <= M[d.mv].armor[1];
@@ -728,7 +734,7 @@
           if (!(m.keep && t < m.keep)) f.vx *= 0.8;
         }
         // chains and cancels
-        if (m.cancel && f.hc && f.bt > 0 && !airborne(f)) {
+        if (m.cancel && t < m.dur && f.hc && f.bt > 0 && !airborne(f)) {
           const bp = f.bp; let nx = null;
           if (bp & (B.S | B.X)) { if (tryAttack(S, f, i, false)) break; }
           else if ((bp & B.P) && f.mv === 'jab') nx = 'jab2';
@@ -736,7 +742,7 @@
           if (nx) { startMove(S, f, nx, i); break; }
         }
         f.t++;
-        if (f.t >= m.dur) { f.mv = null; f.skill = null; f.t = 0; if (airborne(f)) { f.st = 'jump'; f.aa = 1; } else { f.st = 'idle'; f.vx = 0; } }
+        if (f.t >= attackDuration(f, m)) { f.mv = null; f.skill = null; f.t = 0; if (airborne(f)) { f.st = 'jump'; f.aa = 1; } else { f.st = 'idle'; f.vx = 0; } }
         break;
       }
       case 'hit': case 'block': {
@@ -1249,5 +1255,5 @@
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
     checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
-    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION, CLOUD_FUSE_TICKS: CLOUD_FUSE_TICKS, validCloudFuse: validCloudFuse, canSignal };
+    dashSpeed, attackDuration, DASH_TAP_FRAMES, DASH_DRAG, ROUND_FRAMES, VERSION, CLOUD_FUSE_TICKS, validCloudFuse, canSignal };
 })(typeof window !== 'undefined' ? window : globalThis);

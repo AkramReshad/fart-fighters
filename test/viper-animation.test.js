@@ -355,6 +355,25 @@ test('buffered Viper normals leave hit stop through the first jab recoil and lan
   }
 });
 
+test('Viper restores the planted pose when cancelling a late blocked kick', () => {
+  const state = sim.newMatch(viper, rex, 0), actor = anim.makeActor(viper);
+  state.phase = 'fight';
+  state.f[1].x = state.f[0].x + 130;
+  const f = state.f[0], { B } = sim;
+  for (let tick = 0; tick < 40 && f.t < 27; tick++) {
+    sim.step(state, tick === 0 ? B.K : 0, B.R);
+    anim.advance(actor, f, state);
+  }
+  const recovery = actor.pose;
+  sim.step(state, B.S, B.R);
+  anim.advance(actor, f, state);
+  assert.equal(f.mv, 'vip_sn');
+  assert.deepEqual(actor.pose, recovery);
+  const peer = anim.makeActor(viper);
+  anim.advance(peer, f, state, JSON.parse(JSON.stringify(anim.footworkHint(actor))));
+  assert.deepEqual(peer.pose, recovery);
+});
+
 test('a walked jab restores its carried step and rejects a remote drawing override', () => {
   const state = sim.newMatch(viper, rex, 0), actor = anim.makeActor(viper);
   state.phase = 'fight';

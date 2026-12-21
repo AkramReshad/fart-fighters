@@ -128,7 +128,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 6;
+  const VERSION = 7;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -191,7 +191,8 @@
   // normals — these build the fart gauge (g)
   M.jab = { dur: 15, cancel: 1, hit: [hb(4, 7, 14, 112, 72, 32, 4, 15, 5, { g: 7, hs: 4 })] };
   M.jab2 = { dur: 22, cancel: 1, vel: [[2, 4, null]], hit: [hb(6, 10, 14, 106, 82, 36, 6, 18, 7, { g: 8, hs: 5 })] };
-  M.kick = { dur: 28, cancel: 1, vel: [[3, 3, null]], hit: [hb(8, 13, 14, 88, 100, 50, 8, 20, 11, { g: 10, hs: 6, ender: 1 })] };
+  M.kick = { dur: 28, blockRecovery: 6, whiffRecovery: 8, cancel: 1, vel: [[3, 3, null]],
+    hit: [hb(8, 13, 14, 88, 100, 50, 8, 20, 11, { g: 10, hs: 6, ender: 1, blockKb: 3 })] };
   M.cp = { dur: 15, cancel: 1, low: 1, hit: [hb(4, 7, 14, 56, 70, 30, 4, 14, 5, { g: 6, hs: 4 })] };
   M.sweep = { dur: 31, cancel: 1, low: 1, hit: [hb(8, 12, 10, 0, 104, 34, 7, 20, 6, { g: 10, lv: 'l', kd: 1, la: -6.5, hs: 6 })] };
   M.jp = { dur: 60, air: 1, hit: [hb(5, 22, 6, 60, 66, 60, 6, 18, 6, { g: 8, lv: 'h', hs: 5 })] };
@@ -629,6 +630,10 @@
     return f.inv;
   }
   function dashSpeed(f) { return 9 + CH[f.ch].walk * 1.6; }
+  function attackDuration(f, move = M[f.mv]) {
+    if (f.hc === 2) return move.dur + (move.blockRecovery ?? 0);
+    return move.dur + (f.hc ? 0 : move.whiffRecovery ?? 0);
+  }
 
   function rexPressure(f) {
     if (CH[f.ch].id !== 'rex') return 0;
@@ -659,12 +664,13 @@
     const canBlk = (neutral(d) || d.st === 'block') && !airborne(d);
     if (!h.force && canBlk && (d.in & back) && !(h.lv === 'l' && !dn) && !(h.lv === 'h' && dn)) {
       const chip = special ? h.d * 0.25 * AC.pow * DC.def : 0;
+      const push = h.blockKb ?? (h.kb || 4) * 0.7;
       d.hp = Math.max(d.hp - chip, chip > 0 && d.hp > 1 ? 1 : d.hp);
-      d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = h.blockstun || Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * (h.kb || 4) * 0.7; d.mv = null;
+      d.st = 'block'; d.t = 0; d.cr = dn ? 1 : 0; d.stun = h.blockstun || Math.floor((h.st || 16) * 0.7) + 2; d.vx = dir * push; d.mv = null;
       gainMeter(S, ai, (h.g || 0) * 0.5); gainMeter(S, 1 - ai, 2);
       S.stop = Math.max(S.stop, Math.floor((h.hs || 5) * 0.6));
       S.ev.push({ k: 'hit', x: cx, y: cy, dir, p: h.d, blk: 1, sp: special });
-      if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * (h.kb || 4) * 0.7;
+      if (!o.proj && (d.x <= XL + 2 || d.x >= XR - 2) && !airborne(a)) a.vx = -dir * push;
       return 2;
     }
     const armored = d.st === 'atk' && M[d.mv].armor && d.t >= M[d.mv].armor[0] && d.t <= M[d.mv].armor[1];
@@ -848,7 +854,7 @@
           if (!(m.keep && t < m.keep)) f.vx *= 0.8;
         }
         // chains and cancels
-        if (m.cancel && f.hc && f.bt > 0 && !airborne(f)) {
+        if (m.cancel && t < m.dur && f.hc && f.bt > 0 && !airborne(f)) {
           const bp = f.bp; let nx = null;
           if (bp & (B.S | B.X)) { if (tryAttack(S, f, i, false)) break; }
           else if ((bp & B.P) && f.mv === 'jab') nx = 'jab2';
@@ -856,7 +862,7 @@
           if (nx) { startMove(S, f, nx, i); break; }
         }
         f.t++;
-        if (f.t >= m.dur) { f.mv = null; f.skill = null; f.t = 0; if (airborne(f)) { f.st = 'jump'; f.aa = 1; } else { f.st = 'idle'; f.vx = 0; } }
+        if (f.t >= attackDuration(f, m)) { f.mv = null; f.skill = null; f.t = 0; if (airborne(f)) { f.st = 'jump'; f.aa = 1; } else { f.st = 'idle'; f.vx = 0; } }
         break;
       }
       case 'hit': case 'block': {
@@ -1369,7 +1375,7 @@
 
   FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
     checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
-    dashSpeed: dashSpeed, DASH_TAP_FRAMES: DASH_TAP_FRAMES, DASH_DRAG: DASH_DRAG, ROUND_FRAMES: ROUND_FRAMES, VERSION: VERSION, CLOUD_FUSE_TICKS: CLOUD_FUSE_TICKS, validCloudFuse: validCloudFuse, canSignal };
+    dashSpeed, attackDuration, DASH_TAP_FRAMES, DASH_DRAG, ROUND_FRAMES, VERSION, CLOUD_FUSE_TICKS, validCloudFuse, canSignal };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -1380,6 +1386,7 @@
   if (headless) require('./sim.js');
   const FF = G.FF, sim = FF.sim, { B, CH, M } = sim;
   const STRIKE_REACTION_TICKS = 6, REPEATED_KICK_GAP = 42;
+  const PUNISH_WALK_TICKS = 5;
   const BAIT_WAIT_TICKS = 10, BAIT_RANGE_MARGIN = 18;
   const usesDelayedCheck = move => move === 'kick' || move === 'sweep';
   const clampX = x => Math.max(sim.XL, Math.min(sim.XR, x));
@@ -1394,11 +1401,12 @@
 
     return function input(S, me) {
       const f = S.f[me], o = S.f[1 - me];
-      if (level !== 1 || CH[f.ch].id !== 'rex') return choose(S, me, ai, false);
+      if (level === 0) return choose(S, me, ai, false);
+      const pilot = level === 1 && CH[f.ch].id === 'rex';
       if (S.phase !== 'fight') {
         if (inFight) {
           inFight = false;
-          ai.q = [];
+          if (pilot) ai.q = [];
           observations.fill(null);
           cursor = 0;
           defending = false;
@@ -1409,19 +1417,19 @@
           bait = null;
           lastBaitKick = Infinity;
         }
-        return 0;
+        return pilot ? 0 : choose(S, me, ai, false);
       }
       inFight = true;
-      if (S.stop > 0) return defending || bait ? lastInput : choose(S, me, ai, true);
+      if (S.stop > 0) return defending || bait ? lastInput : choose(S, me, ai, pilot);
 
       const seen = observations[cursor];
-      observations[cursor] = o.st === 'atk' && usesDelayedCheck(o.mv) && !sim.airborne(o)
-        ? { mv: o.mv, ch: o.ch, x: o.x, y: o.y, f: o.f, t: o.t, vx: o.vx }
+      observations[cursor] = o.st === 'atk' && (o.mv === 'kick' || (pilot && o.mv === 'sweep')) && !sim.airborne(o)
+        ? { mv: o.mv, ch: o.ch, x: o.x, y: o.y, f: o.f, t: o.t, vx: o.vx, hc: o.hc }
         : null;
       cursor = (cursor + 1) % STRIKE_REACTION_TICKS;
 
       if (!seen || seen.t === 0) reactInPlace = undefined;
-      if (seen?.mv === 'kick' && seen.t === 0) {
+      if (pilot && seen?.mv === 'kick' && seen.t === 0) {
         // The round timer pauses during hitstop, just like the delayed observations.
         kickStreak = lastKickTimer - S.timer <= REPEATED_KICK_GAP ? kickStreak + 1 : 1;
         lastKickTimer = S.timer;
@@ -1432,10 +1440,11 @@
       const reach = seen && canAct ? strikeReach(seen, f, toward, approachTicks) : null;
 
       const otherThreat = (o.st === 'atk' && !usesDelayedCheck(o.mv)) || seen?.mv === 'sweep';
-      if (canAct && !defending && !otherThreat && !S.pr.length && !sim.airborne(o)) {
+      if (pilot && canAct && !defending && !otherThreat && !S.pr.length && !sim.airborne(o)) {
         const kickAge = seen?.mv === 'kick' ? seen.t + STRIKE_REACTION_TICKS : -1;
         const spacing = Math.abs(o.x - f.x);
-        if (!bait && kickStreak >= 3 && lastBaitKick !== lastKickTimer && kickAge >= M.kick.dur - 1) {
+        if (!bait && kickStreak >= 3 && lastBaitKick !== lastKickTimer && seen?.mv === 'kick' &&
+            kickAge >= observedKickEnd(seen) - 1) {
           const edge = standingKickReach(o, f);
           if (spacing > edge && spacing <= edge + BAIT_RANGE_MARGIN) {
             ai.q = [];
@@ -1468,13 +1477,22 @@
       bait = null;
       const sweep = seen?.mv === 'sweep';
       const guard = seen ? (seen.f > 0 ? B.R : B.L) | (sweep ? B.D : 0) : 0;
+      if (seen?.mv === 'kick' && seen.hc === 2 && f.st === 'block') {
+        if (ai.q.length) ai.q = [];
+        defending = true;
+        lastInput = guard;
+        return lastInput;
+      }
       if (reach) {
-        if (!sweep && defending && !reach.active && canPunish(seen, f, M.kick, B.K)) {
-          defending = false;
-          lastInput = B.K;
-          return lastInput;
+        if (!sweep && defending && !reach.active) {
+          const counter = kickCounter(seen, f, toward);
+          if (counter || seen.t < M.kick.hit[0].a[1]) {
+            defending = counter !== B.K;
+            lastInput = counter;
+            return lastInput;
+          }
         }
-        if (reach.holding && !defending && !approachTicks && reactInPlace === undefined) {
+        if (pilot && reach.holding && !defending && !approachTicks && reactInPlace === undefined) {
           const kickGuardChance = kickStreak >= 3 ? 0.85 : 0.65;
           reactInPlace = random() < (sweep ? 0.5 : kickGuardChance);
         }
@@ -1487,7 +1505,7 @@
         }
       }
       defending = false;
-      lastInput = choose(S, me, ai, true);
+      lastInput = choose(S, me, ai, pilot);
       if (lastInput === toward && reach && reach.active) {
         const nextReach = strikeReach(seen, f, toward, 1 + queuedApproach(ai.q, toward));
         if (nextReach.holding || nextReach.approaching) {
@@ -1556,24 +1574,43 @@
     return reach;
   }
 
+  function kickCounter(seen, fighter, toward) {
+    if (canPunish(seen, fighter, M.kick, B.K)) return B.K;
+    if (seen.hc || seen.t < M.kick.hit[0].a[1]) return 0;
+    if (!(fighter.pin & toward) && fighter.lt < sim.DASH_TAP_FRAMES) return 0;
+    const move = CH[fighter.ch].walk * (toward === B.R ? 1 : -1);
+    for (let n = 1; n <= PUNISH_WALK_TICKS; n++) {
+      const walker = { ...fighter, x: clampX(fighter.x + move * n), pin: 0 };
+      if (canPunish(seen, walker, M.kick, B.K, n)) return toward;
+    }
+    return 0;
+  }
+
   function whiffPunish(seen, fighter, toward) {
     if (canPunish(seen, fighter, M.kick, B.K)) return B.K;
     const rush = M[CH[fighter.ch].mv.ss];
     return fighter.mt >= rush.cost && canPunish(seen, fighter, rush, B.S) ? toward | B.S : 0;
   }
 
-  function canPunish(seen, fighter, move, button) {
+  function observedKickEnd(seen) {
+    // A block confirms the longer recovery immediately. A whiff needs the
+    // whole contact window to pass before the CPU can count on it.
+    return !seen.hc && seen.t < M.kick.hit[0].a[1] ? M.kick.dur : sim.attackDuration(seen);
+  }
+
+  function canPunish(seen, fighter, move, button, delay = 0) {
     if (fighter.pin & button) return false;
     const hit = move.hit[0], [startup, last] = hit.a;
-    const kickAge = seen.t + STRIKE_REACTION_TICKS + 1;
+    const kickAge = seen.t + STRIKE_REACTION_TICKS + 1 + delay;
     const firstContact = kickAge + startup;
-    if (firstContact >= M.kick.dur) return false;
+    const recoveryEnd = observedKickEnd(seen);
+    if (firstContact >= recoveryEnd) return false;
 
     const opponent = { ...seen };
     const counter = { ...fighter, f: seen.x > fighter.x ? 1 : -1, vx: 0 };
     for (let t = seen.t; t < firstContact; t++) advanceStrike(opponent, M.kick, t);
     for (let t = 0; t < startup; t++) advanceStrike(counter, move, t);
-    for (let t = startup; t <= last && kickAge + t < M.kick.dur; t++) {
+    for (let t = startup; t <= last && kickAge + t < recoveryEnd; t++) {
       if (boxesOverlap(sim.hitBox(counter, hit), sim.hurt(opponent))) return true;
       advanceStrike(counter, move, t);
       advanceStrike(opponent, M.kick, kickAge + t);
@@ -1741,6 +1778,14 @@
     return Number.isInteger(t) && t >= 0 && t <= limit;
   }
 
+  function kickPoseTick(f) {
+    const sim = FF.sim, move = sim.M.kick, planted = 22;
+    if (f.hc === undefined || f.t <= planted) return f.t;
+    // Keep the contact and foot plant on time. Slow the return to guard.
+    const recovery = move.dur - planted;
+    return planted + (f.t - planted) * recovery / (sim.attackDuration(f, move) - planted);
+  }
+
   // A missing age in a match snapshot must never select an invalid frame.
   function projectileAge(p) {
     return validTick(p.t, Number.MAX_SAFE_INTEGER) ? p.t : 0;
@@ -1866,7 +1911,7 @@
       throw failed.reason;
     }
   }
-  FF.cels = { cel, sheet, sequence, validTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
+  FF.cels = { cel, sheet, sequence, validTick, kickPoseTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
     get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();
 
@@ -2050,8 +2095,9 @@ FF.rexFrames.src = "data:image/webp;base64,UklGRrJJSgBXRUJQVlA4WAoAAAAQAAAA1w8A/
     if (motion.from === 'jab2' && f.t === 1 && motion.entry?.clip === 'cross' && motion.entry.number === 5) {
       return cel('crossTurn', 4);
     }
-    const drawing = kick(f.t);
-    if (f.t >= 22 || motion.start === undefined) return drawing;
+    const t = FF.cels.kickPoseTick(f);
+    const drawing = kick(t);
+    if (t >= 22 || motion.start === undefined) return drawing;
     // Hold the rear sneaker until the front toe lands. Absorb only the kick's
     // own travel so a dash cancel or a shove at the wall can still move Rex.
     const travel = Math.max(0, Math.min(15, (f.x - motion.start) * f.f));
@@ -2655,7 +2701,7 @@ FF.gasFrames.src = "data:image/webp;base64,UklGRmjfQgBXRUJQVlA4WAoAAAAQAAAA/w8Ay
   }
 
   function attack(f, state, motion) {
-    const t = f.t;
+    const t = f.mv === 'kick' ? FF.cels.kickPoseTick(f) : f.t;
     if (f.mv === 'gas_sx' && t === 0) return salute(36 - state.stop);
     if (t === 0 && motion.entry) return motion.entry;
     switch (f.mv) {
@@ -3615,9 +3661,10 @@ FF.vipFrames.src = "data:image/webp;base64,UklGRgYLKABXRUJQVlA4WAoAAAAQAAAAvwkAh
       if (f.mv === 'jab') return f.t === 1 && motion?.jabPlant ? motion.jabPlant : jab(f.t);
       if (f.mv === 'kick' || f.mv === 'jab2') {
         const standingKick = f.mv === 'kick', plant = standingKick ? 22 : 16;
-        const p = (standingKick ? kick : cross)(f.t);
-        if (f.t >= plant || !Number.isFinite(f.x) || !f.f) return p;
-        const hold = standingKick || f.t < 14 ? 1 : (16 - f.t) / 3;
+        const t = standingKick ? FF.cels.kickPoseTick(f) : f.t;
+        const p = (standingKick ? kick : cross)(t);
+        if (t >= plant || !Number.isFinite(f.x) || !f.f) return p;
+        const hold = standingKick || t < 14 ? 1 : (16 - t) / 3;
         return cel(p.clip, p.number, -hold * (motion?.attackTravel ?? authoredAdvance(f)));
       }
       if (f.mv === 'cp') return lowPunch(f.t);
@@ -4302,7 +4349,7 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRiL+HQBXRUJQVlA4WAoAAAAQAAAAPwkAx
   }
 
   function attack(f, S, motion) {
-    const t = f.t;
+    const t = f.mv === 'kick' ? cels.kickPoseTick(f) : f.t;
     if (f.mv === 'kir_sx' && t === 0) return S.sf >= 0 ? charge(36 - S.stop) : bomber(0);
     if (motion.entry && (t === 0 || t === 1 && sim.M[f.mv]?.air)) return motion.entry;
     switch (f.mv) {
@@ -4387,7 +4434,8 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRiL+HQBXRUJQVlA4WAoAAAAQAAAAPwkAx
     const key = entries.indexOf(m.state === 'atk' ? m.move : m.state);
     if (key < 0 || key >= neutralEntries && !m.tick) return null;
     const flags = Number(Boolean(m.fromLow)) | (Number(Boolean(m.landing)) << 1) |
-      (Number(Boolean(m.rocket)) << 2) | (Number(Boolean(m.airborne)) << 3) | (Number(Boolean(m.down)) << 4);
+      (Number(Boolean(m.rocket)) << 2) | (Number(Boolean(m.airborne)) << 3) | (Number(Boolean(m.down)) << 4) |
+      (Number(m.blockedKick) << 5);
     return [key, m.tick, flags, m.travel, m.stalled, m.turn, m.drive ?? 0, m.meter, m.vy];
   }
 
@@ -4395,13 +4443,13 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRiL+HQBXRUJQVlA4WAoAAAAQAAAAPwkAx
     if (!Array.isArray(entry) || entry.length !== 9) return null;
     const [key, t, flags, travel, stalled, turnTick, drive, mt, vy] = entry;
     if (!cels.validTick(key, entries.length - 1) || !cels.validTick(t, sim.ROUND_FRAMES + 250) ||
-        !cels.validTick(flags, 31) || !finiteWithin(travel, sim.W * 2) ||
+        !cels.validTick(flags, 63) || !finiteWithin(travel, sim.W * 2) ||
         !cels.validTick(stalled, 15) || !cels.validTick(turnTick, 7) ||
         !validDrive(drive) || !finiteWithin(mt, 100) || mt < 0 || !finiteWithin(vy, 100)) return null;
     const action = entries[key];
     const isAttack = key >= neutralEntries;
     if (isAttack && (!t || t >= sim.M[action].dur)) return null;
-    const from = { st: isAttack ? 'atk' : action, mv: isAttack ? action : null, t, mt, vy,
+    const from = { st: isAttack ? 'atk' : action, mv: isAttack ? action : null, t, mt, vy, hc: flags & 32 ? 2 : undefined,
       y: flags & 8 ? sim.GY - 1 : sim.GY, in: flags & 16 ? sim.B.D : 0 };
     const motion = { fromLow: !!(flags & 1), landing: !!(flags & 2), rocket: !!(flags & 4),
       travel, stalled, turn: turnTick, drive };
@@ -4460,6 +4508,7 @@ FF.kirFrames.src = "data:image/webp;base64,UklGRiL+HQBXRUJQVlA4WAoAAAAQAAAAPwkAx
     m.walkStart = f.walkStart;
     m.state = f.st;
     m.move = f.mv;
+    m.blockedKick = f.mv === 'kick' && f.hc === 2;
     m.lowBlock = f.st === 'block' && f.cr;
     m.tick = f.t;
     m.face = f.f;
@@ -4991,11 +5040,12 @@ FF.titFrames.src = "data:image/webp;base64,UklGRlhEQgBXRUJQVlA4WAoAAAAQAAAAzw8A/
         return (f.mv === 'jp' ? airPunch : airKick)(f.t);
       }
       if (f.mv === 'kick') {
-        if (f.t === 0) return motion.entry || idle(0);
-        if (f.t >= 26) return idle(0);
-        const drawing = kick(f.t);
+        const t = FF.cels.kickPoseTick(f);
+        if (t === 0) return motion.entry || idle(0);
+        if (t >= 26) return idle(0);
+        const drawing = kick(t);
         // Hold the support sole until the lead foot takes the weight.
-        if (f.t >= 21 || motion.start === undefined) return drawing;
+        if (t >= 21 || motion.start === undefined) return drawing;
         return cel(drawing.clip, drawing.number, (motion.start - f.x) * f.f);
       }
     }
@@ -5545,6 +5595,7 @@ FF.titFrames.src = "data:image/webp;base64,UklGRlhEQgBXRUJQVlA4WAoAAAAQAAAAzw8A/
         expr = 'h'; snap = true;
         break;
       case 'atk': {
+        if (f.mv === 'kick') t = FF.cels.kickPoseTick(f);
         an = A[f.mv] || A.jab; r = sampleKeys(an, t); snap = true;
         // A punch can interrupt either half of a step without moving the root.
         if (f.mv === 'jab' || f.mv === 'cp') r = footwork(f, S, motion, r);
