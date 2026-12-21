@@ -10,7 +10,11 @@ require(path.join(source, 'sim.js'));
 const { create } = require(path.join(source, 'cpu.js'));
 const { B, CH, M, airborne, neutral, protectedTicks, newMatch, step } = globalThis.FF.sim;
 const trials = 100;
-const minimumRate = { rex: .45, gas: .35, vip: .35, kir: .45, tit: .35 };
+const minimumRate = {
+  rex: .45, gas: .35, vip: .35, kir: .45, tit: .35,
+  wiz: .45, hip: .45, bee: .45, bot: .45, pep: .45,
+  pin: .45, bri: .35, sku: .45, hon: .45, mag: .35
+};
 
 function approach(ch, opponent, seed, signature) {
   const decide = create(1, () => {
@@ -19,7 +23,7 @@ function approach(ch, opponent, seed, signature) {
   });
   const state = newMatch(ch, opponent, 0);
   const [player, rival] = state.f;
-  let start;
+  let start, blocked = false;
   for (let tick = 0; tick < 1300 && state.phase !== 'ko'; tick++) {
     const left = player.x <= rival.x;
     let input = 0;
@@ -39,13 +43,13 @@ function approach(ch, opponent, seed, signature) {
     }
     if (start !== undefined) {
       if (state.ev.some(e => e.k === 'hit' && e.v === 1)) return { start, result: 'hit' };
-      if (rival.st === 'block' && state.ev.some(e => e.k === 'hit' && e.blk)) return { start, result: 'blocked' };
-      // An interrupted Kira can still score with a capsule already in flight.
+      // Later shots or the returning croissant can still open up a guard.
+      if (rival.st === 'block' && state.ev.some(e => e.k === 'hit' && e.blk)) blocked = true;
       if (!state.stop && neutral(player) && !state.pr.some(p => p.o === 0)) break;
     }
     state.ev.length = 0;
   }
-  return { start, result: start === undefined ? 'noOpening' : 'miss' };
+  return { start, result: start === undefined ? 'noOpening' : blocked ? 'blocked' : 'miss' };
 }
 
 function compare(id) {

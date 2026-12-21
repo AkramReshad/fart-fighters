@@ -194,7 +194,7 @@
 
   // Compare the fixed arc with the full active window of a jab started
   // next tick. An attack already in the input queue stays committed.
-  function vaultResponse(f, o, me, react, aggro, random, q) {
+  function vaultResponse(f, o, me, read, aggro, random, q) {
     const { takeoff, plant, hit } = M.vip_sb, jab = M.jab.hit[0];
     const first = o.t + 1 + jab.a[0], last = Math.min(plant - 1, o.t + 1 + jab.a[1]);
     if (first > last) return;
@@ -207,7 +207,9 @@
       overhead ||= target.y <= box[1];
       if (!boxesOverlap(box, sim.hurt(target))) continue;
       if (o.t < (takeoff + plant) / 2) return; // still rising, allow normal attacks
-      const correct = random() < react;
+      // Picking a side before the landing is harder than reacting to a
+      // planted heel. Leave Hard's anti-air read intact.
+      const correct = random() < read;
       if (correct && random() < aggro) return B.P;
       // Commit to one side and hold it from the plant through contact.
       const landing = o.skill.to > f.x ? B.R : B.L;
@@ -278,8 +280,16 @@
         return dist > 155 && dist < 360 && clampX(landing) === landing && !sim.airborne(o);
       }
       case 'kir': return dist > 172 && dist < 374;
-      case 'hon': case 'pep': case 'bot': return dist < 210;
-      default: return dist > 160;
+      case 'wiz': case 'mag': return dist > 235 && !sim.airborne(o) && o.st !== 'dash';
+      case 'hip': return dist > 155 && dist < 545;
+      case 'bee': return dist > 205 && dist < 620;
+      case 'bot': return false; // react to an incoming projectile
+      case 'pep': return dist < 249 && clampX(f.x - dir * 98) === f.x - dir * 98;
+      case 'pin': return dist > 184 && dist < 660;
+      case 'bri': return dist > 159 && dist < 456;
+      case 'sku': return dist > 175 && !sim.airborne(o) && clampX(o.x + dir * 110) === o.x + dir * 110;
+      case 'hon': return dist < 186 && o.st === 'walk';
+      default: return false;
     }
   }
 
@@ -325,8 +335,26 @@
       const m = M[o.mv];
       if (dist < 250 || m.sup) { threat = true; low = m.hit?.[0].lv === 'l'; }
     }
-    for (const p of S.pr) if (p.o !== me && p.k !== 'cloud' && p.k !== 'bomb' && Math.abs(p.x - f.x) < 150 + Math.abs(p.vx) * 9) { threat = true; proj = true; }
-    if (proj && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
+    let reflect = false, incomingShots = 0, cover = 0;
+    for (const p of S.pr) {
+      // A Fire Mission capsule has no contact hit. Its fuse still deals damage.
+      if (p.o === me || (p.hits === 0 && p.k !== 'capsule') || p.k === 'cloud') continue;
+      const remaining = (f.x - p.x) * Math.sign(p.vx);
+      const incoming = remaining > 0 && remaining < 150 + Math.abs(p.vx) * 9;
+      if (!incoming && Math.abs(p.x - f.x) > p.w / 2 + 91) continue;
+      const kind = sim.PK[p.k];
+      if (p.k === 'pad' && p.t < 12) continue;
+      if ((p.k === 'vent' || p.k === 'roar') && !p.h && lv && r() < react)
+        return q([[B.U | toward, 3], [0, 15]]);
+      if (incoming) {
+        if (!kind.nocl && !kind.sup) reflect = true;
+        incomingShots++;
+        cover = Math.max(cover, Math.ceil(remaining / Math.abs(p.vx)));
+      }
+      threat = proj = true;
+      if (kind.lv === 'l') low = true;
+    }
+    if (reflect && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (threat && !proj && !low && f.mt >= 30 && CH[f.ch].id === 'gas') {
       const m = M[o.mv], wait = m.hit?.[0].a[0] - o.t - 1;
       if (!m.sup && !m.armor && wait >= 4 && wait <= 8 && dist < 201 && r() < react) return away | B.S;
@@ -337,7 +365,7 @@
       return q([[away | B.D, M.tit_sb.grabAt - o.t]]);
     }
     if (o.mv === 'vip_sb' && o.skill && !o.skill.short && !proj && dist < 250 && o.t < M.vip_sb.plant) {
-      const response = vaultResponse(f, o, me, react, aggro, r, q);
+      const response = vaultResponse(f, o, me, lv === 1 ? .4 : react, aggro, r, q);
       if (response !== undefined) return response;
     }
     if (o.mv === 'vip_sb' && o.t >= M.vip_sb.plant && o.t < M.vip_sb.hit[0].a[0] && !o.skill?.miss && dist < 220 && !proj) {
@@ -345,6 +373,8 @@
       return q([[guard, M.vip_sb.hit[0].a[1] + 1 - o.t]]);
     }
     if (threat && r() < react) {
+      // A visible volley takes longer to clear than a single projectile.
+      if (incomingShots > 1) return q([[away | (low ? B.D : 0), Math.min(30, cover + 6)]]);
       if (proj && lv > 0 && r() < 0.3) return q([[B.U | toward, 3], [0, 14]]);
       return q([[away | (low ? B.D : 0), 9 + ((r() * 8) | 0)]]);
     }
@@ -359,9 +389,9 @@
     }
     if (f.mt >= 100 && dist < 430 && r() < 0.05 * (lv + 1)) return q([[B.X, 2], [0, 4]]);
     if (f.mt >= 30 && wantsSignature(S, me, dist) && (!pilot || o.st === 'walk') && r() < 0.04 * (lv + 1))
-      return M[CH[f.ch].mv.sb].neutral ? away | B.S : q([[away | B.S, 2], [0, 8]]);
+      return away | B.S;
     if (dist > 430) {
-      if (f.mt >= 25 && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
+      if (f.mt >= M[CH[f.ch].mv.sn].cost && r() < 0.035 * (lv + 1)) return q([[B.S, 2], [0, 12]]);
       if (r() < 0.02) return q([[B.U | toward, 3], [0, 20]]);
       if (lv > 0 && r() < 0.2) return q([[toward, 2], [0, 2], [toward, 10]]); // dash in
       return q([[toward, 6 + ((r() * 10) | 0)]]);
@@ -372,7 +402,7 @@
       if (x < 0.06 + 0.02 * lv) return q([[B.U | toward, 3], [0, 15], [B.K, 2], [0, 10]]);
       if (x < 0.13 && lv < 2) return q([[0, 12]]);
       if (x < 0.17) return q([[away, 10]]);
-      if (f.mt >= 25 && x < 0.2 + 0.02 * lv) return q([[B.S, 2], [0, 10]]);
+      if (f.mt >= M[CH[f.ch].mv.sn].cost && x < 0.2 + 0.02 * lv) return q([[B.S, 2], [0, 10]]);
       return q([[toward, 5 + ((r() * 8) | 0)]]);
     }
     if (r() > aggro) return r() < 0.5 ? q([[away, 12]]) : q([[0, 8]]);

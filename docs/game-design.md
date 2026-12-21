@@ -4,13 +4,13 @@
 
 The goal is an arcade fighter that people learn in a minute, keep playing for the competition, and show their friends because of what happened in a match. The first milestone is two people voluntarily playing ten consecutive rematches with the same two characters on the same stage.
 
-The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. The visual direction and original five designs are locked. Rex Stone, Sir Gaston, Viper, Major Kira and Titan use whole-body cel animation in matches. All five share the same [motion checks](fighter-animation.md#check-motion-automatically). The roadmap below describes the broader design goals.
+The baseline review covers revision `8921311` and applies the playable tests in PJ Accetturo’s *GAME.md*, edition 1. All 15 fighters use whole-body cel animation in matches. They share the same [motion checks](fighter-animation.md#check-motion-automatically). The roadmap below describes the broader design goals.
 
 [Baseline](#what-works-today) · [Combat](#combat) · [Gas](#gas-as-a-tactical-resource) · [Character art](#character-art-direction) · [Roster](#roster-briefs) · [Presentation](#impact-camera-and-sound) · [Modes](#reasons-to-play-again) · [Delivery](#delivery-order) · [Verification](#verification)
 
 ## What works today
 
-The standalone browser game has 15 original fighters, three animated stages, three CPU difficulties, room-code multiplayer, keyboard, gamepad and touch input. Its deterministic simulation, procedural skeletal animation, Canvas renderer and synthesized audio make it possible to change one part of an exchange and replay the same inputs.
+The standalone browser game has 15 original fighters, three animated stages, three CPU difficulties, room-code multiplayer, keyboard, gamepad and touch input. Its deterministic simulation, frame-by-frame character animation, Canvas renderer and synthesized audio make it possible to change one part of an exchange and replay the same inputs.
 
 ![Rex and Major Kira on Bean Street in the baseline build](design/bean-street.png)
 
@@ -106,7 +106,7 @@ Make the direction of a release explain the motion that follows. A downward blas
 
 | Fighter | Proposed interaction | Opponent's response |
 | --- | --- | --- |
-| El Fuego | Ignite a cloud after a visible fuse | Leave the blast radius or interrupt the ignition |
+| El Rey del Gas | Ignite a cloud after a visible fuse | Leave the blast radius or interrupt the ignition |
 | Sir Gaston | Disperse a cloud with a blade swing | Bait the swing and punish recovery |
 | PU 3000 | Absorb a cloud to recover limited gas | Contest the position before absorption |
 | Titan | Push a cloud with a pressure wave | Change sides or clear the displaced cloud |
@@ -126,14 +126,14 @@ Every fighter believes this is the most important tournament in the world. Keep 
 
 **The roster should look like fifteen champions from fifteen different worlds, drawn by the same arcade studio.** A player should recognize a fighter from a shadow, guess how they fight from their stance and remember the expression they made when their plan went wrong.
 
-![Baseline roster and Rex Stone selection preview](design/roster.png)
+![The fifteen playable fighters in character select](design/selection.png)
 
-Ten fighters still share three [body templates](../src/anim.js#L18). Custom heads, Smudge’s tail, Queen B’s wings and Gasdini’s staff already carry personality. As each fighter gets new drawings, give them a distinctive guard and rhythm while keeping the same [footwork standard](fighter-animation.md#build-a-fighting-step).
+Every fighter has individual full-body drawings. The [selection atlas](../src/lineup.webp) uses their fighting stances. Check the silhouette at phone size and keep the same [footwork standard](fighter-animation.md#build-a-fighting-step) through turns and stops.
 
 ### The visual standard
 
 - **Shape first.** Draw the torso, limbs and stance in solid black before adding a face. Separate elbows from ribs and hands from the jaw. Make the negative space between the feet describe how the fighter moves. Reserve a unique outer contour for each fighter.
-- **Build distinctive anatomy.** Author shoulder slope, chest depth, waist, neck length, hand size, boot shape and center of gravity per fighter. Keep shared joint math. Give animals, machines and rock creatures their own torso and limb construction. A hippo's barrel chest should still read with the head hidden.
+- **Build distinctive anatomy.** Author shoulder slope, chest depth, waist, neck length, hand size, boot shape and center of gravity per fighter. Give animals, machines and heavyweights their own torso and limb construction. A hippo's barrel chest should still read with the head hidden.
 - **Direct the eye.** Give the face and attacking limb the strongest local contrast. Use a clear dark, middle and light value for each major material. Group shadows into large shapes and spend the brightest pixels on the eyes, knuckles, blade edge or pressure cue. Test in grayscale.
 - **Make materials move differently.** Satin folds into broad highlights, brass catches a sharp edge, fur breaks the contour in a few large tufts, stone plates shear apart. Use a consistent light from above. Keep outlines clean on the game’s pixel grid.
 - **Give everyone a private problem.** Rex wants to look effortless. Titan wants the floor to survive. Smudge wants to remain unseen while dragging a spectacular tail. Let the audience discover the joke in an idle, blocked attack or victory pose.
@@ -200,21 +200,28 @@ In Bunker Buster he turns away and launches backward, hips first. In Seismic Too
 
 **Portrait and payoff.** Frame a calm, almost bored face above two massive knuckles. For The Big One he hits a double biceps pose, drives his fists together and sinks low. His chest opens as the shockwave spreads.
 
-### Later roster study
+### Character sheets for the rest of the cast
 
-#### Smudge | The ambush artist
+Start with the design sheets for proportions, costume and acting. Use the [animation guide](fighter-animation.md#shared-sheets-for-the-ten-fighters-after-titan) and the fighter’s controller for the playable poses. The [move list](../README.md#picking-a-fighter) gives the current names and controls.
 
-**Read:** a low comma with a huge question-mark tail. Give Smudge a small pointed muzzle, uneven ears, bent hind legs and a continuous ivory stripe running from brow to tail tip. Keep a single hot-pink neckerchief and narrow yellow eyes against blue-black fur. Let the stripe carry the silhouette on dark stages.
-
-**Motion:** lead with the nose, let the shoulders slip forward and bring the tail around a beat late. On Smoke Swap the stripe compresses into a curl, disappears with the body and opens on the new side. Make the corner variation visibly frontal. At full pressure the tail bristles upward despite Smudge trying to hold it down.
-
-**Portrait and payoff:** frame the eyes inside the curl of the tail. On victory Smudge vanishes, then a paw reaches back to retrieve the forgotten tail tip.
+| Fighter | Design references | Playable animation |
+| --- | --- | --- |
+| Gasdini | [Turnaround](design/gasdini-turnaround.png) · [Expressions](design/gasdini-expressions.png) · [Poses](design/gasdini-poses.png) · [Specials](design/gasdini-specials.png) | [Timing](../src/wiz.js) · [Drawings](../art/wiz) |
+| Hiccup | [Turnaround](design/hiccup-turnaround.png) · [Expressions](design/hiccup-expressions.png) · [Poses](design/hiccup-poses.png) · [Specials](design/hiccup-specials.png) | [Timing](../src/hip.js) · [Drawings](../art/hip) |
+| Queen B | [Turnaround](design/queen-b-turnaround.png) · [Expressions](design/queen-b-expressions.png) · [Poses](design/queen-b-poses.png) · [Specials](design/queen-b-specials.png) | [Timing](../src/bee.js) · [Drawings](../art/bee) |
+| PU 3000 | [Turnaround](design/pu-3000-turnaround.png) · [Expressions](design/pu-3000-expressions.png) · [Poses](design/pu-3000-poses.png) · [Specials](design/pu-3000-specials.png) | [Timing](../src/bot.js) · [Drawings](../art/bot) |
+| El Rey del Gas | [Turnaround](design/el-rey-del-gas-turnaround.png) · [Expressions](design/el-rey-del-gas-expressions.png) · [Poses](design/el-rey-del-gas-poses.png) · [Specials](design/el-rey-del-gas-specials.png) | [Timing](../src/pep.js) · [Drawings](../art/pep) |
+| Pinto | [Turnaround](design/pinto-turnaround.png) · [Expressions](design/pinto-expressions.png) · [Poses](design/pinto-poses.png) · [Specials](design/pinto-specials.png) | [Timing](../src/pin.js) · [Drawings](../art/pin) |
+| Brioche | [Turnaround](design/brioche-turnaround.png) · [Expressions](design/brioche-expressions.png) · [Poses](design/brioche-poses.png) · [Specials](design/brioche-specials.png) | [Timing](../src/bri.js) · [Drawings](../art/bri) |
+| Smudge | [Turnaround](design/smudge-turnaround.png) · [Expressions](design/smudge-expressions.png) · [Poses](design/smudge-poses.png) · [Specials](design/smudge-specials.png) | [Timing](../src/sku.js) · [Drawings](../art/sku) |
+| Honkers | [Turnaround](design/honkers-turnaround.png) · [Expressions](design/honkers-expressions.png) · [Poses](design/honkers-poses.png) · [Specials](design/honkers-specials.png) | [Timing](../src/hon.js) · [Drawings](../art/hon) |
+| Magmo | [Concept, human on the right](design/magmo-concept.png) | [Timing](../src/mag.js) · [Drawings](../art/mag) |
 
 ### Roster briefs
 
 All 15 fighters have a [playable signature](../README.md#signature-moves) on Away + Fart for 30 gas. Toward + Fart keeps the side move. The [original five movesets](original-five-movesets.md) cover counterplay and follow-ups for Kickback, Parry and Riposte, Switch Heel, Fire Mission and Ring Toss. Their proposed Punch, Punch, Kick rhythms and finishing distances remain an isolated experiment.
 
-The next ten are proposed identities for the existing fighters. Test each signature in play.
+The next ten use the [same controls](../README.md#picking-a-fighter). Each has its own timing, gas effects and sound. The table describes the performance to preserve as the art evolves.
 
 | Fighter and role | Personality and acting cue | Silhouette, face and costume | Motion and signature play | Sound identity |
 | --- | --- | --- | --- | --- |
@@ -223,30 +230,30 @@ The next ten are proposed identities for the existing fighters. Test each signat
 | Viper · assassin | Cold perfectionist who resents leaving a trace | Long diagonal, severe fringe, magenta-tipped ponytail, violet suit and lime trim | Coiled stillness into sudden cross-ups, brief disappearance, precise landing | Compressed hiss and a nearly silent release |
 | Major Kira · tactical zoner | Dead-serious officer who files a report after every bout | Square shoulders, red angled bob, heavy field boots, cyan bracer, olive tank | Check the wrist display twice. For a future trap, measure distance with two fingers and trigger it with a thumb click | Valve click and pressurized burst |
 | Titan · grappler | Stoic heavyweight who calmly straightens his belt | Low arch, sunken head, monumental palms, gold buckle and dark red cape | Slow weight shift, command grabs and seismic releases | Deep rumble followed by a long decay |
-| Gasdini · trickster | Stage magician who checks for applause before closing a portal | Crooked crescent hat, arched brows, tapered plum coat, staff with a hollow ring | Sleeve flourish hides a portal, staff redirects shots, hat settles late | Reversed echo and a glassy chime |
-| Hiccup · bruiser | Polite giant who covers his mouth one beat too late | Barrel-shaped hippo, massive lilac muzzle, tiny ears, turquoise trunks and coral gloves | Belly and cheeks inflate in sequence, alternating burps and rear blasts | Hollow gulp, popping bubbles and resonant burp |
-| Queen B · summoner | Imperious conductor who makes a stray bee repeat its entrance | High crown, angular cheekbones, pinched waist, honeycomb skirt and paired glass wings | Conducts swarm formations with fingertips, wings hold still before a dive | Pitched buzzing that separates into individual bees |
-| PU 3000 · counter specialist | Literal-minded janitor who polishes the spot where the opponent landed | Box torso, inset cyan display, orange clamp hands, exposed bellows and thick boots | Locks joints, opens intake shutters, absorbs gas or reflects a shot | Relay clicks, industrial suction and digital distortion |
-| El Fuego · explosive brawler | Hot-sauce celebrity who dares the crowd to try a stronger batch | Flame-shaped mask, high shoulders, red flared sash, green pepper trim, gold boots | Wrestler’s strut, sparks at the heel, ignites gas for chain reactions | Sputtering fuse and crackling combustion |
-| Pinto · gunslinger | Unflappable cowboy who counts each bounce under his breath | Wide tilted brim, curled moustache, short rust vest, long narrow legs and brass spurs | Thumb waits above the belt, quick recoil, ricochets with deliberate angles | Dry snap and a bouncing metallic ping |
-| Brioche · setup specialist | Exacting pastry chef who inspects the layers on a returning croissant | Towering soft toque, curled moustache, round white jacket and cherry-red mitts | Kneads air while waiting, folds into a roll, catches returning pastries | Soft doughy thump and a rising whistle |
-| Smudge · ambush artist | Self-conscious spy betrayed by an enormous tail | Low curl, ivory stripe, pointed muzzle and pink scarf | Stalk, vanish and switch sides, with a visible corner fallback | Soft brush of fur and a disappearing puff |
-| Honkers · trap specialist | Meticulous clown who takes a pratfall to measure the landing spot | Off-center cone hat, pink curls, accordion sleeves and enormous mismatched shoes | Knees fold like springs, false stumble plants a cushion, chained traps | Rubber squeaks, horn bends and improbable pitch jumps |
-| Magmo · area controller | Short-tempered volcano who tries to cool down with breathing exercises | Uneven basalt shoulders, crater crown, narrow molten eyes, asymmetrical slab fists | Plates separate before eruptions, cracks travel down the striking arm into the floor | Grinding rock, bubbling magma and a delayed crack |
+| Gasdini · trickster | Waits for applause before closing the portal | Curled plum hat, white cravat, flared coat tails and brass ring staff | Turns to cast with his rear. The staff opens Royal Flush near the opponent. A pair of cheeks pokes through and fires a delayed blast | Rising chime with a bright second note |
+| Hiccup · bruiser | Takes a deep breath and tries to be polite | Human kickboxer with a purple hippo head, turquoise trunks and hand and foot wraps | Swells his cheeks, burps forward and vents backward. Mud Splash lands in a seated splash | Low wet burst under a resonant burp |
+| Queen B · summoner | Conducts the hive with one hand | Gold crown, dark bob, honeycomb skirt and two pairs of glass wings | Fires stingers from the hive. The two scouts steer before committing to the last stretch. Hive Mind sends a swarm out in both directions | High buzzing pulses |
+| PU 3000 · counter specialist | Kneels to polish the floor after a win | Streamlined navy plates, cyan visor, articulated hands, ribbed waist and a round rear exhaust | Locks its joints to project a shield, then draws in an opponent for Trash Compactor | Steady mechanical flutter and falling electronic tone |
+| El Rey del Gas · aerial wrestler | Raises a fist to the crowd | Emerald and ivory mask, gold piping, white boots and magenta sash | Slides low, jumps backward to break pressure and fires Sky Press while airborne. Ring Slide can ignite a gas cloud | A short rising two-pitch call |
+| Pinto · gunslinger | Watches the ricochet from under his hat | Broad brim, curled moustache, rust vest and brass spurs | Tips his hat for Quick Draw. A single Bean Ball kicks him back. Buckaroo leaves him free to attack in the air | Short, dry downward twang |
+| Brioche · setup specialist | Presents each batch with a flourish | Tall tricolor toque, upturned moustache, white apron and red oven mitts | Folds into Dough Roll, charges with both mitts up and sends a croissant out and back | Round thump and rising whistle |
+| Smudge · ambush artist | Tries to hide behind a tail bigger than he is | Human face and chest, white forelock, pink scarf and high curling striped tail | Disappears into musk and turns into a heel strike. The corner forces him to attack from the front | Airy hiss fading into a soft puff |
+| Honkers · trap specialist | Makes a pratfall look accidental | Lean acrobat, pink curls, striped cone, red curled shoe and shorter teal boot | Lands on a cushion, slips backward and dares the opponent to follow. Big Shoe hits high | Double honk and a rising squeak |
+| Magmo · area controller | Power builds as his stance widens | Human brawler with swept red hair, branching lava cracks and heavy charcoal trousers | Marks a fault under the opponent. A delayed eruption punishes anyone who stays there. Caldera calls down four rocks | Deep rasp with a low rumbling tail |
 
 ### Art production and acceptance
 
 1. Capture the existing roster at equal camera scale, on both sides, against all three stages. Save idle, approach, crouch, guard, contact, recoil, full pressure and victory.
-2. Check the original five silhouettes at phone size. Explore three shapes for each later redesign. Compare Rex against El Fuego, Titan against Hiccup and Magmo, and Smudge against Viper.
+2. Check the original five silhouettes at phone size. Explore three shapes for each later redesign. Compare Rex against El Rey del Gas, Titan against Hiccup and Magmo, and Smudge against Viper.
 3. Produce one approved model sheet per fighter with front, profile, back, combat three-quarter view, height line, joint landmarks, palette, materials, expressions and attachment points. Include one pose that stretches the design to its limit.
-4. Author the in-game body and poses. For the original five, follow the [whole-body animation process](fighter-animation.md) proven with Rex. Check both directions, crouch, turn, jump, corner overlap, throw contact and super freeze. Resolve clipping and false visual reach before polishing portraits.
+4. Author the in-game body and poses. Follow the [whole-body animation process](fighter-animation.md) proven with Rex. Check both directions, crouch, turn, jump, corner overlap, throw contact and super freeze. Resolve clipping and false visual reach before polishing portraits.
 5. Derive the selection tile, large portrait, versus pose, battle damage, entrance, victory and ending art from that sheet. Damage should preserve identity and attack readability.
 6. Run a blind comparison. Show unlabeled silhouettes after players have seen the roster, ask which fighter they see and what action is coming, then repeat with color and motion. Record confusions by pair. Aim for at least 9 correct identifications in 10 randomized trials per pilot at desktop and phone size.
 7. Replay identical inputs with old and new art. Require identical combat outcomes for cosmetic swaps. Check that the attacking limb, hit spark, target reaction and impact sound agree on the contact frame. Evaluate the full-speed clip before approving a still.
 
 ### Engineering boundaries
 
-Keep combat dimensions and move timing in [sim.js](../src/sim.js). The [animation dispatcher](../src/anim.js) selects a registered [cel renderer](../src/cels.js) or the existing skeleton. Each drawn fighter owns the poses and attachment points in a module such as [rex.js](../src/rex.js). Sample them after each combat step, before [effects](../src/fx.js) consume the events. Use that sample for afterimages, jets and gas origins. A projectile with recoil needs the position at release.
+Keep combat dimensions and move timing in [sim.js](../src/sim.js). The [animation dispatcher](../src/anim.js) selects each fighter’s registered [cel renderer](../src/cels.js). Each drawn fighter owns the poses and attachment points in a module such as [rex.js](../src/rex.js). Sample them after each combat step, before [effects](../src/fx.js) consume the events. Use that sample for afterimages, jets and gas origins. A projectile with recoil needs the position at release.
 
 Use the existing rendering path for the first pass. Preserve the offline standalone build. External generation spend for the initial experiments is **$0**. Possible later uses include approved model sheets, portraits, endings, stage concepts, announcer lines and specialized effects. Before any paid request or external upload, identify the defect, approved source, rights, service, exact price ceiling and rejection test. Keep a private ledger, reconcile pending jobs before retries and verify accepted assets at gameplay scale.
 

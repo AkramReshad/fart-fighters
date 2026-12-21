@@ -32,20 +32,22 @@ test('Away is a grounded press, down wins, and an empty tank gives one dud even 
 });
 
 test('a signature cannot cancel a landed jab, but a late buffer survives a side change', () => {
-  const { f, other, run } = duel('gas', 115);
-  run(1, B.P);
-  run(8);
-  assert.ok(other.hp < 100);
-  run(1, back);
-  assert.equal(f.mv, 'jab');
-  run(7);
-  run(1, back);
-  other.x = f.x - 125;
-  run(2);
-  assert.equal(f.mv, null);
-  run(1);
-  assert.equal(f.mv, 'gas_sb');
-  assert.equal(f.f, -1);
+  for (const { id, mv } of CH) {
+    const { f, other, run } = duel(id, 115);
+    run(1, B.P);
+    run(8);
+    assert.ok(other.hp < 100);
+    run(1, back);
+    assert.equal(f.mv, 'jab', id);
+    run(7);
+    run(1, back);
+    other.x = f.x - 125;
+    run(2);
+    assert.equal(f.mv, null);
+    run(1);
+    assert.equal(f.mv, mv.sb, id);
+    assert.equal(f.f, -1);
+  }
 });
 
 test('Kickback slips a jab, steps through the starting line and still needs space behind Rex', () => {

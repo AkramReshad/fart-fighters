@@ -37,18 +37,35 @@ All 15 fighters start with enough gas for a signature. Hold **away from your opp
 | Viper | Switch Heel | Leave space behind the opponent. Vault over them, kick high, then jab on a clean hit. |
 | Major Kira | Fire Mission | Kira aims once at launch. If they run in, tap Fart again during the cyan wrist flash for a free early burst. |
 | Titan | Ring Toss | Start at kicking distance. Titan steps in, grabs through guard and throws the opponent behind him. |
+| Gasdini | Royal Flush | Open a purple portal with the staff. The rear poking through it fires after a delay. Stand and block or walk past it. |
+| Hiccup | Bubble Lift | Burp a bubble that dips and rises, launching the opponent. |
+| Queen B | Honey Hunt | Launch two bees. Each commits to a straight run as it gets close. |
+| PU 3000 | Return Code | Reflect incoming shots or repel a close attacker. |
+| El Rey del Gas | Rope Break | Leap away from close pressure and fire three gas puffs as you retreat. |
 | Pinto | Bean Ball | Recoil as a bouncing bean skips down the stage. |
 | Brioche | Croissant | Catch an opponent on the return trip for a second hit. |
 | Smudge | Smoke Swap | Disappear and kick from behind. A corner forces a frontal attack. |
 | Honkers | Whoopie Trap | Slide away and leave a cushion. It arms after 17 frames. |
 | Magmo | Fault Line | Mark a spot beneath the opponent for a delayed eruption. |
-| Gasdini | Royal Flush | Drop a toilet through a portal. Block standing or dodge the marker. |
-| Hiccup | Bubble Lift | Burp a bubble that dips and rises, launching the opponent. |
-| Queen B | Honey Hunt | Send two bees after a moving target. |
-| PU 3000 | Return Code | Reflect incoming shots or repel a close attacker. |
-| El Fuego | Hot Retreat | Leap back and leave three burning chilies in your wake. |
 
-At full meter, Queen B calls a swarm from both sides, PU 3000 sucks fighters into a scrap press, and El Fuego sends flames across the floor in both directions.
+## Picking a fighter
+
+These are the ten fighters after Titan in the selection grid. The numbers are gas costs. **Super** spends 100 gas. Open the pause menu for a tip about the selected fighter’s signature.
+
+| Fighter | Fart | Forward + Fart | Down + Fart | Super |
+|---|---|---|---|---|
+| Gasdini | Magic Toot · 20 | Forked Wind · 30 | Hex Cloud · 25 | Smell Storm |
+| Hiccup | Both Ends · 25 | River Rush · 30 | Mud Splash · 30 | Double Trouble |
+| Queen B | Sting Trio · 25 | Buzz By · 25 | Hive Lift · 30 | Hive Mind |
+| PU 3000 | Floor Buffer · 20 | Skid Mark · 25 | Coolant Leak · 25 | Trash Compactor |
+| El Rey del Gas | Gas Globo · 20 | Ring Slide · 30 | Sky Press · 30 | King of the Ring |
+| Pinto | Quick Draw · 20 | Stampede · 25 | Buckaroo · 25 | Bean Storm |
+| Brioche | Dough Roll · 25 | Oven Mitt · 30 | Yeast Rise · 30 | Baker’s Dozen |
+| Smudge | Musk Puff · 20 | Tail Slide · 25 | Scent Spin · 25 | Blackout |
+| Honkers | Juggle Puff · 20 | Big Shoe · 25 | Seat Spring · 30 | Clown Car |
+| Magmo | Lava Lob · 25 | Basalt Bash · 30 | Rift Stomp · 30 | Caldera |
+
+Try **Brioche** for a simple two-hit setup. Throw Croissant from midrange and move in behind it. **Honkers** punishes a chase. Drop Whoopie Trap and let the other fighter step on the cushion. **El Rey del Gas** fires Sky Press down from the air. Jump that jet or block it standing.
 
 See [the original five movesets](docs/original-five-movesets.md) for counters, [Bean Street replays](docs/fighter-animation.md#check-the-signatures) for timing and the [Normal CPU check](docs/original-five-movesets.md#check-signatures-against-normal-cpu) for hit rates.
 
@@ -78,14 +95,14 @@ For a relay-only check, open both deployed pages and set `FF.net.config = { rela
 node build.js
 ```
 
-Bundles `src/` into `dist/fart-fighters.html` (the standalone game; `index.html` is a copy of it).
+This writes the standalone game to `index.html` and `dist/fart-fighters.html`, plus `dist/artifact.html` for live rooms. `node build.js --vercel` also writes a hosted version in `public/`. It loads menu art first and requests the selected combat artwork when a fight starts.
 
 See [From model sheet to playable fighter](docs/fighter-animation.md) for editable art, timing and atlas builds. Run the [motion checks](docs/fighter-animation.md#check-motion-automatically) on a single draft move or both game builds.
 
 - `src/sim.js`: deterministic fight simulation (moves, hit boxes, projectiles, rounds)
-- `src/anim.js` selects the fighter renderer and draws skeletal fighters
+- `src/anim.js` advances the selected fighter and restores footwork after an online correction
 - `src/cels.js` draws whole-body animation and separate effects from an atlas
-- `src/rex.js`, `src/gas.js`, `src/vip.js`, `src/kir.js` and `src/tit.js` control each fighter’s timing, transitions and effects
+- `src/<id>.js` defines each fighter’s performance. The ten fighters after Titan share the body mechanics in `src/stance.js` and the gas effects in `src/emissions.js`
 - `src/font.js`: built-in bitmap fonts
 - `src/fx.js`: particles, projectiles, HUD, announcer
 - `src/stages.js`: the three stages

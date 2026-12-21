@@ -72,6 +72,16 @@ With the [local server](#run-the-first-comparison) running, compare the replays 
 | [Switch Heel](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb) | Keep the jet visible across the ponytail. Take off on 6, turn on 18, plant the second palm on 30 and hit on 44–46. Compare [standing guard from the new side](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb&guard=high) with the [fold at the wall](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=sb&wall). |
 | [Fire Mission](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb) | Ejection on 14 fixes the aim at capsule age zero. Compare a [short arc](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&gap=140) with a [long arc](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&gap=300). [Tap again at age 10](http://127.0.0.1:8000/test/animation.html?fighter=kir&play=sb&follow=10&gap=195). Check the seam, cyan wrist and six warning ticks. Keep the capsule visible through the last warning frame. The bomb and explosion share its sheet. |
 | [Ring Toss](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&wall=self) | Watch the step on 8–16 and the hands closing on 16. Compare the [short clinch](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&gap=105). Follow the opponent above the clasped palms, through the turn and into the pavement. Repeat against [Viper](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&opponent=vip&left) and compare a [miss](http://127.0.0.1:8000/test/animation.html?fighter=tit&play=sb&gap=240). |
+| [Royal Flush](http://127.0.0.1:8000/test/animation.html?fighter=wiz&play=sb) | Follow the brass ring to the marked spot. The cheeks emerge from the portal and fire toward the opponent after the warning. |
+| [Bubble Lift](http://127.0.0.1:8000/test/animation.html?fighter=hip&play=sb) | Trace two outlets at once. A bubble leaves the mouth while a short rear puff kicks back. |
+| [Honey Hunt](http://127.0.0.1:8000/test/animation.html?fighter=bee&play=sb) | Follow each bee past the wings. The second one starts low. Leave the line of attack after they commit. |
+| [Return Code](http://127.0.0.1:8000/test/animation.html?fighter=bot&play=sb) | Rex fires four ticks early. The shield sends his shot back with its original artwork. Compare [an empty shield](http://127.0.0.1:8000/test/animation.html?fighter=bot&play=sb&miss). |
+| [Rope Break](http://127.0.0.1:8000/test/animation.html?fighter=pep&play=sb) | Leave room behind the wrestler. Check the three puffs and the backward arc. Compare at the [rear wall](http://127.0.0.1:8000/test/animation.html?fighter=pep&play=sb&wall=self). |
+| [Bean Ball](http://127.0.0.1:8000/test/animation.html?fighter=pin&play=sb) | Check the gunfighter’s kickback against the first frame of the bean. It bounces once before reaching the defender. |
+| [Croissant](http://127.0.0.1:8000/test/animation.html?fighter=bri&play=sb) | The return can hit a second time. Try [a longer throw](http://127.0.0.1:8000/test/animation.html?fighter=bri&play=sb&gap=475). |
+| [Smoke Swap](http://127.0.0.1:8000/test/animation.html?fighter=sku&play=sb) | A purple cloud marks the exit. The heel hits from behind. Check [the front attack against a cornered rival](http://127.0.0.1:8000/test/animation.html?fighter=sku&play=sb&wall=rival). |
+| [Whoopie Trap](http://127.0.0.1:8000/test/animation.html?fighter=hon&play=sb) | The partner runs into the armed cushion. Compare [a stationary partner](http://127.0.0.1:8000/test/animation.html?fighter=hon&play=sb&miss). The red pad sits under Honkers before he slides away. |
+| [Fault Line](http://127.0.0.1:8000/test/animation.html?fighter=mag&play=sb) | Watch the crack travel to the warning ring. The column grows after the impact freeze and fades after one hit. |
 
 For a counter or grab, inspect the second animation clock with `moves=gas_riposte` or `moves=tit_toss` on that fighter’s sheet. A sheet cannot show a collision, the victim’s travel or which side owns the landing. Use the live replays for those checks.
 
@@ -296,7 +306,32 @@ Read across Titan’s row. The back boot stays on the same grid line in the firs
 
 The [check](../test/footwork-check.js) flags lost ground contact, no single-foot support, a gap above four units between successive support points, a one-tick body shift above 16 units or more than four consecutive nearly stationary ticks while walking. Body shift includes vertical motion. Viper once moved 15 units across and 14 up on a single tick. That 21-unit diagonal jump made her head dip and spring back with every step. Watch the reported transition at phone size. A dragging cape can masquerade as a foot.
 
-[The shared animator](../src/anim.js) samples the controller once per simulation step. A fighter with full-body drawings supplies the stride and landmarks. For the remaining rigs, the animator sets the ankles from the distance travelled, solves the two leg angles and lowers the free boot on release. The rig check also interrupts a stop, ducks into a low punch and returns to a standing jab. Watch the knees bend and straighten over several ticks while the support ankle stays put. Keep these choices out of the combat state.
+[The shared animator](../src/anim.js) samples the controller once per simulation step. All 15 fighters supply whole-body drawings. Rejoin tests check the walking phase, a reversal, a stopped step and a crouch. Keep footwork hints out of combat decisions.
+
+## Shared sheets for the ten fighters after Titan
+
+Start with the [design sheets](game-design.md#character-sheets-for-the-rest-of-the-cast). Use [Pinto’s controller](../src/pin.js), [layout](../art/pin/layout.json) and [art](../art/pin) as a worked example. Each numbered pose is one complete drawing. The common sheet order lets [stance.js](../src/stance.js) time a jab or a fall once. Keep the acting, steps, striking exceptions, release points and five gas moves in the fighter’s controller.
+
+| Sheet | Drawings and decisions |
+| --- | --- |
+| `guard` | Draw six breaths, two transitional poses and a win pose. Set the guard order and its exposure times in `guard` and `tempo`. The last time is the length of one loop. |
+| `basics`, `kick`, `low`, `air` | Separate the rising knee, full extension and folded return. Measure contact at the height of the hitbox. A long arm can still miss above the target. |
+| `contact` | The first row gives more options for punch, cross, low punch and sweep. The middle row keeps air attacks moving during their active window. The final row shows the fighter caught in a throw. |
+| `stride`, `transfer`, `balance` | Choose a lead lift, heel contact, double support and a rear step. The last four stride drawings are the forward dash. Use only the sheets the performance needs. Set unused slots to `null` in the layout. The full drawings stay in the source sheet. |
+| `hurt`, `fall` | Separate high and low guard, face and body hits, the airborne tumble, landing, lying flat and getting to the feet. |
+| `fire`, `drive` | Start from the individual special poses. Include the turn, charge, release, follow-through and return. The sheet names carry no timing. |
+| `intake`, `ambush`, `blackout` | PU 3000 braces around the exhaust and compresses a load of scrap. Smudge uses a dedicated back kick and a separate turn for his super. Give a new pose its own sheet when a shared sequence blurs the action. |
+| `effects` | Pack four vent frames followed by eight prop or effect frames. The layout sets the origin of each at a nominal width of 200. [emissions.js](../src/emissions.js) positions each frame on the appropriate side of the body. |
+
+**Register a step.** Each `steps` entry gives the distance along the stride, sheet, drawing number and horizontal registration. End on the first pose one stride farther along. The renderer selects the closest drawing and subtracts actual travel, so a held drawing stays still against the pavement. For each weight transfer, measure the outgoing and incoming shoe against the same street coordinate. Check the mass of the torso too. The tail, cloak and staff can all skew the silhouette.
+
+**Stop at every phase.** A `brakes` key gives the first distance covered, sheet, drawing, street registration and final offset in guard. Use a drawing that shares a support with both the walking pose and the next guard. Check [Pinto’s forward and backward stops](http://127.0.0.1:8000/test/animation.html?fighter=pin&feet) and reverse direction while a boot is raised.
+
+**Check where the gas starts.** Set `vents` from the root of each drawing in world units, with positive Y up. Check the first displayed tick after each emission, including repeated shots. Projectile offsets in [sim.js](../src/sim.js) are multiplied by the fighter’s scale. For [Gasdini](http://127.0.0.1:8000/test/animation.html?fighter=wiz&play=sb&gap=380), watch the ring tip and the cheeks in the portal separately. For [Hiccup](http://127.0.0.1:8000/test/animation.html?fighter=hip&play=sx&gap=410), check the mouth and the rear at the same time. For [El Rey del Gas](http://127.0.0.1:8000/test/animation.html?fighter=pep&play=sd&gap=240), the gas hits the floor before the boots land. His roster key is `pep`.
+
+**Check an impact.** Use `node --test test/cast.test.js test/cels.test.js` to catch side-dependent damage, missing projectiles, launch drift and broken recoveries. A ground effect can outlive its hit. Check the cushion, eruption and seated splash during the freeze and after it. A reflected rock leaves Magmo’s flame under PU 3000’s control.
+
+**Rebuild the picker.** After changing a menu pose, its layout or the idle sequence, run `node tools/pack-lineup.js` after packing the fighter. This reads the lossless masters for the visible idle drawings. The hosted game requests the lineup and impact textures at the title, then decodes the two fighters chosen for a match. The direct training link loads Rex and impact first. Check a mirror match and a different pair after returning to the menu.
 
 ## Moving effects and reactions
 
@@ -334,9 +369,9 @@ In this [reference sheet](http://127.0.0.1:8000/test/animation.html?fighter=rex&
 
 One video frame can cover multiple simulation ticks. For a one-tick transition, run `node --test test/*-animation.test.js`. The [Titan checks](../test/titan-animation.test.js) step the game once per input sample. With punch on tick 0 and kick on tick 6 at a gap of 175, the kick begins on input tick 9. Its first drawing carries the fist back from the jab. An isolated kick in the frame viewer starts from guard.
 
-Run `node --test test/cels.test.js test/*-animation.test.js` and `node build.js`, then open the [fighter rendering check](http://127.0.0.1:8000/test/fighter-render.html). Wait for the pass or failure line. It checks footwork across the roster, then covers both editions of the drawn fighters for the training picker, mirror colors, guard, strike reach, reflected shots and input buffering.
+Run `node --test test/cast.test.js test/cels.test.js test/*-animation.test.js` and `node build.js`, then open the [fighter rendering check](http://127.0.0.1:8000/test/fighter-render.html). Wait for the pass or failure line. It checks footwork across the roster, then covers both editions of the drawn fighters for the training picker, mirror colors, guard, strike reach, reflected shots and input buffering.
 
-When integrating a fighter, add its ID to `drawn` in [the rejoin tests](../test/cels.test.js) and its measured guard contacts to `guardSoles` in [the rendering check](../test/fighter-render.html). Each contact gives the center of the shoe and an optional height above the floor. Also try a contact drawing with only the move, fighter and tick. The lineup has no previous step or position to recover.
+The [rejoin tests](../test/cels.test.js) read the roster from the simulation. Add measured guard contacts to `guardSoles` in the [rendering check](../test/fighter-render.html). Each contact gives the center of the shoe and an optional height above the floor. Also try a contact drawing with only the move, fighter and tick. The lineup has no previous step or position to recover.
 
 ### Replay a full round
 
@@ -375,7 +410,9 @@ Open [Rex against Rex](../index.html#bean-street) with the CPU off. The roots st
 
 ## Acceptance pass
 
-Once the full set is ready, add the fighter ID to `drawn` in [build.js](../build.js) and run `node build.js`. The build embeds the image in both HTML editions. Retire the old fighter-specific drawing code while keeping any motion templates or materials still used by the rest of the cast.
+[build.js](../build.js) reads the fighter IDs from the simulation. Pack the fighter and lineup, then run `node build.js --vercel` to rebuild both self-contained editions and the hosted files. Keep the generated rectangles and bitmap together for every atlas.
+
+The hosted build publishes the page after all its textures are in place. Rebuilding in the same directory keeps the last two distinct sets of textures, including across code-only releases. A clean deployment may retire those URLs. In an older tab, check that a failed load offers one retry with the same picks, then a tap to reload the game. If a friend leaves during the retry, the lobby should respond immediately.
 
 - Play at normal speed, then inspect anticipation, contact and recovery one tick at a time. Check both facings, both walls, a side swap, a stopped step and a reversal. The support foot stays in stage space while the other foot moves.
 - Check standing and crouching guard, high and body hits, airborne hit, knockdown, wake-up, knockout, entrance, victory, empty gas and each pressure level. Interrupt startup, whiff, block, cancel, land during a move and retry immediately.

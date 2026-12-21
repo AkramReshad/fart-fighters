@@ -16,7 +16,8 @@ function loadGame() {
     SpeechSynthesisUtterance: function (text) { this.text = text; },
   };
   win.window = win;
-  win.FF = { stages: [{}], anim: { makeActor: () => ({}) } };
+  const art = { ready: true, dispose() {} };
+  win.FF = { stages: [{}], cels: { get: () => art }, anim: { makeActor: () => ({ art }) } };
   const context = vm.createContext(win);
   for (const filename of ['sim.js', 'cpu.js', 'audio.js', 'font.js', 'fx.js', 'main.js']) {
     vm.runInContext(readFileSync(join(__dirname, '../src', filename), 'utf8'), context, { filename });

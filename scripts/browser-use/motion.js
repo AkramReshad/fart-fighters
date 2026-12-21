@@ -14,7 +14,8 @@ if (process.argv.length > 4 || (fighter !== undefined && !/^[a-z][a-z0-9]*$/.tes
 }
 
 const files = new Set(['/test/animation.html', '/test/fighter-render.html', '/test/strike-check.js',
-  '/test/footwork-check.js', '/test/motion-check.js', '/dist/fart-fighters.html', '/dist/artifact.html']);
+  '/test/footwork-check.js', '/test/motion-check.js', '/test/voices.js', '/src/audio.js',
+   '/dist/fart-fighters.html', '/dist/artifact.html']);
 if (fighter) for (const suffix of ['.js', '-frames.js', '.webp']) files.add('/src/' + fighter + suffix);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webp': 'image/webp' };
 const server = createServer((req, res) => {

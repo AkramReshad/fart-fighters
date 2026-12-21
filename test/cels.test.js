@@ -32,6 +32,27 @@ test('a required failure releases ready and late textures and identifies the bad
   assert.equal(cels.get('tit').ready, false);
 });
 
+test('leaving a matchup releases a late texture without replacing the new one', async () => {
+  const decoders = [], closed = [];
+  const { cels } = runtime(['cels'], {
+    Image: class { set src(name) { this.name = name; this.onload(); } },
+    createImageBitmap() { return new Promise(resolve => decoders.push(resolve)); }
+  });
+  const artist = cels.register('pin', {}, {});
+  const first = artist.load();
+  artist.dispose();
+  const second = artist.load();
+  await Promise.resolve();
+  decoders[1]({ close() { closed.push('new'); } });
+  await second;
+  decoders[0]({ close() { closed.push('old'); } });
+  await first;
+  assert.deepEqual(closed, ['old']);
+  assert.equal(artist.ready, true);
+  artist.dispose();
+  assert.deepEqual(closed, ['old', 'new']);
+});
+
 test('a failed impact sheet leaves the characters playable and draws the fallback flash', async () => {
   const warnings = [];
   const { cels, fx } = runtime(['sim', 'cels', 'impact-frames', 'fx'], {
@@ -52,8 +73,8 @@ test('a failed impact sheet leaves the characters playable and draws the fallbac
   assert.ok(colors.includes('#88cfff'));
 });
 
-const drawn = ['rex', 'gas', 'vip', 'kir', 'tit'];
-const { sim, anim, cels } = runtime(['sim', 'cels', ...drawn.flatMap(id => [id + '-frames', id]), 'anim']);
+const drawn = runtime(['sim']).sim.CH.map(f => f.id);
+const { sim, anim, cels } = runtime(['sim', 'cels', 'emissions', 'stance', ...drawn.flatMap(id => [id + '-frames', id]), 'anim']);
 const { B, CH } = sim;
 test('each Viper has one readable Poot Shot caption through both releases', () => {
   const { fx, font } = runtime(['sim', 'font', 'fx']);
@@ -328,7 +349,8 @@ test('rejoining during grounded stun preserves a low strike and a throw escape',
     sim.step(escape, 0, B.P | B.K);
     sim.step(escape, 0, 0);
     const escaped = restoredPose(escape);
-    const expected = { tit: ['grabDud', 3], vip: ['grabbed', 3], kir: ['release', 3] }[id] || ['defense', 6];
+    const expected = { tit: ['grabDud', 3], vip: ['grabbed', 3], kir: ['release', 3],
+      rex: ['defense', 6], gas: ['defense', 6] }[id] || ['hurt', 4];
     assert.deepEqual([escaped.clip, escaped.number], expected, id);
   }
 });
@@ -338,21 +360,22 @@ test('a low guard stays down through a crossover and a restored crouch', () => {
   const [f, rival] = state.f, actor = anim.makeActor(ch);
   state.phase = 'fight';
   rival.x = f.x + 140;
-  let legs;
   for (let i = 0; i < 60; i++) {
     sim.step(state, B.D, i === 12 ? B.L | B.U : 0);
     anim.advance(actor, f, state);
-    if (i === 8) legs = actor.pose.p.slice(6);
-    if (i > 8) assert.deepEqual(actor.pose.p.slice(6), legs, 'lost crouch on tick ' + i);
+    if (i > 8) {
+      assert.equal(actor.pose.clip, 'low');
+      assert.ok([3, 4].includes(actor.pose.number), 'lost crouch on tick ' + i);
+    }
   }
   assert.equal(f.f, -1);
   const fresh = anim.makeActor(ch);
   anim.advance(fresh, f, state);
-  assert.deepEqual(fresh.pose.p.slice(6), legs);
+  assert.deepEqual(fresh.pose, actor.pose);
 });
 
 test('an uninterrupted advance or retreat keeps its phase on rejoin', () => {
-  for (const id of [...drawn, 'bee']) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
+  for (const id of drawn) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
     const ch = CH.findIndex(c => c.id === id);
     const state = sim.newMatch(ch, ch, 1), actor = anim.makeActor(ch);
     state.phase = 'fight';
@@ -363,13 +386,9 @@ test('an uninterrupted advance or retreat keeps its phase on rejoin', () => {
       const fresh = anim.makeActor(ch), copy = sim.snapshot(state);
       anim.advance(fresh, copy.f[side], copy);
       const msg = id + ' side ' + side + ', walk tick ' + i;
-      if (actor.art) {
-        assert.equal(fresh.pose.clip, actor.pose.clip, msg);
-        assert.equal(fresh.pose.number, actor.pose.number, msg);
-        assert.ok(Math.abs(fresh.pose.dx - actor.pose.dx) < .01, msg);
-      } else {
-        for (const j of [6, 7, 8, 9]) assert.ok(Math.abs(actor.pose.p[j] - fresh.pose.p[j]) < 1e-6, msg);
-      }
+      assert.equal(fresh.pose.clip, actor.pose.clip, msg);
+      assert.equal(fresh.pose.number, actor.pose.number, msg);
+      assert.ok(Math.abs(fresh.pose.dx - actor.pose.dx) < .01, msg);
     }
   }
 });
@@ -417,7 +436,7 @@ test('a walking pivot uses the last step across the street', () => {
     assert.equal(f.st, 'walk');
     const fresh = anim.makeActor(ch);
     anim.advance(fresh, { ...f, t: 1, walkStart: null, vx: f.x - x }, state);
-    assert.deepEqual(actor.pose.p.slice(6), fresh.pose.p.slice(6));
+    assert.deepEqual(actor.pose, fresh.pose);
     return;
   }
   assert.fail('opponent never crossed the walking fighter');
@@ -433,7 +452,9 @@ test('a low block keeps its full depth on rejoin during hit stop', () => {
     assert.ok(f.cr);
     const copy = sim.snapshot(state), fresh = anim.makeActor(f.ch);
     anim.advance(fresh, copy.f[1], copy);
-    assert.deepEqual(fresh.pose.p.slice(6), actor.pose.p.slice(6));
+    assert.equal(actor.pose.clip, 'hurt');
+    assert.ok([6, 7].includes(actor.pose.number));
+    assert.deepEqual(fresh.pose, actor.pose);
     return;
   }
   assert.fail('sweep did not connect');
@@ -485,11 +506,11 @@ test('a long round of advancing against pushback sends a bounded step', () => {
   assert.ok(Math.abs(hint.travel) < sim.W);
   const copy = sim.snapshot(state), fresh = anim.makeActor(ch);
   anim.advance(fresh, copy.f[0], copy, hint);
-  for (const j of [6, 7, 8, 9]) assert.ok(Math.abs(actor.pose.p[j] - fresh.pose.p[j]) < 1e-6);
+  assert.deepEqual(fresh.pose, actor.pose);
 });
 
 test('a bad or absent step hint still draws a finite pose', () => {
-  for (const id of [...drawn, 'sku']) {
+  for (const id of drawn) {
     const ch = CH.findIndex(c => c.id === id), state = sim.newMatch(ch, 0, 1);
     state.phase = 'fight';
     sim.step(state, B.R, 0);
@@ -536,5 +557,62 @@ test('the lineup can place a contact drawing without a recorded starting foot', 
     const ch = CH.findIndex(c => c.id === id);
     const pose = anim.targetPose({ ch, st: 'atk', mv: move, t }, { phase: 'fight' });
     assert.equal(pose.dx, 0, id + ' ' + move);
+  }
+});
+
+test('a correction keeps the support foot under an in-flight kick after advancing', () => {
+  const state = duel('hon'), [rex, honkers] = state.f;
+  honkers.x = rex.x + 280;
+  const actor = anim.makeActor(honkers.ch);
+  for (let t = 0; t < 16; t++) {
+    sim.step(state, 0, t < 6 ? B.L : t === 6 ? B.K : 0);
+    anim.advance(actor, honkers, state);
+  }
+  assert.equal(honkers.mv, 'kick');
+  assert.ok(Math.abs(actor.pose.dx) > 4);
+  const after = restoredOpponent(state, actor);
+  assert.deepEqual(after.pose, actor.pose);
+  assert.deepEqual(after.head, actor.head);
+});
+
+test('pastry shots keep all four drawings and recover from invalid snapshot variants', () => {
+  const { pastry } = cels.get('bri').projectiles;
+  const drawings = [];
+  const artist = { effect(ctx, clip, tick) { drawings.push(tick / 2); } };
+  for (const flavor of [0, 1, 2, 3, 4, -1, 1.5, '2', 'baguette', null, undefined]) {
+    pastry({}, { t: 8, x: 220, y: 420, flavor }, artist);
+  }
+  assert.deepEqual(drawings, [8, 9, 10, 11, 8, 8, 8, 8, 8, 8, 8]);
+});
+
+test('direct volleys, arcing shots and recoil start at the painted outlet on both sides', () => {
+  const cases = [
+    ['wiz', 'ss', 'fork', 3], ['hip', 'sn', 'cloud', 1], ['bee', 'sn', 'stinger', 3],
+    ['bee', 'sb', 'drone', 2], ['pep', 'sd', 'press', 1], ['pep', 'sb', 'volley', 3],
+    ['pin', 'sb', 'bean', 1], ['pin', 'sx', 'stampede', 6], ['bri', 'sx', 'pastry', 13],
+    ['sku', 'sx', 'stink', 1], ['hon', 'sn', 'circus', 1], ['mag', 'sn', 'rock', 1]
+  ];
+  for (const [id, slot, kind, expected] of cases) for (const face of [-1, 1]) {
+    const ch = CH.findIndex(c => c.id === id);
+    const match = sim.newMatch(ch, 0, 0), [f, o] = match.f, actor = anim.makeActor(ch);
+    match.phase = 'fight';
+    f.x = 640 - face * 400; o.x = sim.W - f.x;
+    f.f = face; o.f = -face; f.mt = 100;
+    const input = { sn: B.S, ss: B.S | (face > 0 ? B.R : B.L), sb: B.S | (face > 0 ? B.L : B.R), sd: B.D | B.S, sx: B.X }[slot];
+    let shots = 0;
+    for (let t = 0; t < 144; t++) {
+      const { x, y } = f;
+      match.ev.length = 0;
+      sim.step(match, t === 0 ? input : 0, 0);
+      anim.advance(actor, f, match);
+      for (const shot of match.pr) if (shot.k === kind && shot.t === 1 && !match.stop) {
+        // The body and projectile have each moved once since the release.
+        const dx = shot.x - shot.vx - (x + actor.butt.x - f.x);
+        const dy = shot.y - shot.vy - (y + actor.butt.y - f.y);
+        assert.ok(Math.hypot(dx, dy) < 6, id + ' ' + kind + ' starts off the drawing by ' + dx + ', ' + dy);
+        shots++;
+      }
+    }
+    assert.equal(shots, expected, id + ' ' + slot + ' facing ' + face);
   }
 });

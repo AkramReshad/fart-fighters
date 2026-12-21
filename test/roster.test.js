@@ -26,7 +26,8 @@ for (const [ch, fighter] of CH.entries()) {
         if (!S.ev.some(e => e.k === 'fart')) continue;
         fired = true;
         if (fighter.id === 'wiz') {
-          assert(S.pr.some(p => (p.x - f.x) * f.f > 0 && p.y < f.y - 125 * fighter.sc), id);
+          const kind = { sn: 'spell', ss: 'fork', sd: 'hex', sb: 'portal', sx: 'squall' }[slot];
+          assert(S.pr.some(p => p.k === kind && (p.x - f.x) * f.f > 0 && p.y < f.y - 85), id);
         }
         if (id === 'hip_sn' || id === 'hip_sx') {
           assert(S.ev.some(e => e.k === 'burp'), id);

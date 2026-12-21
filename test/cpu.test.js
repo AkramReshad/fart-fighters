@@ -323,6 +323,19 @@ test('CPU spends on the signature at its own range and saves Switch Heel at a bl
   }
 });
 
+test('PU 3000 can reflect a live Fire Mission capsule before it bursts', () => {
+  const { match, cpu, play } = signatureMatch('bot', 270);
+  match.f[1].ch = CH.findIndex(c => c.id === 'kir');
+  step(match, 0, B.R | B.S);
+  while (!match.pr.length && match.frame < 25) step(match, 0, 0);
+  assert.equal(match.pr[0]?.k, 'capsule');
+  play(1);
+  assert.equal(cpu.mv, 'bot_sb');
+  for (let t = 0; t < 24 && match.pr[0]?.o === 1; t++) step(match, 0, 0);
+  assert.equal(match.pr[0]?.k, 'capsule');
+  assert.equal(match.pr[0].o, 0);
+});
+
 test('Gaston times a parry against a visible kick and guards low against a sweep', () => {
   for (const low of [false, true]) {
     const { match, cpu, play } = signatureMatch('gas', 150);

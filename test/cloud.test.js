@@ -20,7 +20,7 @@ function cloudMatch(caster, rival, side = 0, input = B.S) {
   tick(S, side, input);
   for (let t = 0; t < 100; t++) {
     tick(S, side);
-    const cloud = S.pr.find(p => p.k === 'cloud');
+    const cloud = S.pr.find(p => p.k === (caster === 'bot' ? 'coolant' : 'cloud'));
     if (!cloud || S.f[side].st !== 'idle') continue;
     cloud.x = center;
     return { S, cloud };
@@ -42,7 +42,7 @@ function charge(S, el, otherInput = 0) {
   return tick(S, el, B.S | (el ? B.L : B.R), otherInput);
 }
 
-test('El Fuego ignites Kira’s grenade cloud once and lands one guardable burst', () => {
+test('El Rey del Gas ignites Kira’s grenade cloud once and lands one guardable burst', () => {
   const { S, cloud } = cloudMatch('kir', 'pep');
   const [kira, el] = S.f;
   assert.equal(cloud.o, 0);
@@ -106,7 +106,7 @@ test('Gaston disperses Kira’s grenade cloud before it can tick again', () => {
 
 for (const el of [0, 1]) {
   for (const due of [false, true]) {
-    test(`Gaston beats ${due ? 'detonation' : 'ignition'} on the same tick with El Fuego on the ${el ? 'right' : 'left'}`, () => {
+    test(`Gaston beats ${due ? 'detonation' : 'ignition'} on the same tick with El Rey del Gas on the ${el ? 'right' : 'left'}`, () => {
       const { S, cloud } = cloudMatch('pep', 'gas', el);
       const dir = el ? -1 : 1;
       S.f[el].mt = 30;
@@ -172,7 +172,7 @@ test('Coolant Leak stays outside the grenade cloud interaction and checksum trac
 });
 
 
-test('CPU El Fuego avoids contact damage from Kira’s cloud after igniting it', () => {
+test('CPU El Rey del Gas avoids contact damage from Kira’s cloud after igniting it', () => {
   const { S, cloud } = cloudMatch('kir', 'pep');
   S.f[0].x = 330;
   const el = S.f[1];

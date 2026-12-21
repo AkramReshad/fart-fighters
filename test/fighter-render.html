@@ -6,11 +6,14 @@
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
 <script src="motion-check.js"></script>
+<script src="voices.js"></script>
 <script>
 // Guard contacts are [center from root, height above street]. The far boot
 // sits a little higher for a fighter standing at an angle to the camera.
 const guardSoles = {
-  rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], kir: [[-36], [76]], tit: [[-114], [83]]
+  rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], kir: [[-36], [76]], tit: [[-114], [83]],
+  wiz: [[-75], [81]], hip: [[-88], [80, 4]], bee: [[-74], [71]], bot: [[-80], [77, 2]], pep: [[-81], [85, 2]],
+  pin: [[-68], [80, 4]], bri: [[-84], [79]], sku: [[-82], [76]], hon: [[-80], [79, 2]], mag: [[-88], [82, 2]]
 };
 const drawn = Object.keys(guardSoles);
 const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'], kir: ['kir_ss'] };
@@ -47,31 +50,35 @@ async function verifyControls(file, win, direct) {
     }
     tap('P');
     await until(() => game.paused);
-    // A failed full-roster decode must retry the menu in place. Reloading
+    // A failed menu decode must retry the menu in place. Reloading
     // the direct link would strand the player in Rex practice again.
-    const { gasFrames } = win.FF;
-    const src = gasFrames.src, report = win.console.error;
+    const { lineupFrames } = win.FF;
+    const src = lineupFrames.src, report = win.console.error;
     let failed = false;
     try {
-      gasFrames.src = 'data:image/webp;base64,AA==';
+      lineupFrames.src = 'data:image/webp;base64,AA==';
       win.console.error = (...args) => {
-        if (args[1]?.message === 'Failed to decode the gas atlas') failed = true;
+        if (args[1]?.message === 'Failed to decode the lineup atlas') failed = true;
         else report(...args);
       };
       tap('S'); tap('F');
       await until(() => failed);
     } finally {
-      gasFrames.src = src;
+      lineupFrames.src = src;
       win.console.error = report;
     }
     await withHeldButton(async () => {
       tap('F'); // Ignore both keyboard and gamepad confirm during the retry.
       const tick = win.FF.fx.tick;
       win.document.getElementById('game').dispatchEvent(new win.PointerEvent('pointerdown'));
-      await until(() => win.FF?.game !== game || (cels.ready && win.FF.fx.tick > tick));
+      await until(() => win.FF?.game !== game || (cels.get('lineup').ready && win.FF.fx.tick > tick));
       if (win.FF.game !== game) throw Error(file + ' retry reopened the Rex practice link');
       if (game.screen !== 'title') throw Error(file + ' a held confirm selected VS CPU after loading');
     });
+  }
+  if (!win.FF.cels.get('lineup').ready) throw Error(file + ' menu atlas missing');
+  for (const id of drawn) if ((!direct || id !== 'rex') && win.FF.cels.get(id).ready) {
+    throw Error(file + ' decoded the ' + id + ' combat atlas at the title');
   }
   for (let i = 0; i < 4; i++) tap('S');
   tap('F');
@@ -85,6 +92,9 @@ async function verifyControls(file, win, direct) {
   }
   function checkPair() {
     const pair = game.S.f.map(f => sim.CH[f.ch].id).join('/');
+    for (const id of drawn) {
+      if (win.FF.cels.get(id).ready !== ['tit', 'gas'].includes(id)) throw Error(file + ' wrong resident art for ' + pair);
+    }
     if (pair !== 'tit/gas') throw Error(file + ' lost the chosen training pair: ' + pair);
   }
   checkPair();
@@ -99,6 +109,35 @@ async function verifyControls(file, win, direct) {
   checkPair();
   if (!audio.isMuted() || audio._ctx) throw Error(file + ' training opened an audio device');
 
+  // Online disconnects and reselection can abandon a match while it is
+  // waiting for an art retry. The lobby should accept the next input.
+  const { pinFrames, fx } = win.FF;
+  const source = pinFrames.src, report = win.console.error;
+  let failures = 0;
+  try {
+    pinFrames.src = 'data:image/webp;base64,AA==';
+    win.console.error = (...args) => {
+      if (args[1]?.message === 'Failed to decode the pin atlas') failures++;
+      else report(...args);
+    };
+    const pin = sim.CH.findIndex(c => c.id === 'pin');
+    game.startFight(pin, pin, 1, 'test');
+    await until(() => failures);
+    await withHeldButton(async () => {
+      game.setScreen('online');
+      const start = fx.tick;
+      await until(() => fx.tick > start);
+      if (game.screen !== 'online') throw Error(file + ' a held button exited the lobby after a disconnect');
+      win.document.getElementById('game').dispatchEvent(new win.PointerEvent('pointerdown'));
+      await until(() => fx.tick > start + 4);
+      if (game.screen !== 'online' || failures !== 1) throw Error(file + ' retried an abandoned match');
+    }, 1);
+  } finally {
+    pinFrames.src = source;
+    win.console.error = report;
+  }
+
+  await win.FF.cels.load(['rex']);
   for (const [events, expected] of [
     ['FfGg', 'jab'], ['FGfg', 'rex_throw'], ['DdHh', 'rex_sn'], ['DHdh', 'rex_ss'], ['SsHh', 'rex_sn'],
     ['AHah', 'rex_sb'], ['ASHash', 'rex_sd']
@@ -223,6 +262,11 @@ function verifyReflection(file, { sim, fx, cels }, ch) {
   sim.step(duel, 0, B.S);
   for (let t = 0; t < 60 && !duel.pr.some(p => p.source === 1); t++) sim.step(duel, 0, 0);
   const restored = sim.snapshot(duel);
+  if (CH[ch].id === 'sku') {
+    if (!restored.pr.some(p => p.k === 'cloud' && p.o === 1 && p.source === undefined))
+      throw Error(file + ' shield changed the owner of lingering musk');
+    return;
+  }
   const shot = restored.pr.find(p => p.source === 1 && p.o === 0);
   if (!shot) throw Error(file + ' lost the projectile source after reflection');
   const shots = [shot];
@@ -386,25 +430,23 @@ async function check(file) {
   try {
     await loaded;
     const FF = frame.contentWindow.FF;
-    if (!direct) await FF.cels.load();
+    if (!direct) await FF.cels.load(['lineup', 'impact']);
     await verifyControls(file, frame.contentWindow, direct);
+    await FF.cels.load(['rex','vip','tit','gas','kir']);
     verifyImpacts(file, FF);
-    if (direct) for (const [ch, fighter] of FF.sim.CH.entries()) {
-      if (FF.cels.get(fighter.id)) continue;
-      statusLine.textContent = 'Checking footwork for ' + fighter.name;
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      checkFootwork(FF, ch);
-    }
+    if (drawn.length !== FF.sim.CH.length) throw Error(file + ' is missing a footwork fixture');
     for (const id of drawn) {
       const ch = FF.sim.CH.findIndex(f => f.id === id);
       const label = file + ' ' + id;
       statusLine.textContent = 'Checking ' + label;
+      await FF.cels.load([id]);
       await verifyMatch(label, FF, ch);
       checkStrikes(FF, ch);
       checkContactDrawings(FF, ch, normalMoves.concat(extraContacts[id] || []), guardSoles[id]);
       checkMotion(FF, ch);
       verifyReflection(label, FF, ch);
     }
+    await FF.cels.load(['kir','rex']);
     await verifyCadence(file, frame.contentWindow);
   } catch (error) {
     throw Error(file + ' — ' + error.message, { cause: error });
@@ -413,8 +455,11 @@ async function check(file) {
   }
 }
 const statusLine = document.getElementById('status');
-check('artifact.html').then(() => check('fart-fighters.html')).then(
-  () => { statusLine.textContent = 'PASS — roster footwork, motion for ' + drawn.length + ' hand-drawn fighters and 30–144 Hz timing in both builds'; },
+check('artifact.html').then(() => check('fart-fighters.html')).then(() => {
+  statusLine.textContent = 'Checking distinct gas voices offline';
+  return checkVoices(drawn.slice(5));
+}).then(
+  () => { statusLine.textContent = 'PASS — roster footwork, motion for ' + drawn.length + ' hand-drawn fighters, 30–144 Hz timing in both builds and ten distinct gas voices'; },
   error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
 );
 </script>

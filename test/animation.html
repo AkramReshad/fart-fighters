@@ -183,7 +183,10 @@
     const inputs = actions.get(slot);
     const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
     const sequence = close || slot === 'footwork';
-    const signatureGap = { rex: 175, gas: 150, vip: 215, kir: 205, tit: 166 };
+    const signatureGap = {
+      rex: 175, gas: 150, vip: 215, kir: 205, tit: 166,
+      wiz: 425, hip: 355, bee: 475, bot: 340, pep: 165, pin: 420, bri: 300, sku: 380, hon: 201, mag: 400
+    };
     const defaultGap = slot === 'sb' ? signatureGap[fighter.id] ?? 420 :
       round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
@@ -223,6 +226,10 @@
       } else if (state === playing && guard && state.frame >= guardFrom) {
         b = state.f[0].x > state.f[1].x ? sim.B.L : sim.B.R;
         if (guard === 'low') b |= sim.B.D;
+      } else if (state === playing && slot === 'sb' && !q.has('miss') && !guard) {
+        const t = state.frame - lead;
+        if (fighter.id === 'bot' && t === -4) b = sim.B.S;
+        if (fighter.id === 'hon' && t >= 16 && t < 70) b = left ? sim.B.R : sim.B.L;
       }
       step(state, a, b);
       if (state === playing) queueKeys(state.frame);
@@ -289,7 +296,13 @@
     if (ch < 0) throw Error('Unknown fighter. Choose ' + sim.CH.map(c => c.id).join(', '));
     const fighter = sim.CH[ch];
     if (q.has('draft')) await loadDraft(FF, fighter.id);
-    await cels.load();
+    const ids = new Set([fighter.id]);
+    if (q.has('play')) {
+      const rival = q.get('opponent') || 'rex';
+      if (!sim.CH.some(c => c.id === rival)) throw Error('Unknown opponent');
+      ids.add(rival);
+    }
+    await cels.load(ids);
     if (q.has('motion')) {
       const report = document.createElement('pre');
       const nodes = [report];

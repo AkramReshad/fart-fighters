@@ -44,44 +44,11 @@ function checkFootwork({ sim, anim }, ch, capture) {
       count++;
     }
     const soles = soleCenters(rgba.subarray(-soleDepth * width * 4), width, left);
-    const key = actor.art ? actor.pose.clip + ' ' + actor.pose.number : f.st + ' ' + f.t;
+    const key = actor.pose.clip + ' ' + actor.pose.number;
     if (!soles.length) throw Error(name + ' has no planted foot at ' + key);
     return { center: left + sumX / count, y: sumY / count, soles, key };
   }
 
-  function checkRigStop() {
-    const state = sim.newMatch(ch, ch, 1);
-    state.phase = 'fight';
-    const f = state.f[0], actor = anim.makeActor(ch);
-    let last, hipY;
-    // Resume midway through settling. Resetting the stride here yanks
-    // both ankles out from under the fighter, most visibly on long boots.
-    const { D, P } = sim.B;
-    const inputs = [[0, 1], [R, 7], [0, 7], [L, 5], [D, 12], [L, 6],
-      [D | P, 1], [D, sim.M.cp.dur + 2], [R, 7], [P, 5]];
-    for (const [input, duration] of inputs) {
-      for (let i = 0; i < duration; i++) {
-        sim.step(state, input, 0);
-        anim.advance(actor, f, state);
-        measure(actor, f);
-        const { hip, J } = actor;
-        const ankles = [J.fa, J.ba].map(j => hip.x + j.x * sim.CH[ch].sc);
-        if (ankles[0] <= ankles[1]) throw Error(name + ' crossed legs at frame ' + state.frame);
-        if (last && ankles.every((x, k) => Math.abs(x - last[k]) > 2)) {
-          throw Error(name + ' slid on both feet at frame ' + state.frame + ' in ' + f.st);
-        }
-        if (last && Math.abs(hip.y - hipY) > 16) {
-          throw Error(name + ' snapped vertically at frame ' + state.frame + ' in ' + f.st);
-        }
-        last = ankles;
-        hipY = hip.y;
-      }
-    }
-  }
-  if (!anim.makeActor(ch).art) checkRigStop();
-
-  // The long walk below stops at only one point in the stride. Release
-  // from different steps as well, including just before weight changes.
   function checkStops(side, input, label) {
     const samples = new Map();
     function sample(actor, f) {
@@ -166,7 +133,7 @@ function checkFootwork({ sim, anim }, ch, capture) {
     if (!lifted) failures.push(label + ' never transferred to a single foot');
     if (slip) failures.push(label + ' lost the support foot at ' + slip);
     if (peak > 16 || longest > 4) failures.push(line);
-    if (actor.art) checkStops(side, input, label);
+    checkStops(side, input, label);
   }
   if (failures.length) throw Error(name + '\n' + failures.join('\n'));
   return name + '\n' + results.join('\n') + '\nPASS — both facings, direction changes and stops';

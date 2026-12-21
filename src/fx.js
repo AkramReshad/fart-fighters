@@ -164,7 +164,6 @@
   }
 
   // ---------- sim events → sights and sounds ----------
-  const FART_N = [3, 7, 13, 20, 30, 40, 70];
   function onEvent(e, S, actors) {
     const au = AU();
     switch (e.k) {
@@ -182,23 +181,17 @@
         else { x = A.butt.x; y = A.butt.y; if (e.down) { dx = 0; dy = 1; } else { dx = A.buttDir.x; dy = A.buttDir.y * 0.4; } }
         // A painted ground burst already marks the landing point. Keep the
         // center clear so the seated impact reads through both waves.
-        if (A.art && sz) {
-          if (!e.at) sparks(x, y, 5 + sz, '#efff8e', 7);
-        } else {
-          gas(x, y, dx, dy, FART_N[sz], { sp: 3 + sz * 1.6, r: 14 + sz * 5, life: 30 + sz * 6 });
-          if (sz >= 3) ring(x, y, 10, 5 + sz, 'rgba(210,240,90,0.9)', 16, 6);
-        }
+        if (!sz) gas(x, y, dx, dy, 3, { sp: 3, r: 14, life: 30 });
+        else if (!e.at) sparks(x, y, 5 + sz, '#efff8e', 7);
         if (sz >= 3) fx.shake = Math.max(fx.shake, sz * 2.2);
         if (e.down) dust(x, GY, 8, 5);
-        if (actors.some(actor => actor.art)) {
-          const rising = S.f[e.i].vy < 0;
-          const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
-          const compact = sz === 0 || (rising && e.w?.length > 9);
-          const labelX = rising && compact ? (x < W / 2 ? W - 210 : 210) : x + offset;
-          const labelY = sz === 0 ? 270 : rising ? 186 : 222;
-          const setup = M[e.linked]?.ev?.[0]?.w;
-          word(e.w, labelX, labelY, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true, e.i, S.f[e.i].x, setup);
-        } else word(e.w, x + dx * 40 + rnd(-20, 20), y - 50 - sz * 6, 26 + sz * 9, sz === 0 ? '#c9c9a8' : '#d8f24a');
+        const rising = S.f[e.i].vy < 0;
+        const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
+        const compact = sz === 0 || (rising && e.w?.length > 9);
+        const labelX = rising && compact ? (x < W / 2 ? W - 210 : 210) : x + offset;
+        const labelY = sz === 0 ? 270 : rising ? 186 : 222;
+        const setup = M[e.linked]?.ev?.[0]?.w;
+        word(e.w, labelX, labelY, compact ? 26 : 48, sz === 0 ? '#c9c9a8' : '#d8f24a', true, e.i, S.f[e.i].x, setup);
         au.fart(sz, { fighter: CH[S.f[e.i].ch].id, jet: e.jet, down: e.down, burp: e.k === 'burp' });
         break;
       }
@@ -280,8 +273,7 @@
   function banner(txt, sub, max, style) { fx.banner = { txt: txt, sub: sub, t: 0, max: max, style: style }; }
 
   // continuous emissions (jets, charge-ups, trails)
-  const TRAIL = { rex_ss: [8, 26, 2], rex_sd: [6, 24, 2], vip_ss: [6, 24, 2], vip_sd: [6, 34, 1], kir_ss: [6, 24, 2], kir_sd: [8, 17, 3], kir_sx: [10, 78, 2], tit_ss: [12, 30, 1], rex_sx: [8, 30, 1],
-    rex_sn: [10, 20, 1], tit_sn: [12, 24, 1] };
+  const TRAIL = { rex_ss: [8, 26], rex_sd: [6, 24], rex_sx: [8, 30], rex_sn: [10, 20] };
   // A reflection changes who can deal damage but keeps the original artwork.
   function projectileArt(S, p) {
     const source = p.source === 0 || p.source === 1 ? p.source : p.o;
@@ -304,7 +296,7 @@
       fx.ghp[i] += (f.hp - fx.ghp[i]) * (f.hp < fx.ghp[i] ? 0.045 : 1);
       if (S.stop > 0 && S.sf < 0) continue;
       if (f.st === 'atk') {
-        const move = M[f.mv].base || f.mv, tr = TRAIL[move];
+        const tr = TRAIL[f.mv];
         if (CH[f.ch].id === 'rex' && tr && f.t >= tr[0] && f.t <= tr[1]) {
           if (f.mv === 'rex_sx' || f.mv === 'rex_sn') {
             if (fx.tick % 3 === 0) gas(A.butt.x, A.butt.y, f.f, 0, 1, { sp: 1.6, r: 8, life: 13, grow: .1 });
@@ -312,12 +304,9 @@
             const down = f.mv === 'rex_sd';
             gas(A.butt.x - f.f * (down ? 32 : 110), down ? GY - 12 : A.butt.y, down ? 0 : -f.f, 0, 1, { sp: 3, r: 15, life: 22 });
           }
-        } else if (!A.art && tr && f.t >= tr[0] && f.t <= tr[1] && A.butt) {
-          gas(A.butt.x, A.butt.y, A.buttDir.x, A.buttDir.y + 0.2, tr[2], { sp: 5, r: 16, life: 26 });
-          if (move === 'kir_sd' || move === 'rex_sd' || move === 'kir_sx') gas(A.butt.x, A.butt.y, 0, 1, 2, { sp: 7, r: 18, life: 24 });
         }
       }
-      if (f.mt >= 100 && fx.tick % 9 === 0 && A.butt && (!A.art || f.st === 'idle')) gas(A.butt.x, A.butt.y, rnd(-0.3, 0.3), -1, 1, { sp: 1.8, r: 9, life: 22, grow: 0.3 });
+      if (f.mt >= 100 && fx.tick % 9 === 0 && f.st === 'idle') gas(A.butt.x, A.butt.y, rnd(-0.3, 0.3), -1, 1, { sp: 1.8, r: 9, life: 22, grow: 0.3 });
     }
     // projectile trails
     for (let n = 0; n < S.pr.length; n++) {
@@ -339,162 +328,11 @@
   }
 
   // ---------- projectiles ----------
-  // Signature move sprites. Telegraph delayed hits before their hitboxes open.
-  function signatureSprite(c, p, dir) {
-    const ink = '#220f33', cream = '#fff6cc', gold = '#ffbb22', mint = '#88ffdd', hot = '#ff4422';
-    c.translate(p.x, p.y);
-    c.strokeStyle = ink; c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round';
-    function fill(color) { c.fillStyle = color; c.fill(); c.stroke(); }
-    function oval(x, y, w, h, color, angle = 0) {
-      c.beginPath(); c.ellipse(x, y, w, h, angle, 0, 7); fill(color);
-    }
-    function box(x, y, w, h, color) {
-      c.fillStyle = color; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h);
-    }
-    function path(color, width, ...pts) {
-      c.beginPath();
-      for (let j = 0; j < pts.length; j += 2) c.lineTo(pts[j], pts[j + 1]);
-      c.save(); c.strokeStyle = color; c.lineWidth = width; c.stroke(); c.restore();
-    }
-    function warning(y) {
-      c.save(); c.translate(0, y);
-      const col = p.t % 8 < 4 ? '#ff4444' : '#ffee44';
-      oval(0, -6, 62, 10, '#551133');
-      path(col, 6, -55,-6, 55,-6);
-      path(col, 9, 0,-76, 0,-46); oval(0, -29, 6, 6, col);
-      c.restore();
-    }
-    const t = p.t;
-    switch (p.k) {
-      case 'dough':
-        c.rotate(t * 0.15 * dir);
-        oval(0,0,48,48,'#cc7733'); oval(0,0,40,40,'#ffeeaa');
-        for (const x of [-20,0,20]) path('#bb6633',6,x-6,-12,x+6,12);
-        break;
-      case 'circus':
-        c.rotate(t * 0.24 * dir);
-        oval(0,0,28,28,'#ff3377');
-        for (let j = 0; j < 3; j++) {
-          c.rotate(Math.PI*2/3); c.beginPath(); c.moveTo(0,0); c.arc(0,0,26,0,1); fill(j ? gold : mint);
-        }
-        oval(0,0,7,7,cream); break;
-      case 'rock': case 'meteor':
-        if (p.k === 'meteor') c.scale(1.5, 1.5);
-        c.rotate(Math.atan2(p.vy, p.vx));
-        c.beginPath(); c.moveTo(0,-26); c.lineTo(-72,-19); c.lineTo(-43,-8);
-        c.lineTo(-90,3); c.lineTo(-47,12); c.lineTo(-64,23); c.lineTo(0,26); fill(hot);
-        oval(0,0,30,30,'#553344'); path(gold,6,-16,-20,-4,-6,-14,9,9,22);
-        path(hot,5,-4,-6,14,0,19,-14); break;
-      case 'car':
-        c.scale(dir,1); c.translate(0, 3*Math.sin(t*0.8));
-        oval(-7,-16,56,49,mint); box(-13,-61,10,54,'#ff2255');
-        box(-88,-19,174,64,'#ff2255'); box(-97,22,194,13,gold);
-        oval(79,-3,16,16,hot); oval(-42,-12,10,10,cream); oval(31,-6,11,11,cream);
-        for (const x of [-52,52]) {
-          oval(x,39,24,24,'#222244'); oval(x,39,12,12,mint);
-          path(cream,4,x,39,x+10*Math.cos(t),39+10*Math.sin(t));
-        }
-        break;
-      case 'stink':
-        c.globalAlpha = Math.min(.76, p.life / 15);
-        for (let j = 0; j < 14; j++) {
-          const a = j * 2.4 + t * .06;
-          oval(101*Math.cos(a), 82*Math.sin(a), 53, 48, j%2 ? '#882266' : '#332244');
-        }
-        oval(0,0,91,69,'#332244');
-        path('#eeff99',12,-54,-25,-12,-7); path('#eeff99',12,54,-25,12,-7);
-        path('#ff99cc',8,-42,20,-22,32,0,19,22,32,42,20); break;
-      case 'stampede': case 'bean':
-        c.rotate(t * 0.24 * dir);
-        c.beginPath(); c.moveTo(-22, 20);
-        c.bezierCurveTo(-55,-22, 32,-45, 33,-3);
-        c.bezierCurveTo(34,18, 12,3, 4,17);
-        c.quadraticCurveTo(-9,34,-22,20); fill('#cc4422');
-        path('#ffbb77',6,-20,-4,-12,-12,1,-16); oval(10,-6,5,6,cream); break;
-      case 'pastry': case 'crescent':
-        c.rotate(t * 0.26);
-        c.beginPath(); c.moveTo(-43,19);
-        c.bezierCurveTo(-36,-52,36,-52,43,19);
-        c.quadraticCurveTo(0,-10,-43,19); fill('#ee8822');
-        for (const x of [-16,0,16]) oval(x, Math.abs(x)*0.4-16, 11, 17, gold, x*0.031);
-        path(cream,4,-6,-24,1,-27,6,-23); break;
-      case 'mist':
-        c.globalAlpha = p.life / 32;
-        for (let j = 0; j < 8; j++) oval(47*Math.sin(j*2+t*.1), 84-j*23, 35+t, 29+t, j%2 ? '#9933cc' : '#442266');
-        path('#ccff33',7,-28,-56,-10,-50); path('#ccff33',7,28,-56,10,-50); break;
-      case 'pad':
-        oval(0,1,50,14,'#ee3377'); box(35,-10,18,10,'#ff99bb');
-        path('#ffbbdd',4,-34,-3,-18,-8,-6,-8);
-        oval(12,-8,7,7,t < 17 ? '#772244' : t%12 < 6 ? '#ffffaa' : hot); break;
-      case 'vent': case 'inferno': case 'flame': {
-        if (!p.h) { warning(0); break; }
-        const stone = p.k === 'vent';
-        c.translate(0, p.h/2); c.scale(p.w/120, p.h/200);
-        for (let j = -1; j <= 1; j++) {
-          const x = j*36, y = -190 + Math.abs(j)*55 + 12*Math.sin(t+j);
-          c.beginPath(); c.moveTo(x-29,0); c.lineTo(x-20,y*.57); c.lineTo(x-30,y*.51);
-          c.lineTo(x+12,y); c.lineTo(x+26,y*.48); c.lineTo(x+37,y*.61); c.lineTo(x+25,0);
-          fill(stone ? '#779933' : hot);
-          path(stone ? '#eeff88' : '#ffee33', 14, x,-10,x-6,y*.36,x+6,y*.69);
-          if (stone) box(x-10,y+5,24,20,'#995533');
-        }
-        break;
-      }
-      case 'portal':
-        c.globalAlpha = Math.min(1,p.life/8);
-        for (let j = 0; j < 3; j++) { c.strokeStyle = j%2 ? mint : '#cc66ff'; c.beginPath(); c.ellipse(0,0,12+j*6,25+j*14,t*.13,0,7); c.stroke(); }
-        break;
-      case 'throne':
-        if (p.y < GY - 200) warning(GY-p.y);
-        c.scale(dir,1); c.rotate(0.09*Math.sin(t*.5));
-        box(-46,-54,36,55,'#bbbbff'); box(-52,-57,48,12,cream);
-        box(-41,-38,15,9,gold); box(-24,21,48,31,'#bbaadd');
-        c.beginPath(); c.moveTo(-42,-6); c.quadraticCurveTo(1,75,55,-6); fill('#eeeeff');
-        oval(5,-7,53,13,cream); oval(6,-8,38,7,'#44dddd');
-        path('#ffffff',6,-25,4,-16,13); break;
-      case 'bubble':
-        c.strokeStyle = '#66eeff'; oval(0,0,48,48,'rgba(51,187,255,.34)');
-        c.strokeStyle = '#ff99ee'; c.beginPath(); c.arc(0,0,42,.4,2.2); c.stroke();
-        path('#ffffff',7,-34,-14,-28,-23,-16,-30);
-        oval(12,6,12,9,'#99ff66'); oval(-6,-7,8,7,'#99ff66'); break;
-      case 'swarm': case 'drone': {
-        c.scale(dir,1); if (p.k === 'swarm') c.scale(1.36,1.36);
-        const flap = 0.6*Math.sin(t*1.3);
-        oval(-10,-17,9,17,mint,-.6+flap); oval(2,-15,8,14,cream,.3+flap);
-        path(ink,6,-32,4,-16,0); oval(0,0,23,15,gold);
-        path(ink,7,-9,-12,-9,12); path(ink,5,2,-14,2,14);
-        oval(14,-4,7,8,cream); path(ink,5,17,-7,17,-3); path(ink,4,7,-14,22,-9); break;
-      }
-      case 'mirror':
-        c.globalAlpha = Math.min(1,p.life/9);
-        oval(0,0,19,132,'#225588');
-        path(mint,6,0,-123,-8,-65,8,-27,-8,18,8,58,0,123);
-        for (const y of [-82,0,82]) oval(0,y,12,12,t%8<4 ? cream : '#44ccff'); break;
-      case 'chili':
-        c.rotate(t*.22); path('#66dd22',8,-3,-16,0,-29,10,-29);
-        c.beginPath(); c.moveTo(-13,-17); c.quadraticCurveTo(29,-29, -9,28); c.quadraticCurveTo(-1,13,-13,-17); fill(hot);
-        path(cream,4,0,-12,2,-3); break;
-      case 'vacuum':
-        c.scale(dir,1);
-        for (let j = 0; j < 7; j++) {
-          const x = (j*88+620-t*16)%620;
-          c.globalAlpha = 1-x/700; c.strokeStyle = j%2 ? mint : '#7799ff';
-          c.beginPath(); c.ellipse(x,0,20+x*.07,45+x*.25,0,0,7); c.stroke();
-        }
-        break;
-      case 'scrap':
-        c.scale(Math.min(1,t/9),Math.min(1,t/9)); c.rotate(dir*t*.19);
-        for (let j=0;j<8;j++) { c.rotate(Math.PI/4); box(-20,-113,40,62,'#6699bb'); }
-        oval(0,0,86,86,'#224477'); oval(0,0,62,62,mint);
-        path(ink,12, -19,-28,19,-28,-19,28,19,28); break;
-    }
-  }
-
   function drawProjectiles(c, S, layer) {
     initSprites();
     const T = fx.tick;
     for (let n = 0; n < S.pr.length; n++) {
-      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink' || p.k === 'nuke';
+      const p = S.pr[n], back = p.k === 'cloud' || p.k === 'stink' || p.k === 'nuke' || p.k === 'roar';
       if ((layer === 0) !== back) continue;
       const dir = p.vx >= 0 ? 1 : -1;
       c.save();
@@ -505,7 +343,7 @@
         continue;
       }
       switch (p.k) {
-        default: signatureSprite(c, p, dir); break;
+        default: break;
         case 'ball': case 'fog': {
           const R = p.w * (p.k === 'fog' ? 0.62 : 0.6), big = p.k === 'fog';
           for (let k = 0; k < (big ? 8 : 6); k++) {
@@ -601,9 +439,12 @@
     c.fillStyle = border || '#ffffee'; c.fillRect(x - 3, y - 3, w + 6, h + 6);
     c.fillStyle = fill; c.fillRect(x, y, w, h);
   }
-  function nameplates(c, S) {
-    txt(c, CH[S.f[0].ch].name, 96, 99, 26, '#ffffee', 'left');
-    txt(c, CH[S.f[1].ch].name, W - 96, 99, 26, '#ffffee', 'right');
+  function nameplates(c, S, training) {
+    for (let i = 0; i < 2; i++) {
+      const name = CH[S.f[i].ch].name;
+      const size = training && FF.font.width(name, 1) > 216 ? 18 : 26;
+      txt(c, name, i ? W - 96 : 96, 99, size, '#ffffee', i ? 'right' : 'left');
+    }
   }
   function hud(c, S, o) {
     const T = fx.tick;
@@ -714,7 +555,14 @@
     c.fillStyle = '#bbff33'; c.fillRect(x0, 483, w, 6); c.fillRect(x0, 606, w, 6);
     if (t < 3) return;
     txt(c, CH[S.f[fx.superI].ch].name + ' - SUPER FART', 640, 513, 18, '#ffffee', 'center');
-    bigText(c, fx.superName, 640, 582, fx.superName.length > 14 ? 2 : 3, 'gas');
+    const k = fx.superName.length > 14 ? 2 : 3;
+    const inset = Math.max(0, FF.touch?.rects?.padInset || 0);
+    const fit = Math.min(1, (W - 2 * inset - 48) / (FF.font.width(fx.superName, k) + 6 * k));
+    c.save();
+    c.translate(W / 2, 558);
+    c.scale(fit, fit);
+    bigText(c, fx.superName, 0, 24, k, 'gas');
+    c.restore();
   }
   function drawFlash(c) { if (fx.flash > 0.2) { c.fillStyle = fx.flash > 0.7 ? 'rgba(255,255,221,0.85)' : 'rgba(238,255,170,0.4)'; c.fillRect(view().x0 - 30, -30, view().w + 60, H + 60); } }
 

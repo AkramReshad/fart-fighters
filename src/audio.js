@@ -647,6 +647,44 @@
     }
   }
 
+  // Keep the same voice through a full kit. Attack size still determines
+  // the envelope. The short accent makes even a quick neutral shot legible.
+  const voices = {
+    wiz: { pitch: 1.29, ff: 1050, sput: 16, wave: 'pulse2', accent: ['sine', 540, 1080, .16] },
+    hip: { pitch: .72, ff: 410, sput: 12, wet: 1, sub: .66, accent: ['triangle', 119, 43, .19] },
+    bee: { pitch: 1.68, ff: 1460, sput: 52, wave: 'saw', accent: ['sawtooth', 371, 537, .095] },
+    bot: { pitch: .95, ff: 820, sput: 39, wave: 'pulse2', accent: ['square', 650, 322, .065] },
+    pep: { pitch: 1.11, ff: 940, sput: 23, wave: 'pulse', accent: ['triangle', 165, 330, .12] },
+    pin: { pitch: 1.4, ff: 1230, sput: 34, wave: 'pulse', accent: ['pulse2', 570, 126, .074] },
+    bri: { pitch: .88, ff: 615, sput: 18, wet: .55, sub: .4, accent: ['sine', 156, 343, .13] },
+    sku: { pitch: 1.19, ff: 1340, sput: 28, noise: .54, accent: ['triangle', 520, 187, .19] },
+    hon: { pitch: 1.52, ff: 1080, sput: 10, wave: 'pulse2', accent: ['pulse', 320, 232, .12] },
+    mag: { pitch: .65, ff: 380, sput: 9, sub: .8, noise: .46, accent: ['sawtooth', 97, 32, .24] }
+  };
+  function castRelease(t, sz, opts, voice) {
+    const P = fartParams(sz);
+    const { pitch, ff, sput, accent, wave = 'pulse', noise: airMix = .16, wet = 0, sub = .18 } = voice;
+    const f0 = P.f0 * pitch;
+    Object.assign(P, { f0, f1: (P.f1 || 122) * pitch, ff, sput, sputEnd: sput * 1.2,
+      wave, noise: airMix, wet, sub, sputDepth: .52, squeak: 0, gaps: 0 });
+    if (opts.jet) P.dur = Math.max(.32, P.dur);
+    if (opts.fighter === 'bot') Object.assign(P, { f0: 124, f1: 62, wander: .01, irr: 0, lfoType: 'square' });
+    if (opts.fighter === 'hon') P.squeak = 2.4;
+    if (opts.fighter === 'bee' && sz === 1) { P.dur = .11; P.vol *= .76; }
+    const dest = out(opts, .71, opts.fighter === 'wiz' ? .14 : .025, P.dur + .6);
+    fartVoice(t, P, dest);
+    const [type, start, end, length] = accent;
+    tone(type, start, end, t, length, env(dest, t, .005, type === 'sine' ? .35 : .16, length));
+    if (opts.fighter === 'hon' || opts.fighter === 'wiz') {
+      tone(type, end, end * 1.5, t + length, length * .75, env(dest, t + length, .007, .13, length * .7));
+    }
+    if (opts.jet) {
+      const air = filt('bandpass', ff * 1.7, .8, env(dest, t, .018, .55, P.dur));
+      air.frequency.exponentialRampToValueAtTime(ff * .65, t + P.dur);
+      noise(t, P.dur, air);
+    }
+  }
+
   function fart(sz, opts) {
     if (!ok()) return;
     try {
@@ -664,8 +702,9 @@
       if (opts.fighter === 'rex' && (sz === 2 || (sz === 3 && opts.down) || sz === 5)) {
         return rexRelease(t, sz, opts);
       }
-      if (opts.jet) return jetFart(t, opts);
       sz = clamp(Math.round(typeof sz === 'number' && isFinite(sz) ? sz : 2), 0, 6);
+      if (sz && voices[opts.fighter]) return castRelease(t, sz, opts, voices[opts.fighter]);
+      if (opts.jet) return jetFart(t, opts);
       if (sz === 6) return nuke(t, opts);
       const P = fartParams(sz);
       if (!P.f1) P.f1 = P.f0 * R(0.72, 0.95);

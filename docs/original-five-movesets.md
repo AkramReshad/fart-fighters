@@ -24,9 +24,9 @@ Use the [Bean Street replays](fighter-animation.md#check-the-signatures) to comp
 
 ### Check signatures against Normal CPU
 
-Run `node test/signature-benchmark.js --check`. Each original fighter walks in from the opening bell against all 15 opponents, using 100 seeds per opponent. At the first opportunity within 150 stage units of a grounded, unprotected opponent, press Away + Fart once. Repeat the same approach with one standing kick. Allow the attack or its projectile to resolve without further input.
+Run `node test/signature-benchmark.js --check`. Each of the 15 fighters walks in from the opening bell against all 15 opponents, using 100 seeds per opponent. At the first opportunity within 150 stage units of a grounded, unprotected opponent, press Away + Fart once. Repeat the same approach with one standing kick. Let every shot resolve without further input. If the opponent blocks the first bee and gets hit by the second, score one clean hit. Score a block only if no shot lands cleanly.
 
-The [benchmark](../test/signature-benchmark.js) counts clean hits, blocks, misses and attempts that never found an opening. It flags a clean-hit rate below 45% for Rex or Kira and 35% for Gaston, Viper or Titan. These thresholds apply only to this close approach. To compare a revision, run the same script with `--source-dir` pointing to that revision’s `src` directory. Inspect the individual moves and counters before changing a threshold.
+The [benchmark](../test/signature-benchmark.js) counts clean hits, blocks, misses and attempts that never found an opening. It flags a clean-hit rate below 35% for Gaston, Viper, Titan, Brioche and Magmo. The other ten have a 45% floor. These thresholds apply only to this close approach. To compare a revision, run the same script with `--source-dir` pointing to that revision’s `src` directory. Inspect the individual moves and counters before changing a threshold.
 
 ## Punch, Punch, Kick
 
@@ -115,7 +115,7 @@ An interruption before ejection stops the launch. After ejection it ends wrist c
 | --- | --- |
 | Down + Punch / Kick | **Cover Check** punches up from behind the diagonal bracer. **Ankle Sweep** folds over one heavy boot and skims the other under the guard. The bracer gives no armor. Block low and hit the gather. |
 | Air Punch / Kick | **Overhead Cover** drives the braced forearm up over the brow. **Landing Boot** extends the heel forward and down late. Meet the tucked knee early or guard standing. |
-| Fart · 25 | **Stink Grenade.** Keep the high arc, impact and lingering cloud. Hands stay free. Interrupt the turn or move around the landing site. Gaston can clear the cloud and El Fuego can ignite it. |
+| Fart · 25 | **Stink Grenade.** Keep the high arc, impact and lingering cloud. Hands stay free. Interrupt the turn or move around the landing site. Gaston can clear the cloud and El Rey del Gas can ignite it. |
 | Toward + Fart · 20 | **Afterburner.** Fire a rear jet from behind the lead knee and slide low under an approach. Jump or guard low, then punish the boot brake. |
 | Down + Fart · 20 | **Rocket Jump.** The downward blast hits near takeoff. At move tick 18 choose an air strike or empty landing. Step past the takeoff burst and meet her descent. |
 | Super · 100 | **Carpet Bomber.** Level out and eject six capsules from her butt, eight ticks apart. Keep the existing flight and impacts. Escape the line or intercept after launch protection ends. Released capsules finish falling. |
@@ -163,4 +163,4 @@ The proposed strikes use proportional pushback on block. The live standing kick 
 
 The study covers the standing sequence only. Test the new specials and their counters separately through ordinary controls. Mirror the exchanges, interrupt them before and after release, and check both corners. Use the [animation checks](fighter-animation.md#check-motion-automatically) alongside normal-speed play on a muted phone. Hide effects and check that a player can identify the striking limb, the side to guard and the moment to answer.
 
-When implementing the proposals, preserve the other ten fighters’ current behavior until their own moves are designed. Several inherit the originals’ timing and poses. Keep the new input visible in move lists, teach the CPU its counter and verify that replaying the same inputs after a network restore gives the same result.
+When changing the original five, check the [other ten fighters](game-design.md#character-sheets-for-the-rest-of-the-cast) for regressions in the shared basics and gas rules. Keep the new input visible in move lists, teach the CPU its counter and verify that replaying the same inputs after a network restore gives the same result.

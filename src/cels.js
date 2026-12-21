@@ -90,23 +90,28 @@
   function register(id, frames, actions) {
     let atlas, loading;
     function load() {
-      if (!loading) loading = decode(id, frames.src || id + '.webp').then(image => {
-        atlas = image;
+      if (loading) return loading;
+      const pending = decode(id, frames.src || id + '.webp').then(image => {
+        if (loading === pending) atlas = image;
+        else image.close?.();
       }, cause => {
+        if (loading !== pending) return;
         const error = new Error('Failed to decode the ' + id + ' atlas', { cause });
         if (!actions.optional) throw error;
         console.warn(error);
       });
+      loading = pending;
       return loading;
     }
     // Keep one backing texture. Mirror matches cache only the drawings in use.
     const alternate = new Map();
-    function dispose() {
+    function dispose(request) {
+      if (request && request !== loading) return;
       atlas?.close?.();
       alternate.clear();
       atlas = loading = null;
     }
-    function recolor(rect) {
+    function recolor(rect, palette) {
       if (alternate.has(rect)) return alternate.get(rect);
       const [x, y, w, h] = rect;
       const layer = document.createElement('canvas');
@@ -114,18 +119,18 @@
       const c = layer.getContext('2d', { willReadFrequently: true });
       c.drawImage(atlas, x, y, w, h, 0, 0, w, h);
       const pixels = c.getImageData(0, 0, w, h);
-      actions.palette(pixels.data);
+      palette(pixels.data);
       c.putImageData(pixels, 0, 0);
       if (alternate.size >= 36) alternate.delete(alternate.keys().next().value);
       alternate.set(rect, layer);
       return layer;
     }
 
-    function paint(c, rect, second) {
+    function paint(c, rect, palette) {
       const [sx, sy, w, h, px, py] = rect;
       c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = 'high';
-      c.drawImage(second ? recolor(rect) : atlas, second ? 0 : sx, second ? 0 : sy, w, h,
+      c.drawImage(palette ? recolor(rect, palette) : atlas, palette ? 0 : sx, palette ? 0 : sy, w, h,
         -px, -py, w / frames.density, h / frames.density);
     }
 
@@ -136,7 +141,7 @@
       c.translate(Math.round(o.x + o.face * p.dx * k), Math.round(o.y - p.lift * k));
       c.scale(o.face * Math.sign(p.number) * k, k);
       if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
-      paint(c, frames[p.clip][Math.abs(p.number) - 1], actor.blue && actions.palette);
+      paint(c, frames[p.clip][Math.abs(p.number) - 1], actor.blue && (actions.palette || actor.art?.palette));
       c.restore();
     }
 
@@ -158,10 +163,11 @@
   async function load(ids = artists.keys()) {
     // Wait for late decoders too, so no texture can arrive after cleanup.
     const batch = Array.from(ids, id => artists.get(id));
-    const results = await Promise.allSettled(batch.map(art => art.load()));
+    const pending = batch.map(art => art.load());
+    const results = await Promise.allSettled(pending);
     const failed = results.find(result => result.status === 'rejected');
     if (failed) {
-      for (const art of batch) art.dispose();
+      batch.forEach((art, i) => art.dispose(pending[i]));
       throw failed.reason;
     }
   }

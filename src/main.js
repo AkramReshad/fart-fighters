@@ -214,6 +214,7 @@
   }
 
   function go(s) {
+    if (artRequest?.match && (artRequest.match !== S || (s !== 'vs' && s !== 'fight'))) cancelArt();
     if (screen === 'fight' && s !== 'fight') AU().cancelSpeech?.();
     screen = s; navQ = []; rawKey = null; resetInputs();
   }
@@ -265,7 +266,7 @@
     const [c0, c1] = S.f.map(f => f.ch);
     actors = [anim.makeActor(c0), anim.makeActor(c1)];
     ghosts = [anim.makeActor(c0), anim.makeActor(c1)];
-    if (c0 === c1 && actors[1].art) actors[1].blue = ghosts[1].blue = true;
+    if (c0 === c1) actors[1].blue = ghosts[1].blue = true;
   }
   function startFight(c0, c1, st) {
     stage = st % stages().length;
@@ -278,7 +279,7 @@
         footwork: () => actors.map(anim.footworkHint),
         onSync(state, steps) {
           // A snapshot can jump in either direction. Recover any matching
-          // stride before discarding old poses, ribbons and joint smoothing.
+          // stride before discarding the old poses.
           const hints = actors.map((actor, i) => {
             const step = steps?.[i];
             return actor.art?.restoreStep?.(actor, state.f[i], state, step) ?? step;
@@ -290,6 +291,10 @@
     }
     vs = { t: 0, c: [c0, c1] };
     go('vs'); AU().music('fight');
+    // Install lockstep first so input packets arriving during decode are kept.
+    const pair = new Set([CH[c0].id, CH[c1].id]);
+    for (const fighter of CH) if (!pair.has(fighter.id)) FF.cels.get(fighter.id).dispose();
+    if (actors.some(actor => !actor.art.ready)) prepareArt(pair, S);
   }
   function drain(silent, steps) {
     const ev = S.ev;
@@ -326,15 +331,12 @@
     if (net.conn) { try { net.conn.send({ t: 'bye' }); } catch (e) {} try { net.conn.close(); } catch (e) {} net.conn = null; }
     net.state = 'menu'; net.err = msg || ''; net.typed = ''; net.remotePick = -1;
   }
-  async function toTitle() {
+  function toTitle() {
     if (net.conn) leaveNet();
     if (mode === 'practice') mode = 'cpu';
     fx.reset();
     S = null; paused = false; go('title'); AU().music('menu');
-    if (!FF.cels.ready) {
-      await prepareArt();
-      startLoop();
-    }
+    if (!FF.cels.get('lineup').ready) prepareArt(['lineup']);
   }
 
   // ---------- drawing helpers ----------
@@ -355,13 +357,13 @@
       (function (i) { hotspot(x - w / 2, yy - h - 12, w, h + 24, function () { onPick(i); }, function () { if (onHover) onHover(i); }); })(i);
     }
   }
-  function previewActor(A, x, y, sc, face, an, hard) {
-    if (A.art && !A.art.ready) return;
-    const ps = A.art
-      ? A.art.pose({ ch: A.ch, st: an || 'idle', t: screen === 'result' ? result.t : tick }, { frame: tick })
-      : anim.sampleKeys(anim.A[an || 'idle'], tick + A.ch * 9);
-    if (ps.p) { ps.turn = 1; ps.spin = 0; ps.expr = an === 'win' ? 'w' : 'n'; ps.snap = false; }
-    anim.drawActor(ctx, A, { x: x, y: y, face: face, pose: ps, grounded: true, tick: tick, scale: sc * CH[A.ch].sc / 1.2, hard: hard });
+  function previewActor(A, x, y, sc, face, an) {
+    const pose = A.art.pose({ ch: A.ch, st: an || 'idle', t: screen === 'result' ? result.t : tick }, { frame: tick });
+    const opts = { x, y, face, pose, scale: sc * CH[A.ch].sc / 1.2 };
+    if (screen === 'select' || screen === 'title') {
+      opts.pose = { ...pose, clip: CH[A.ch].id + '_' + pose.clip };
+      FF.cels.get('lineup').draw(ctx, A, opts);
+    } else anim.drawActor(ctx, A, opts);
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
   const touching = () => !!(FF.touch && FF.touch.on); // on-screen pad showing: don't talk about keys
@@ -478,11 +480,11 @@
     sku: 'VANISH AND KICK FROM BEHIND',
     hon: 'SLIDE BACK AND SET A CUSHION TRAP',
     mag: 'ERUPT UNDER THEIR FEET',
-    wiz: 'DROP A TOILET FROM THE SKY',
+    wiz: 'OPEN A PORTAL NEXT TO THEM',
     hip: 'LAUNCH THEM WITH A BURP BUBBLE',
     bee: 'SEND TWO BEES TO CHASE THEM',
     bot: 'BOUNCE SHOTS BACK AT THEM',
-    pep: 'LEAP BACK AND LEAVE HOT CHILIES',
+    pep: 'LEAP BACK AND FIRE THREE PUFFS',
   };
   const signatureHelp = {
     rex: 'BEFORE THE STAMP, FART OR FWD + FART FOR 25 MORE',
@@ -490,6 +492,16 @@
     vip: 'LEAVE ROOM TO LAND. JAB AFTER THE HEEL HITS',
     kir: 'TAP FART ON THE WRIST FLASH TO BURST EARLY',
     tit: 'BEATS A BLOCK. THEY CAN JUMP OR JAB FIRST',
+    wiz: 'CAST AS THEY LAND. THE PORTAL FIRES LATE',
+    hip: 'CATCH THEIR JUMP. FOLLOW WITH RIVER RUSH',
+    bee: 'MOVE IN BEHIND THE TWO BEES',
+    bot: 'TIME IT BEFORE A SHOT ARRIVES. SUPERS WIN',
+    pep: 'USE IT UP CLOSE TO BREAK AWAY',
+    pin: 'THE BEAN SKIPS UNDER A HIGH SHOT',
+    bri: 'CHASE THE FIRST HIT TO CATCH THE RETURN',
+    sku: 'AT THE WALL YOU STAY IN FRONT',
+    hon: 'LURE THEM BACK OVER THE CUSHION',
+    mag: 'CATCH THEIR LANDING ON THE CRACK',
   };
   function moveRows(mv) {
     return [['FART', M[mv.sn].nm], ['FWD + FART', M[mv.ss].nm], ['DOWN + FART', M[mv.sd].nm],
@@ -519,6 +531,11 @@
     else { if (sel.lock[s]) { sel.lock[s] = false; net.conn.send({ t: 'unpick' }); } }
     AU().sfx('back');
   }
+  // Keep the eyes clear of both player tags, including hats, wings and tails.
+  const portraitOffset = {
+    wiz: [8,216], hip: [21,191], bee: [11,211], bot: [19,209], pep: [18,204],
+    pin: [15,211], bri: [6,208], sku: [20,184], hon: [18,202], mag: [19,184]
+  };
   const TILE = { x0: 430, y0: 114, w: 96, h: 96, gap: 12, cols: 4 };
   function tileRect(i) { return { x: TILE.x0 + (i % TILE.cols) * (TILE.w + TILE.gap), y: TILE.y0 + Math.floor(i / TILE.cols) * (TILE.h + TILE.gap) }; }
   function drawSelect() {
@@ -561,10 +578,10 @@
       const r = tileRect(i);
       ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, TILE.w, TILE.h); ctx.clip();
       const { id, sc } = CH[i];
-      const y = ['wiz', 'bri', 'pin', 'mag'].includes(id) ? 228 : 216;
+      const [offset, y] = portraitOffset[id] || [10,216];
       // Frame Viper's eyes above the second cursor in her low stance.
       const scale = id === 'vip' ? 1.12 : 1.2 / sc;
-      previewActor(tileActors[i], r.x + TILE.w / 2 - 10, r.y + y, scale, 1, 'idle');
+      previewActor(tileActors[i], r.x + TILE.w / 2 - offset, r.y + y, scale, 1, 'idle');
       ctx.restore();
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) {
@@ -594,18 +611,24 @@
     // names + move lists
     for (let s = 0; s < 2; s++) {
       const cx = s ? 1055 : 225, c = sel.cur[s];
-      txt(ctx, tags[s], cx, 138, 26, cols[s], 'center');
+      // On narrow screens the system buttons sit below the title.
+      const locked = touching() && sel.lock[s];
+      txt(ctx, locked ? 'READY!' : tags[s], cx, touching() ? 108 : 138, 26, locked ? GAS : cols[s], 'center');
       if (!shown[s]) { txt(ctx, mode === 'online' ? 'CHOOSING…' : 'WAITING…', cx, 400, 26, DIM, 'center'); continue; }
       if (c === CH.length) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
       const C = CH[c];
-      big(ctx, C.name, cx, 549, 2, BONE);
+      const fit = Math.min(1, 366 / FF.font.width(C.name, 2));
+      ctx.save();
+      ctx.translate(cx, 549); ctx.scale(fit, fit);
+      big(ctx, C.name, 0, 0, 2, BONE);
+      ctx.restore();
       txt(ctx, C.title, cx, 573, 18, GAS, 'center');
       const mv = C.mv, rows = moveRows(mv);
       for (let k = 0; k < rows.length; k++) {
         txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
         txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
-      if (sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
+      if (!touching() && sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
     }
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
@@ -652,33 +675,31 @@
     if (S.stop || actors[i].presentation || f.x === sim.XL || f.x === sim.XR) return;
     if (f.st !== 'dash' && !(f.st === 'atk' && !f.hm && Math.abs(f.vx) > 10)) return;
     const pose = actors[i].pose || anim.targetPose(f, S);
-    const opacity = actors[i].art ? .12 : .2;
+    const opacity = .12;
     for (let k = 2; k >= 1; k--) {
       anim.drawActor(mainCtx, ghosts[i], {
-        x: f.x - f.vx * k * 2.4, y: f.y, face: f.f, pose, grounded: !sim.airborne(f),
-        tick: S.frame, alpha: opacity * (3 - k), noRibbon: true, hard: true
+        x: f.x - f.vx * k * 2.4, y: f.y, face: f.f, pose, alpha: opacity * (3 - k)
       });
     }
   }
   // An ambush can show a fighter beside the target while the simulation
   // keeps the real position for collisions, pushback and recovery.
-  function drawBody(c, actor, f, pose, frame, shake = 0, hard = false) {
+  function drawBody(c, actor, f, pose, shake = 0) {
     const at = actor.presentation;
-    if (at?.hidden) return;
-    const hide = f.st === 'atk' && f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14;
+    if (at?.hidden || (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14)) return;
     // Keep the last get-up drawing connected to guard during wake-up immunity.
     const waking = f.inv > 0 && f.st === 'idle';
-    const fade = actor.art ? 1 - Math.min(f.inv, 5) * .07 : frame % 4 < 2 ? 0 : 1;
+    const fade = 1 - Math.min(f.inv, 5) * .07;
     anim.drawActor(c, actor, {
       x: (at?.x ?? f.x) + shake, y: at?.y ?? f.y, face: at?.face ?? f.f, pose,
-      grounded: !sim.airborne(f), tick: frame, hard, alpha: hide ? 0 : waking ? fade : undefined
+      alpha: waking ? fade : undefined
     });
-    if (!hide) actor.art?.foreground?.(c, actor, f);
+    actor.art.foreground?.(c, actor, f);
   }
   function drawFighter(i) {
     const f = S.f[i], actor = actors[i];
     const shudder = S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block');
-    drawBody(ctx, actor, f, actor.pose || anim.targetPose(f, S), tick, shudder ? (tick % 2 ? 3 : -3) : 0);
+    drawBody(ctx, actor, f, actor.pose || anim.targetPose(f, S), shudder ? (tick % 2 ? 3 : -3) : 0);
   }
   // Leave room for a fallen body at either wall. At very long range on a
   // phone, fit the combat plane between the pads. Keep the HUD at full size.
@@ -715,7 +736,7 @@
     fx.drawSuperBack(ctx, S, actors);
     ctx.restore();
     // Let a high jump cross the nameplates. Health and time stay on top.
-    fx.nameplates(ctx, S);
+    fx.nameplates(ctx, S, training);
     fx.drawBanner(ctx);
     if (training && !paused) trainingControls();
     if (!training && !paused && S.phase === 'fight' && !touching()) txt(ctx, 'P: PAUSE', 640, 114, 18, GREY, 'center');
@@ -945,7 +966,7 @@
   // Allow a tenth of a millisecond for quantized display timestamps. Keep
   // the fractional debt so a slightly early refresh never speeds up play.
   const CLOCK_TOLERANCE = 0.1;
-  let last = 0, acc = 0, nextFrame = null;
+  let last = 0, acc = 0;
   function logicTick() {
     tick++;
     pollPadNav();
@@ -956,9 +977,9 @@
   }
   let detailedFrame = false;
   function draw() {
-    const detailed = screen === 'title' || screen === 'select' || (screen === 'result'
-      ? result.w >= 0 && !!actors[result.w].art
-      : (screen === 'vs' || screen === 'fight') && actors.some(actor => actor.art));
+    if (startup) return drawStartup();
+    const detailed = screen === 'title' || screen === 'select' || screen === 'vs' ||
+      screen === 'fight' || (screen === 'result' && result.w >= 0);
     if (detailedFrame !== detailed) {
       detailedFrame = detailed;
       canvas.width = VW * (detailedFrame ? PX : 1);
@@ -983,7 +1004,8 @@
     if (!detailedFrame) arcadePalette();
   }
   function loop(now) {
-    nextFrame = requestAnimationFrame(loop);
+    requestAnimationFrame(loop);
+    if (startup) return;
     if (!last) last = now;
     let dt = now - last; last = now;
     if (dt > 250) dt = 250;
@@ -994,29 +1016,52 @@
     if (n > 0) draw();
   }
 
-  function startLoop() {
-    last = acc = 0;
-    pollPadNav(true); // A button held through loading is not a new menu press.
-    draw();
-    nextFrame = requestAnimationFrame(loop);
+  // Keep one animation loop. While the match art loads it draws no frames
+  // and advances no ticks. A peer leaving can return straight to the lobby.
+  let artRequest = null;
+  function cancelArt() {
+    const request = artRequest;
+    if (!request) return;
+    artRequest = startup = null;
+    if (request.retry) {
+      canvas.removeEventListener('pointerdown', request.retry);
+      request.retry();
+    }
+    for (const id of request.ids) FF.cels.get(id).dispose();
+    pollPadNav(true);
   }
-
-  async function prepareArt(ids) {
-    if (nextFrame != null) cancelAnimationFrame(nextFrame);
+  async function prepareArt(ids, match = null) {
+    cancelArt();
+    const request = artRequest = { ids, match };
+    last = acc = 0;
     hot = []; navQ = []; keys.clear(); resetInputs();
-    for (;;) {
+    let failedOnce = false;
+    while (request === artRequest) {
       startup = 'LOADING FIGHTERS...';
       drawStartup();
       try {
         await FF.cels.load(ids);
-        startup = null;
-        return;
       } catch (error) {
+        if (request !== artRequest) return;
         console.error('Could not prepare fighter art', error);
-        startup = 'FIGHTER ART COULD NOT LOAD. TAP TO RETRY.';
+        // A tab opened before a deploy may point to a retired atlas. Retry
+        // transient failures in place, then offer to refresh the game.
+        const reload = FF.hostedArt && failedOnce;
+        failedOnce = true;
+        startup = reload ? 'FIGHTER ART UNAVAILABLE. TAP TO RELOAD GAME.' : 'FIGHTER ART COULD NOT LOAD. TAP TO RETRY.';
         drawStartup();
-        await new Promise(resolve => canvas.addEventListener('pointerdown', resolve, { once: true }));
+        await new Promise(resolve => {
+          request.retry = resolve;
+          canvas.addEventListener('pointerdown', resolve, { once: true });
+        });
+        request.retry = null;
+        if (request !== artRequest) return;
+        if (reload) { location.reload(); return; }
+        continue;
       }
+      if (request !== artRequest) return;
+      artRequest = startup = null;
+      pollPadNav(true); // A button held through loading is not a new menu press.
     }
   }
 
@@ -1025,13 +1070,14 @@
     const h = (location.hash || '').replace('#', '').toUpperCase();
     // The instant practice link needs neither the title lineup nor the rest
     // of the roster. Prepare them only if this player returns to the menu.
-    await prepareArt(h === 'BEAN-STREET' ? ['rex', 'impact'] : undefined);
+    await prepareArt([h === 'BEAN-STREET' ? 'rex' : 'lineup', 'impact']);
     if (h === 'BEAN-STREET') train();
     else {
       if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
       AU().music('menu');
     }
-    startLoop();
+    draw();
+    requestAnimationFrame(loop);
   }
 
   // Art checks use isolated actors and state. Opening a contact sheet during
@@ -1081,7 +1127,7 @@
           const move = f.st === 'atk' ? M[f.mv] : null;
           fx.drawProjectiles(c, state, 0);
           actor.art?.jet?.(c, actor, f);
-          drawBody(c, actor, f, pose, n, 0, true);
+          drawBody(c, actor, f, pose);
           fx.drawProjectiles(c, state, 1);
           if (options.boxes) {
             c.lineWidth = 2;
