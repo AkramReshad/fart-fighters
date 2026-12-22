@@ -11,5 +11,8 @@
   "dependencies": {
     "peer": "^1.0.2"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": "^26.15.1"
+  }
 }
