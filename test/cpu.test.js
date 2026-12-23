@@ -223,10 +223,11 @@ const earlyBaitResponse = 117;
 const lateBaitResponse = 129;
 
 function baitExchange(cpuSide, responseTick, {
-  gap = 240, gas = 30, opponent = 'rex', response = B.K, random = () => 0.10,
+  gap = 240, gas = 30, cpuId = 'rex', opponent = 'rex', response = B.K, random = () => 0.10,
 } = {}) {
+  const cpuIndex = CH.findIndex(fighter => fighter.id === cpuId);
   const fighterId = CH.findIndex(fighter => fighter.id === opponent);
-  const match = newMatch(cpuSide ? fighterId : 0, cpuSide ? 0 : fighterId, 0);
+  const match = newMatch(cpuSide ? fighterId : cpuIndex, cpuSide ? cpuIndex : fighterId, 0);
   match.phase = 'fight';
   const cpu = match.f[cpuSide], player = match.f[1 - cpuSide];
   cpu.mt = gas;
@@ -442,5 +443,33 @@ test('a CPU defender commits to one read of Titan’s hands or Viper’s landing
       if (id === 'tit') assert.equal(match.f[1].st, correct ? 'jump' : 'grabbed');
       else assert.equal(match.f[1].st, correct ? 'block' : 'hit');
     }
+  }
+});
+
+test('Normal Gasdini baits repeated kicks beyond kick reach without crashing on a projectile side special', () => {
+  const run = baitExchange(1, earlyBaitResponse, { cpuId: 'wiz', gap: 246.5, gas: 60 });
+  assert.equal(run.inputs[130], 0);
+  assert.equal(run.punishTick, undefined);
+  assert.deepEqual(run.contacts, []);
+});
+
+test('Normal Viper and Titan crouch-guard repeated sweeps and punish blocked sweep recovery', () => {
+  for (const [oppId, cpuId, gap] of [['rex', 'vip', 150], ['vip', 'tit', 135]]) {
+    const match = newMatch(CH.findIndex(c => c.id === oppId), CH.findIndex(c => c.id === cpuId), 0);
+    match.phase = 'fight';
+    match.f[0].x = 400;
+    match.f[1].x = 400 + gap;
+    // 0.7 is above the single-sweep 0.5 guard chance, below the repeated-sweep 0.85 chance
+    const decide = create(1, () => 0.7);
+    let blocked = false;
+    for (let t = 0; t < 140; t++) {
+      const p1 = t % 35 < 2 ? B.D | B.K : B.D;
+      const p2 = decide(match, 1);
+      step(match, p1, p2);
+      if (match.ev.some(e => e.k === 'hit' && e.blk)) blocked = true;
+      if (blocked && match.f[0].hp < 100) break;
+    }
+    assert.ok(blocked, `${cpuId} should crouch-guard repeated sweeps from ${oppId}`);
+    assert.ok(match.f[0].hp < 100, `${cpuId} should punish blocked ${oppId} sweep recovery`);
   }
 });
