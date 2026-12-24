@@ -46,6 +46,10 @@
     [0, 'dash', 1], [2, 'dash', 2], [4, 'dash', 3], [7, 'dash', 4],
     [10, 'dash', 5], [12, 'dash', 6], [15, 'idle', 1]
   ]);
+  const backdash = sequence([
+    [0, 'crouch', 1], [2, 'jump', 2, 0, 14], [5, 'jump', 3, 0, 18],
+    [8, 'jump', 5], [11, 'stop', 3], [14, 'stop', 2], [17, 'idle', 1]
+  ]);
   const land = sequence([[0, 'jump', 5], [2, 'jump', 6], [5, 'idle', 1]]);
   const brakes = [[0, 'idle', 1], [16, 'stop', 3], [23, 'stop', 4], [37, 'stop', 2]];
   const highBlock = sequence([[0, 'block', 2], [4, 'block', 1], [8, 'block', 3], [13, 'idle', 1]]);
@@ -514,6 +518,7 @@
       }
     }
     if (f.st === 'dash') return dash(f.t);
+    if (f.st === 'backdash') return backdash(f.t);
     if (f.st === 'jump') return jumpPose(f);
     if (f.st === 'crouch') return motion?.heldLow ? cel('crouch', 3) : crouch(f.t);
     if (f.st === 'block') return (f.cr ? lowBlock : highBlock)(f.t);

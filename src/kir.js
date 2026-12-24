@@ -33,6 +33,10 @@
   const crouch = sheet('crouch', [[0, 1], [2, 2], [5, 3], [10, 4]]);
   const rise = sequence([[0, 'crouch', 3], [1, 'crouch', 6], [3, 'crouch', 1], [5, 'jab', 1]]);
   const dash = sheet('dash', [[0, 1], [2, 2], [4, 3], [6, 4], [8, 5], [12, 6]]);
+  const backdash = sequence([
+    [0, 'crouch', 1], [2, 'jump', 2, 0, 14], [5, 'jump', 3, 0, 18],
+    [8, 'jump', 6], [11, 'crouch', 6], [14, 'crouch', 1], [17, 'jab', 1]
+  ]);
   const land = sequence([[0, 'jump', 6], [2, 'crouch', 6], [4, 'crouch', 1], [6, 'jab', 1]]);
   const turn = sheet('turn', [[0, -2], [1, -3], [3, -4], [4, -5], [6, -6]]);
   const lowPunch = sequence([
@@ -338,6 +342,7 @@
         return motion.stalled ? settle(motion) : walking.walk(motion.travel ?? walkDistance(f));
       case 'crouch': return crouch(motion.fromLow ? f.t + 5 : f.t);
       case 'dash': return dash(f.t);
+      case 'backdash': return backdash(f.t);
       case 'jump': return leap(f, motion.rocket);
       case 'block': return (f.cr ? lowBlock : block)(f.t);
       case 'hit': {

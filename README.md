@@ -13,7 +13,7 @@ Choose **Training**, then pick your fighter and a partner. You start on the left
 
 Press **C** to spar with the CPU, **Q** to fill the gas meter, **R** to reset the same pair, and **P** for moves. On phones, tap the controls under the health bars.
 
-Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Rex can also use forward + Kick for an overhead, double-tap away to backdash, and press Punch + Kick together to grab. Anyone can press Punch + Kick to escape Rex’s grab. Jump or jab before Titan catches you.
+Try Punch, Punch, Kick as each hit connects. Hold down and kick for a sweep. Double-tap away to backdash. Rex can also use forward + Kick for an overhead and press Punch + Kick together to grab. Anyone can press Punch + Kick to escape Rex’s grab. Jump or jab before Titan catches you.
 
 | | Keys | Or |
 |---|---|---|

@@ -121,3 +121,30 @@ test('a jab can interrupt the overhead wind-up', () => {
   assert.ok(rex.hp < 100);
   assert.equal(other.hp, 100);
 });
+
+test('every fighter can backdash in both facing directions and recover cleanly', () => {
+  for (let ch = 0; ch < CH.length; ch++) {
+    for (const side of [0, 1]) {
+      const state = newMatch(side ? 0 : ch, side ? ch : 0, 0);
+      state.phase = 'fight';
+      const f = state.f[side], other = state.f[1 - side];
+      const away = side ? B.R : B.L;
+      const startX = f.x;
+      const push = (inp) => {
+        state.ev.length = 0;
+        step(state, side ? 0 : inp, side ? inp : 0);
+      };
+      push(away);
+      push(0);
+      push(away);
+      assert.equal(f.st, 'backdash', `${CH[ch].id} side ${side} did not enter backdash`);
+      assert.ok(state.ev.some(e => e.k === 'dash' && e.d === -f.f), `${CH[ch].id} missing dash event`);
+      for (let t = 0; t < 18; t++) push(0);
+      assert.equal(f.st, 'backdash', `${CH[ch].id} ended backdash early`);
+      assert.ok((f.x - startX) * -f.f > 50, `${CH[ch].id} did not travel away during backdash`);
+      push(0);
+      assert.equal(f.st, 'idle', `${CH[ch].id} did not return to idle after backdash`);
+      assert.equal(other.hp, 100);
+    }
+  }
+});

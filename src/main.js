@@ -451,7 +451,7 @@
       ['SUPER FART', 'METER FULL AND FLASHING? HIT SUPER FOR THE BIG ONE.'],
       ['BLOCK', 'HOLD AWAY FROM THE OTHER FIGHTER. DOWN + AWAY STOPS SWEEPS.'],
       ['COMBO', 'PUNCH, PUNCH, KICK KNOCKS THEM FLAT.'],
-      ['DASH / REX BACKDASH', 'DOUBLE-TAP FORWARD TO DASH. REX DOUBLE-TAPS AWAY TO EVADE.'],
+      ['DASH / BACKDASH', 'DOUBLE-TAP FORWARD TO DASH, OR DOUBLE-TAP AWAY TO EVADE.'],
       ['REX THROW / ESCAPE', 'PUNCH + KICK TO GRAB OR ESCAPE REX. JUMP TO DODGE TITAN.'],
       ['REX OVERHEAD', 'FORWARD + KICK BEATS LOW GUARD. STAND TO BLOCK.'],
       ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
@@ -673,7 +673,7 @@
     // Clear the afterimages on contact. Knockback and hit stop can leave
     // velocity high even though the strike has already connected.
     if (S.stop || actors[i].presentation || f.x === sim.XL || f.x === sim.XR) return;
-    if (f.st !== 'dash' && !(f.st === 'atk' && !f.hm && Math.abs(f.vx) > 10)) return;
+    if (f.st !== 'dash' && !(f.st === 'backdash' && Math.abs(f.vx) > 6) && !(f.st === 'atk' && !f.hm && Math.abs(f.vx) > 10)) return;
     const pose = actors[i].pose || anim.targetPose(f, S);
     const opacity = .12;
     for (let k = 2; k >= 1; k--) {

@@ -160,7 +160,7 @@
       footwork: [tap(toward, 22, 54), tap(away, 94, 54), tap(toward, 148, 15),
         tap(away, 163, 15), tap(toward, 196, 26), tap('F', 222)],
       crossover: [tap('W'), tap(toward, 0, 68), tap('S', 80, 20), tap(away, 100, 22)],
-      dash: [tap(toward, 0, 2), tap(toward, 5, 2)], jump: [tap('W')], crouch: [tap('S', 0, 48)],
+      dash: [tap(toward, 0, 2), tap(toward, 5, 2)], backdash: [tap(away, 0, 2), tap(away, 5, 2)], jump: [tap('W')], crouch: [tap('S', 0, 48)],
       basics: [tap('F', 60, 6), tap('G', 100, 6)], chain: [tap('F', 60, 6), tap('G', 66, 6)],
       combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
       jab: [tap('F')], jab2: [tap('F'), tap('F', 6)], kick: [tap('G')],
@@ -177,7 +177,6 @@
     if (fighter.id === 'rex') {
       actions.set('rex_overhead', [tap(toward + 'G')]);
       actions.set('rex_throw', [tap('FG')]);
-      actions.set('backdash', [tap(away, 0, 2), tap(away, 5, 2)]);
     }
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
     const inputs = actions.get(slot);
@@ -368,9 +367,9 @@
         frames.some((n, i) => !Number.isInteger(n) || n < 0 || n > 300 || (i && n <= frames[i-1]))) {
       throw Error('Expected up to 20 moves and up to 12 ascending ticks from 0 to 300.');
     }
-    const allowed = new Set(['idle','walk','crouch','jump','dash','jab','jab2','kick','cp','sweep','jp','jk',
+    const allowed = new Set(['idle','walk','crouch','jump','dash','backdash','jab','jab2','kick','cp','sweep','jp','jk',
       'hit','airhit','ko','down','getup','block','win','dud', ...Object.values(fighter.mv)]);
-    if (fighter.id === 'rex') for (const id of ['rex_overhead','rex_throw','backdash']) allowed.add(id);
+    if (fighter.id === 'rex') for (const id of ['rex_overhead','rex_throw']) allowed.add(id);
     if (fighter.id === 'gas') allowed.add('gas_riposte');
     if (fighter.id === 'tit') allowed.add('tit_toss');
     const rows = moves.map(name => {

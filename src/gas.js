@@ -15,6 +15,10 @@
   const turn = sheet('turn', [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]]);
   const crescent = sheet('crescent', [[6,1],[8,2],[9,3],[15,4],[19,5],[24,6],[28,1]]);
   const dash = sheet('dash', [[0,1],[2,2],[4,3],[7,4,0,-8],[10,5],[13,6]]);
+  const backdash = sequence([
+    [0, 'crouch', 1], [2, 'leap', 2, 0, 14], [5, 'leap', 3, 0, 18],
+    [8, 'dash', 5], [11, 'dash', 6], [14, 'defense', 1], [17, 'idle', 1]
+  ]);
   const leap = sheet('leap', [[0,1],[2,2],[4,3]]);
   const tuck = sheet('tuck', [[8,1],[12,2],[16,3],[26,4],[36,5],[44,6]]);
   const crouch = sheet('crouch', [[0,3],[11,4],[19,5],[27,4],[31,3],[38,6]]);
@@ -198,6 +202,7 @@
       case 'atk': return attack(f, state, motion);
       case 'jump': return airborne(t);
       case 'dash': return dash(t);
+      case 'backdash': return backdash(t);
       case 'block': return f.cr ? cover(t) : parry(t);
       case 'grabbed': return state.grab?.dir ? carried(t) : cel('defense', 5, state.grab?.until - state.frame > 4 ? 5 : 12);
       case 'hit': {

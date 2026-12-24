@@ -31,6 +31,10 @@
   ]);
   const land = sequence([[0, 'jump', 6], [2, 'jump', 1], [4, 'crouch', 4], [6, 'crouch', 2]]);
   const dash = sheet('dash', [[0, 1], [2, 2], [4, 3], [7, 4], [10, 5], [13, 6]]);
+  const backdash = sequence([
+    [0, 'crouch', 2], [2, 'jump', 2, 0, 10], [5, 'jump', 3, 0, 12],
+    [8, 'jump', 6], [11, 'crouch', 4], [14, 'crouch', 2], [17, 'idle', 1]
+  ]);
   const highCover = sheet('block', [[0, 2], [4, 1], [8, 3]]);
   const lowCover = sheet('block', [[0, 5], [4, 4], [8, 6]]);
   const highHit = sheet('hurt', [[0, 2], [3, 1], [8, 3]]);
@@ -279,6 +283,7 @@
       }
       case 'win': return celebrate(f.t);
       case 'block': return (f.cr ? lowCover : highCover)(f.t);
+      case 'backdash': return backdash(f.t);
       case 'dash': {
         const p = dash(f.t);
         if (motion.start == null) return p;

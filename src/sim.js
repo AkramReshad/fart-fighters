@@ -8,7 +8,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 9;
+  const VERSION = 10;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -747,7 +747,7 @@
         const dn = !!(inp & B.D);
         if (tryAttack(S, f, i, dn)) { f.vx = 0; break; }
         const nf = f.f > 0 ? B.R : B.L, nb = f.f > 0 ? B.L : B.R;
-        if (f.de & nb && C.id === 'rex' && !dn && !(inp & B.U)) {
+        if (f.de & nb && !dn && !(inp & B.U)) {
           if (f.backTap === nb && S.frame - f.backTapFrame <= DASH_TAP_FRAMES) {
             f.st = 'backdash'; f.t = 0; f.vx = -f.f * 18; f.backTap = 0; f.lt = 99;
             S.ev.push({ k: 'dash', x: f.x, y: GY, d: -f.f });
