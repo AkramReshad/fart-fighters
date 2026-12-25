@@ -10997,7 +10997,12 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       const r = tileRect(i);
       ctx.fillStyle = INK; ctx.fillRect(r.x - 3, r.y - 3, TILE.w + 6, TILE.h + 6);
       ctx.fillStyle = '#332255'; ctx.fillRect(r.x, r.y, TILE.w, TILE.h); ctx.fillStyle = '#221133'; ctx.fillRect(r.x, r.y + 60, TILE.w, TILE.h - 60);
-      (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
+      (function (i) {
+        hotspot(r.x, r.y, TILE.w, TILE.h, function () {
+          const s = selWho();
+          if (!sel.lock[s] && sel.cur[s] !== i) { sel.cur[s] = i; AU().sfx('select'); }
+        });
+      })(i);
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) shadow(s ? 1055 : 225, 466, 80);
     // all the fighters, on the sprite layer
@@ -11061,12 +11066,25 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
     hint(hints.join('    '), 708);
-    if (!online() && sel.lock[0] && !sel.lock[1]) txt(ctx, mode === 'practice' ? 'PICK A PARTNER' : 'NOW PICK YOUR OPPONENT', 640, 582, 26, GAS, 'center');
-    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 582, 26, GAS, 'center');
-    const pick = CH[sel.cur[selWho()]];
+    const activeSide = selWho();
+    if (!sel.lock[0] || !sel.lock[1]) {
+      const rx = 540, ry = 549, rw = 201, rh = 48;
+      if (!sel.lock[activeSide]) {
+        ctx.fillStyle = INK; ctx.fillRect(rx - 3, ry - 3, rw + 6, rh + 6);
+        ctx.fillStyle = GAS; ctx.fillRect(rx, ry, rw, rh);
+        ctx.fillStyle = '#eeffaa'; ctx.fillRect(rx, ry, rw, 3);
+        txt(ctx, 'READY', 640, ry + 34, 26, INK, 'center', null);
+        hotspot(rx, ry - 6, rw, rh + 12, function () { if (screen === 'select' && !sel.lock[activeSide] && (!online() || net.conn)) selLock(activeSide); });
+      } else if (online()) {
+        panel(rx, ry, rw, rh); frame(rx, ry, rw, rh, DIM);
+        txt(ctx, 'CANCEL', 640, ry + 34, 26, BONE, 'center');
+        hotspot(rx, ry - 6, rw, rh + 12, function () { if (screen === 'select' && sel.lock[activeSide] && net.conn) selBack(activeSide); });
+      }
+    }
+    const pick = CH[sel.cur[activeSide]];
     if (pick) {
-      txt(ctx, M[pick.mv.sb].nm + ' / ' + M[pick.mv.sb].cost + ' GAS', 640, 618, 18, GAS, 'center');
-      txt(ctx, signatureTips[pick.id], 640, 644, 18, BONE, 'center');
+      txt(ctx, M[pick.mv.sb].nm + ' / ' + M[pick.mv.sb].cost + ' GAS', 640, 627, 18, GAS, 'center');
+      txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
     }
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {

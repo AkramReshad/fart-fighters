@@ -84,14 +84,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await tapGame(p, 640, 395);
     check((await st(p)).screen === 'select', 'tap VS CPU opens character select');
     await shot(p, tag + '_select');
-    // lock in fighter 0, then BACK un-locks it (no other tap target for that), then fighter 1, then CPU opponent 2
+    // tap fighters to preview without locking, then tap READY to lock in, BACK to unlock, then pick fighter 1 vs CPU fighter 2
     const tile = (i) => [430 + (i % 4) * 108 + 48, 114 + Math.floor(i / 4) * 108 + 48];
+    const ready = [640, 573];
+    await tapGame(p, ...tile(3));
     await tapGame(p, ...tile(0));
+    await tapGame(p, ...ready);
     check(await p.locator('#tc-pause').isVisible(), 'BACK button visible on select');
     await tapEl(p, '#tc-pause');
     await tapGame(p, ...tile(1));
+    await tapGame(p, ...ready);
     await shot(p, tag + '_select_opponent');
     await tapGame(p, ...tile(2));
+    await tapGame(p, ...ready);
     await p.waitForFunction(() => FF.game.screen === 'vs', null, { timeout: 3000 });
     check(await p.evaluate(() => FF.game.S.f[0].ch === 1 && FF.game.S.f[1].ch === 2), 'BACK undid the first pick; picked fighter 1 vs CPU fighter 2 by tapping');
     await p.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 12000 });
@@ -195,9 +200,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await Bp.waitForFunction(() => FF.game.screen === 'select', null, { timeout: 10000 });
     check(true, 'room ' + code + ' joined by keypad; both phones on character select');
     await A.waitForTimeout(800);
-    await tapGame(A, 478, 162); await tapGame(Bp, 586, 270);
+    await tapGame(A, 478, 162); await tapGame(A, 640, 573);
+    await tapGame(A, 640, 573); // CANCEL unlocks before opponent locks in
+    await tapGame(A, 586, 162); await tapGame(A, 640, 573);
+    await tapGame(Bp, 586, 270); await tapGame(Bp, 640, 573);
     await A.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 15000 });
     await Bp.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 15000 });
+    check(await A.evaluate(() => FF.game.S.f[0].ch === 1), 'online CANCEL unlocked host pick and switched to fighter 1');
     const R = await Bp.evaluate(() => FF.touch.rects);
     await touches(Bp, 'touchStart', [{ id: 1, x: R.dc.x, y: R.dc.y + R.dc.r * 0.7 }, { id: 2, ...R.btn[0] }]);
     await A.waitForFunction((b) => (FF.game.S.f[1].in & b) === b, B.D | B.P, { timeout: 3000 }).then(() => check(true, 'joiner\'s touch down+PUNCH reached the host through lockstep'), () => check(false, 'joiner\'s touch input reached the host'));
