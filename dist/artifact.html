@@ -106,7 +106,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 10;
+  const VERSION = 11;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -365,11 +365,8 @@
   M.wiz_sd = { nm: 'HEX CLOUD', cost: 25, sp: 1, dur: 40,
     spawn: [{ t: 12, k: 'hex', x: 16, y: 80, vx: 5, vy: -9 }],
     ev: [{ t: 12, k: 'fart', sz: 2, w: 'WHIFF!' }] };
-  M.wiz_sb = { nm: 'ROYAL FLUSH', cost: 30, sp: 1, dur: 50,
-    aim(S, f, o, t, i) {
-      // Mark one spot. A walk through the portal beats the delayed jet.
-      if (t === 16) addProj(S, i, 'portal', o.x - f.f * 83, GY - 142, f.f, 0);
-    } };
+  M.wiz_sb = { nm: 'ROYAL FLUSH', cost: 30, sp: 1, dur: 42,
+    spawn: [{ t: 6, k: 'portal', x: 104, y: 102, vx: 1 }] };
   M.wiz_sx = { nm: 'SMELL STORM', cost: 100, sup: 1, dur: 98,
     origin: { x: 8, y: 74 }, spawn: [{ t: 24, k: 'squall', x: 8, y: 74, vx: 0 }],
     ev: [{ t: 24, k: 'fart', sz: 5, w: 'ABRA-KA-POOT!' }] };
@@ -604,8 +601,8 @@
     spell: { w: 66, h: 62, life: 120, d: 10, st: 20, kb: 8, hits: 1, hs: 6 },
     fork: { w: 46, h: 31, life: 95, d: 5, st: 16, kb: 5, hits: 1, hs: 4 },
     hex: { w: 122, h: 118, life: 96, d: 11, st: 18, kb: 7, hits: 1, hs: 6, la: -12 },
-    portal: { w: 0, h: 0, life: 40, d: 0, hits: 0, nocl: 1 },
-    flush: { w: 106, h: 115, life: 9, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
+    portal: { w: 80, h: 240, life: 36, fire: 24, d: 0, hits: 0, nocl: 1, counter: { d: 8, st: 14, kb: 17, hs: 6 } },
+    flush: { w: 106, h: 115, life: 36, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
     squall: { w: 0, h: 208, life: 49, d: 7, st: 18, kb: 8, hits: 5, cdm: 8, hs: 5, nocl: 1, eat: 1, sup: 1 },
     belch: { w: 70, h: 70, life: 105, d: 10, st: 21, kb: 10, hits: 1, hs: 7 },
     mud: { linger: 1, w: 320, h: 96, life: 9, d: 13, st: 20, kb: 7, hits: 1, hs: 9, la: -14, nocl: 1, lv: 'l' },
@@ -1212,6 +1209,18 @@
     hitF(S, p.o, { ...d, sp: 1 }, { dir, x: x - dx, y: y - dy, proj: 1 });
   }
 
+  function reflectProjectiles(S, p) {
+    for (const q of S.pr) {
+      if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
+      if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
+      // Reflection changes who scores the hit. Keep the original emitter
+      // for the projectile artwork, including after a network restore.
+      if (q.source === undefined) q.source = q.o;
+      q.vx *= -1; q.o = p.o; q.cd = 0;
+      S.ev.push({ k: 'armor', i: p.o, x: q.x, y: q.y });
+    }
+  }
+
   function stepProjectiles(S) {
     const pr = S.pr;
     for (let n = 0; n < pr.length; n++) {
@@ -1233,8 +1242,9 @@
         if (p.t === 14) { p.vx *= .4; p.vy = 0; }
         if (p.t === 41) p.vy = 3.5;
       } else if (p.k === 'portal') {
-        if (p.t === 32) {
-          addProj(S, p.o, 'flush', p.x + p.vx * 72, p.y, p.vx * 15, 0);
+        if (p.t < d.fire) reflectProjectiles(S, p);
+        if (p.t === d.fire) {
+          addProj(S, p.o, 'flush', p.x + p.vx * 48, p.y, p.vx * 16, 0);
           S.ev.push({ k: 'fart', i: p.o, x: p.x + p.vx * 28, y: p.y, sz: 3, w: 'FLUSH!', at: 1 });
         }
         continue;
@@ -1261,15 +1271,7 @@
           p.vy += (aim(def.y - 118 - p.y) - p.vy) * .18;
         }
       } else if (p.k === 'mirror') {
-        for (const q of pr) {
-          if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
-          if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
-          // Reflection changes who scores the hit. Keep the original emitter
-          // for the projectile artwork, including after a network restore.
-          if (q.source === undefined) q.source = q.o;
-          q.vx *= -1; q.o = p.o; q.cd = 0;
-          S.ev.push({ k: 'armor', i: p.o, x: q.x, y: q.y });
-        }
+        reflectProjectiles(S, p);
       } else if (p.k === 'pad' && p.t < 17) {
         continue; // Let the planter slide clear before the cushion arms.
       } else if (p.k === 'vent' || p.k === 'roar') {
@@ -1492,7 +1494,7 @@
     M[a.mv]?.aim?.(S, a, b, a.t - 1, 0);
     M[b.mv]?.aim?.(S, b, a, b.t - 1, 1);
     // melee hits (resolved simultaneously so trades are fair)
-    const pend = [], dispersals = [], ignitions = [];
+    const pend = [], dispersals = [], ignitions = [], portalCounters = [];
     for (let i = 0; i < 2; i++) {
       const f = S.f[i], o = S.f[1 - i];
       if (f.st !== 'atk') continue;
@@ -1504,6 +1506,14 @@
         if (m.cloud === 'disperse') dispersals.push({ box, dir: f.f });
         else if (m.cloud === 'ignite') ignitions.push({ box, i });
         if (f.hm & (1 << k)) continue;
+        if (S.phase === 'fight' && !m.sup && !f.inv) {
+          const gate = S.pr.find(p => p.k === 'portal' && p.o === 1 - i && p.life > 0 && p.t < PK.portal.fire && overlap(box, projectileBox(p)));
+          if (gate) {
+            f.hm |= 1 << k;
+            portalCounters.push([gate, i]);
+            continue;
+          }
+        }
         const hu = hurt(o);
         if (overlap(box, hu)) {
           const hh = (m.sp || m.sup) ? Object.assign({ sp: m.sp, sup: m.sup }, h) : h;
@@ -1518,6 +1528,15 @@
       const q = pend[n], f = S.f[q[0]];
       const r = hitF(S, q[0], q[1], q[2]);
       if (r) { f.hm |= 1 << q[3]; f.hc = r; }
+    }
+    for (const [gate, victim] of portalCounters) {
+      if (gate.life <= 0) continue;
+      const dir = gate.vx || (S.f[victim].x >= gate.x ? 1 : -1);
+      const { d, st, kb, hs } = PK.portal.counter;
+      hitF(S, gate.o, { d, st, kb, hs, lv: 'm', sp: 1 }, { dir, x: gate.x, y: gate.y, proj: 1 });
+      S.ev.push({ k: 'armor', i: gate.o, x: gate.x, y: gate.y });
+      S.ev.push({ k: 'puff', x: gate.x, y: gate.y, sz: 2 });
+      gate.life = 0;
     }
     if (S.phase === 'fight') resolveClouds(S, dispersals, ignitions);
     stepProjectiles(S);
@@ -1857,7 +1876,8 @@
         return dist > 155 && dist < 360 && clampX(landing) === landing && !sim.airborne(o);
       }
       case 'kir': return dist > 172 && dist < 374;
-      case 'wiz': case 'mag': return dist > 235 && !sim.airborne(o) && o.st !== 'dash';
+      case 'wiz': return dist > 140 && dist < 520 && !sim.airborne(o);
+      case 'mag': return dist > 235 && !sim.airborne(o) && o.st !== 'dash';
       case 'hip': return dist > 155 && dist < 545;
       case 'bee': return dist > 205 && dist < 620;
       case 'bot': return false; // react to an incoming projectile
@@ -1931,7 +1951,7 @@
       threat = proj = true;
       if (kind.lv === 'l') low = true;
     }
-    if (reflect && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
+    if (reflect && (CH[f.ch].id === 'bot' || CH[f.ch].id === 'wiz') && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (o.st === 'atk' && o.mv !== 'tit_sb' && o.mv !== 'gas_sb' && !proj && f.mt >= 30 && CH[f.ch].id === 'gas') {
       const m = M[o.mv], wait = m.hit?.[0].a[0] - o.t - 1;
       if (m.hit?.[0].lv !== 'l' && !m.sup && !m.armor && wait >= 4 && wait <= 8 && dist < 201 && r() < react) return away | B.S;
@@ -2180,7 +2200,7 @@
 // Every effects plate has three rows of four. The first is a vent stream
 // drawn from left to right, then two rows of fighter-specific props or gas.
 (function () {
-  const { GY, M } = FF.sim;
+  const { GY, M, PK } = FF.sim;
   const age = FF.cels.projectileAge;
   const quarter = Math.PI / 2;
   function sprite(c, art, n, x, y, width, stretch = 1, angle = 0) {
@@ -2274,19 +2294,25 @@
 
   function spellGate(c, p, art, owner) {
     const t = age(p), d = p.vx;
-    const size = Math.min(1, t / 6, p.life / 5);
-    if (owner?.mv === 'wiz_sb' && t < 18) {
-      const fromX = owner.x + d * (owner.t < 22 || owner.t >= 31 ? 122 : 147);
-      const fromY = owner.y - (owner.t < 22 || owner.t >= 31 ? 245 : 183);
-      c.save(); c.globalAlpha *= Math.min(1, (18 - t) / 8);
-      line(c, '#6820ba', 10, fromX, fromY, p.x, p.y);
-      line(c, '#ffd9ff', 4, fromX, fromY, p.x, p.y);
+    const size = Math.min(1, t / 4, p.life / 5);
+    if (owner?.mv === 'wiz_sb' && t < 16) {
+      const high = owner.t < 12 || owner.t >= 24;
+      const fromX = owner.x + d * (high ? 122 : 147);
+      const fromY = owner.y - (high ? 245 : 183);
+      c.save(); c.globalAlpha *= Math.min(1, (16 - t) / 7);
+      line(c, '#6820ba', 8, fromX, fromY, p.x, p.y);
+      line(c, '#ffd9ff', 3, fromX, fromY, p.x, p.y);
       hoop(c, fromX, fromY, 18, 18, '#be6aff', 6);
       c.restore();
     }
-    const n = t < 10 ? 5 : t < 18 ? 6 : t < 28 ? 7 : 8;
-    sprite(c, art, n, p.x, p.y, d * 151 * size, .97 + Math.sin(t * .45) * .028);
-    if (t >= 30) sprite(c, art, 1 + Math.min(3, t - 30), p.x + d * 48, p.y + 8, d * 174 * size);
+    const n = t < 5 ? 5 : t < 11 ? 6 : t < 18 ? 7 : 8;
+    sprite(c, art, n, p.x, p.y, d * 158 * size, .97 + Math.sin(t * .45) * .028);
+    if (p.t < PK.portal.fire) {
+      c.save(); c.globalAlpha *= (.42 + Math.sin(t * .6) * .18) * size;
+      hoop(c, p.x, p.y, 60 * size, 108 * size, '#ffd9ff', 3);
+      c.restore();
+    }
+    if (t >= PK.portal.fire - 1) sprite(c, art, 1 + Math.min(3, t - (PK.portal.fire - 1)), p.x + d * 48, p.y + 8, d * 174 * size);
   }
 
   function flight(c, p, art) {
@@ -6215,7 +6241,7 @@ FF.wizFrames.src = "data:image/webp;base64,UklGRi6GHABXRUJQVlA4WAoAAAAQAAAAzw0A3
       wiz_sn: sheet('fire', [[0,1],[4,2],[8,3],[11,5],[15,4],[20,5],[24,3],[30,2],[36,1]]),
       wiz_ss: sheet('fire', [[0,1],[3,2],[7,3],[11,4],[15,5],[19,6],[26,4],[30,5],[34,3],[39,2],[44,1]]),
       wiz_sd: sheet('fire', [[0,1],[3,2],[6,3],[9,5],[12,7],[18,8],[22,7],[26,3],[32,2],[36,1]]),
-      wiz_sb: sheet('drive', [[0,1],[3,2],[6,3],[9,4],[11,5],[14,6],[16,7],[22,8],[31,7],[36,9],[40,10],[44,11],[48,12]]),
+      wiz_sb: sheet('drive', [[0,2],[2,4],[4,5],[6,6],[8,7],[12,8],[24,7],[29,9],[33,10],[37,11],[40,12]]),
       wiz_sx: sheet('fire', [[0,4],[6,5],[13,9],[19,5],[24,10],[33,4],[38,10],[50,4],[55,10],[65,4],[70,10],[75,5],[80,3],[85,2],[90,12]])
     }
   });
@@ -10921,7 +10947,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     sku: 'VANISH AND KICK FROM BEHIND',
     hon: 'SLIDE BACK AND SET A CUSHION TRAP',
     mag: 'ERUPT UNDER THEIR FEET',
-    wiz: 'OPEN A PORTAL NEXT TO THEM',
+    wiz: 'SHIELD IN FRONT, THEN BLAST',
     hip: 'LAUNCH THEM WITH A BURP BUBBLE',
     bee: 'SEND TWO BEES TO CHASE THEM',
     bot: 'BOUNCE SHOTS BACK AT THEM',
@@ -10933,7 +10959,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     vip: 'LEAVE ROOM TO LAND. JAB AFTER THE HEEL HITS',
     kir: 'TAP FART ON THE WRIST FLASH TO BURST EARLY',
     tit: 'BEATS A BLOCK. THEY CAN JUMP OR JAB FIRST',
-    wiz: 'CAST AS THEY LAND. THE PORTAL FIRES LATE',
+    wiz: 'REFLECTS SHOTS AND COUNTERS PUNCHES BEFORE IT FIRES',
     hip: 'CATCH THEIR JUMP. FOLLOW WITH RIVER RUSH',
     bee: 'MOVE IN BEHIND THE TWO BEES',
     bot: 'TIME IT BEFORE A SHOT ARRIVES. SUPERS WIN',

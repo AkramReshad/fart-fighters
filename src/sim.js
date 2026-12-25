@@ -8,7 +8,7 @@
   const DOWN_FRAMES = 34, GETUP_FRAMES = 18, WAKE_INV = 5;
   const DASH_TAP_FRAMES = 13, DASH_DRAG = 0.86;
   const INTRO_FRAMES = 96, ATTACK_BUFFER_FRAMES = 9;
-  const VERSION = 10;
+  const VERSION = 11;
   const CLOUD_FUSE_TICKS = 30;
   const THROW_BUTTONS = B.P | B.K, THROW_ESCAPE_FRAMES = 7;
   const BACKDASH_TRAVEL = 8, BACKDASH_FRAMES = 19, BACKDASH_THROW_IMMUNITY = 5;
@@ -267,11 +267,8 @@
   M.wiz_sd = { nm: 'HEX CLOUD', cost: 25, sp: 1, dur: 40,
     spawn: [{ t: 12, k: 'hex', x: 16, y: 80, vx: 5, vy: -9 }],
     ev: [{ t: 12, k: 'fart', sz: 2, w: 'WHIFF!' }] };
-  M.wiz_sb = { nm: 'ROYAL FLUSH', cost: 30, sp: 1, dur: 50,
-    aim(S, f, o, t, i) {
-      // Mark one spot. A walk through the portal beats the delayed jet.
-      if (t === 16) addProj(S, i, 'portal', o.x - f.f * 83, GY - 142, f.f, 0);
-    } };
+  M.wiz_sb = { nm: 'ROYAL FLUSH', cost: 30, sp: 1, dur: 42,
+    spawn: [{ t: 6, k: 'portal', x: 104, y: 102, vx: 1 }] };
   M.wiz_sx = { nm: 'SMELL STORM', cost: 100, sup: 1, dur: 98,
     origin: { x: 8, y: 74 }, spawn: [{ t: 24, k: 'squall', x: 8, y: 74, vx: 0 }],
     ev: [{ t: 24, k: 'fart', sz: 5, w: 'ABRA-KA-POOT!' }] };
@@ -506,8 +503,8 @@
     spell: { w: 66, h: 62, life: 120, d: 10, st: 20, kb: 8, hits: 1, hs: 6 },
     fork: { w: 46, h: 31, life: 95, d: 5, st: 16, kb: 5, hits: 1, hs: 4 },
     hex: { w: 122, h: 118, life: 96, d: 11, st: 18, kb: 7, hits: 1, hs: 6, la: -12 },
-    portal: { w: 0, h: 0, life: 40, d: 0, hits: 0, nocl: 1 },
-    flush: { w: 106, h: 115, life: 9, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
+    portal: { w: 80, h: 240, life: 36, fire: 24, d: 0, hits: 0, nocl: 1, counter: { d: 8, st: 14, kb: 17, hs: 6 } },
+    flush: { w: 106, h: 115, life: 36, d: 14, st: 22, kb: 9, hits: 1, kd: 1, hs: 9, nocl: 1, lv: 'h' },
     squall: { w: 0, h: 208, life: 49, d: 7, st: 18, kb: 8, hits: 5, cdm: 8, hs: 5, nocl: 1, eat: 1, sup: 1 },
     belch: { w: 70, h: 70, life: 105, d: 10, st: 21, kb: 10, hits: 1, hs: 7 },
     mud: { linger: 1, w: 320, h: 96, life: 9, d: 13, st: 20, kb: 7, hits: 1, hs: 9, la: -14, nocl: 1, lv: 'l' },
@@ -1114,6 +1111,18 @@
     hitF(S, p.o, { ...d, sp: 1 }, { dir, x: x - dx, y: y - dy, proj: 1 });
   }
 
+  function reflectProjectiles(S, p) {
+    for (const q of S.pr) {
+      if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
+      if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
+      // Reflection changes who scores the hit. Keep the original emitter
+      // for the projectile artwork, including after a network restore.
+      if (q.source === undefined) q.source = q.o;
+      q.vx *= -1; q.o = p.o; q.cd = 0;
+      S.ev.push({ k: 'armor', i: p.o, x: q.x, y: q.y });
+    }
+  }
+
   function stepProjectiles(S) {
     const pr = S.pr;
     for (let n = 0; n < pr.length; n++) {
@@ -1135,8 +1144,9 @@
         if (p.t === 14) { p.vx *= .4; p.vy = 0; }
         if (p.t === 41) p.vy = 3.5;
       } else if (p.k === 'portal') {
-        if (p.t === 32) {
-          addProj(S, p.o, 'flush', p.x + p.vx * 72, p.y, p.vx * 15, 0);
+        if (p.t < d.fire) reflectProjectiles(S, p);
+        if (p.t === d.fire) {
+          addProj(S, p.o, 'flush', p.x + p.vx * 48, p.y, p.vx * 16, 0);
           S.ev.push({ k: 'fart', i: p.o, x: p.x + p.vx * 28, y: p.y, sz: 3, w: 'FLUSH!', at: 1 });
         }
         continue;
@@ -1163,15 +1173,7 @@
           p.vy += (aim(def.y - 118 - p.y) - p.vy) * .18;
         }
       } else if (p.k === 'mirror') {
-        for (const q of pr) {
-          if (q.o === p.o || q.life <= 0 || PK[q.k].nocl || PK[q.k].sup || !q.vx) continue;
-          if (Math.abs(q.x - p.x) > (p.w + q.w) / 2 || Math.abs(q.y - p.y) > (p.h + q.h) / 2) continue;
-          // Reflection changes who scores the hit. Keep the original emitter
-          // for the projectile artwork, including after a network restore.
-          if (q.source === undefined) q.source = q.o;
-          q.vx *= -1; q.o = p.o; q.cd = 0;
-          S.ev.push({ k: 'armor', i: p.o, x: q.x, y: q.y });
-        }
+        reflectProjectiles(S, p);
       } else if (p.k === 'pad' && p.t < 17) {
         continue; // Let the planter slide clear before the cushion arms.
       } else if (p.k === 'vent' || p.k === 'roar') {
@@ -1394,7 +1396,7 @@
     M[a.mv]?.aim?.(S, a, b, a.t - 1, 0);
     M[b.mv]?.aim?.(S, b, a, b.t - 1, 1);
     // melee hits (resolved simultaneously so trades are fair)
-    const pend = [], dispersals = [], ignitions = [];
+    const pend = [], dispersals = [], ignitions = [], portalCounters = [];
     for (let i = 0; i < 2; i++) {
       const f = S.f[i], o = S.f[1 - i];
       if (f.st !== 'atk') continue;
@@ -1406,6 +1408,14 @@
         if (m.cloud === 'disperse') dispersals.push({ box, dir: f.f });
         else if (m.cloud === 'ignite') ignitions.push({ box, i });
         if (f.hm & (1 << k)) continue;
+        if (S.phase === 'fight' && !m.sup && !f.inv) {
+          const gate = S.pr.find(p => p.k === 'portal' && p.o === 1 - i && p.life > 0 && p.t < PK.portal.fire && overlap(box, projectileBox(p)));
+          if (gate) {
+            f.hm |= 1 << k;
+            portalCounters.push([gate, i]);
+            continue;
+          }
+        }
         const hu = hurt(o);
         if (overlap(box, hu)) {
           const hh = (m.sp || m.sup) ? Object.assign({ sp: m.sp, sup: m.sup }, h) : h;
@@ -1420,6 +1430,15 @@
       const q = pend[n], f = S.f[q[0]];
       const r = hitF(S, q[0], q[1], q[2]);
       if (r) { f.hm |= 1 << q[3]; f.hc = r; }
+    }
+    for (const [gate, victim] of portalCounters) {
+      if (gate.life <= 0) continue;
+      const dir = gate.vx || (S.f[victim].x >= gate.x ? 1 : -1);
+      const { d, st, kb, hs } = PK.portal.counter;
+      hitF(S, gate.o, { d, st, kb, hs, lv: 'm', sp: 1 }, { dir, x: gate.x, y: gate.y, proj: 1 });
+      S.ev.push({ k: 'armor', i: gate.o, x: gate.x, y: gate.y });
+      S.ev.push({ k: 'puff', x: gate.x, y: gate.y, sz: 2 });
+      gate.life = 0;
     }
     if (S.phase === 'fight') resolveClouds(S, dispersals, ignitions);
     stepProjectiles(S);

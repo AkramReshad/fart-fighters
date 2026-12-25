@@ -311,30 +311,32 @@ function signatureMatch(id, gap, wall = false) {
 }
 
 test('CPU spends on the signature at its own range and saves Switch Heel at a blocked landing', () => {
-  for (const [id, gap] of [['rex', 141], ['tit', 152], ['vip', 233], ['kir', 301]]) {
+  for (const [id, gap] of [['rex', 141], ['tit', 152], ['vip', 233], ['kir', 301], ['wiz', 260]]) {
     const { cpu, play } = signatureMatch(id, gap);
     play(1);
     assert.equal(cpu.mv, id + '_sb');
     assert.equal(cpu.mt, 0);
   }
-  for (const [id, gap, wall] of [['tit', 185], ['vip', 198, true], ['kir', 550], ['gas', 140]]) {
+  for (const [id, gap, wall] of [['tit', 185], ['vip', 198, true], ['kir', 550], ['gas', 140], ['wiz', 600]]) {
     const { cpu, play } = signatureMatch(id, gap, wall);
     play(1);
     assert.notEqual(cpu.mv, id + '_sb');
   }
 });
 
-test('PU 3000 can reflect a live Fire Mission capsule before it bursts', () => {
-  const { match, cpu, play } = signatureMatch('bot', 270);
-  match.f[1].ch = CH.findIndex(c => c.id === 'kir');
-  step(match, 0, B.R | B.S);
-  while (!match.pr.length && match.frame < 25) step(match, 0, 0);
-  assert.equal(match.pr[0]?.k, 'capsule');
-  play(1);
-  assert.equal(cpu.mv, 'bot_sb');
-  for (let t = 0; t < 24 && match.pr[0]?.o === 1; t++) step(match, 0, 0);
-  assert.equal(match.pr[0]?.k, 'capsule');
-  assert.equal(match.pr[0].o, 0);
+test('PU 3000 and Gasdini can reflect a live Fire Mission capsule before it bursts', () => {
+  for (const id of ['bot', 'wiz']) {
+    const { match, cpu, play } = signatureMatch(id, 270);
+    match.f[1].ch = CH.findIndex(c => c.id === 'kir');
+    step(match, 0, B.R | B.S);
+    while (!match.pr.length && match.frame < 25) step(match, 0, 0);
+    assert.equal(match.pr[0]?.k, 'capsule', id);
+    play(1);
+    assert.equal(cpu.mv, id + '_sb', id);
+    for (let t = 0; t < 24 && match.pr[0]?.o === 1; t++) step(match, 0, 0);
+    assert.equal(match.pr[0]?.k, 'capsule', id);
+    assert.equal(match.pr[0].o, 0, id);
+  }
 });
 
 test('Gaston times a parry against a visible kick and guards low against a sweep', () => {

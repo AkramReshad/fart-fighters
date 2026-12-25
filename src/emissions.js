@@ -1,7 +1,7 @@
 // Every effects plate has three rows of four. The first is a vent stream
 // drawn from left to right, then two rows of fighter-specific props or gas.
 (function () {
-  const { GY, M } = FF.sim;
+  const { GY, M, PK } = FF.sim;
   const age = FF.cels.projectileAge;
   const quarter = Math.PI / 2;
   function sprite(c, art, n, x, y, width, stretch = 1, angle = 0) {
@@ -95,19 +95,25 @@
 
   function spellGate(c, p, art, owner) {
     const t = age(p), d = p.vx;
-    const size = Math.min(1, t / 6, p.life / 5);
-    if (owner?.mv === 'wiz_sb' && t < 18) {
-      const fromX = owner.x + d * (owner.t < 22 || owner.t >= 31 ? 122 : 147);
-      const fromY = owner.y - (owner.t < 22 || owner.t >= 31 ? 245 : 183);
-      c.save(); c.globalAlpha *= Math.min(1, (18 - t) / 8);
-      line(c, '#6820ba', 10, fromX, fromY, p.x, p.y);
-      line(c, '#ffd9ff', 4, fromX, fromY, p.x, p.y);
+    const size = Math.min(1, t / 4, p.life / 5);
+    if (owner?.mv === 'wiz_sb' && t < 16) {
+      const high = owner.t < 12 || owner.t >= 24;
+      const fromX = owner.x + d * (high ? 122 : 147);
+      const fromY = owner.y - (high ? 245 : 183);
+      c.save(); c.globalAlpha *= Math.min(1, (16 - t) / 7);
+      line(c, '#6820ba', 8, fromX, fromY, p.x, p.y);
+      line(c, '#ffd9ff', 3, fromX, fromY, p.x, p.y);
       hoop(c, fromX, fromY, 18, 18, '#be6aff', 6);
       c.restore();
     }
-    const n = t < 10 ? 5 : t < 18 ? 6 : t < 28 ? 7 : 8;
-    sprite(c, art, n, p.x, p.y, d * 151 * size, .97 + Math.sin(t * .45) * .028);
-    if (t >= 30) sprite(c, art, 1 + Math.min(3, t - 30), p.x + d * 48, p.y + 8, d * 174 * size);
+    const n = t < 5 ? 5 : t < 11 ? 6 : t < 18 ? 7 : 8;
+    sprite(c, art, n, p.x, p.y, d * 158 * size, .97 + Math.sin(t * .45) * .028);
+    if (p.t < PK.portal.fire) {
+      c.save(); c.globalAlpha *= (.42 + Math.sin(t * .6) * .18) * size;
+      hoop(c, p.x, p.y, 60 * size, 108 * size, '#ffd9ff', 3);
+      c.restore();
+    }
+    if (t >= PK.portal.fire - 1) sprite(c, art, 1 + Math.min(3, t - (PK.portal.fire - 1)), p.x + d * 48, p.y + 8, d * 174 * size);
   }
 
   function flight(c, p, art) {

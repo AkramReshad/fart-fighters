@@ -293,7 +293,8 @@
         return dist > 155 && dist < 360 && clampX(landing) === landing && !sim.airborne(o);
       }
       case 'kir': return dist > 172 && dist < 374;
-      case 'wiz': case 'mag': return dist > 235 && !sim.airborne(o) && o.st !== 'dash';
+      case 'wiz': return dist > 140 && dist < 520 && !sim.airborne(o);
+      case 'mag': return dist > 235 && !sim.airborne(o) && o.st !== 'dash';
       case 'hip': return dist > 155 && dist < 545;
       case 'bee': return dist > 205 && dist < 620;
       case 'bot': return false; // react to an incoming projectile
@@ -367,7 +368,7 @@
       threat = proj = true;
       if (kind.lv === 'l') low = true;
     }
-    if (reflect && CH[f.ch].id === 'bot' && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
+    if (reflect && (CH[f.ch].id === 'bot' || CH[f.ch].id === 'wiz') && f.mt >= 30 && r() < react) return q([[away | B.S, 2], [0, 10]]);
     if (o.st === 'atk' && o.mv !== 'tit_sb' && o.mv !== 'gas_sb' && !proj && f.mt >= 30 && CH[f.ch].id === 'gas') {
       const m = M[o.mv], wait = m.hit?.[0].a[0] - o.t - 1;
       if (m.hit?.[0].lv !== 'l' && !m.sup && !m.armor && wait >= 4 && wait <= 8 && dist < 201 && r() < react) return away | B.S;

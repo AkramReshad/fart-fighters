@@ -67,18 +67,74 @@ for (const [id, attacks] of Object.entries(ranges)) {
   });
 }
 
-test('Royal Flush pins the portal to the marked spot until the delayed blast', () => {
+test('Royal Flush opens in front of Gasdini and fires a delayed blast across mid-range', () => {
   const match = open('wiz', 'sb', 380);
-  const target = match.f[1].x;
-  play(match, 18);
+  const caster = match.f[0].x;
+  play(match, 8);
   const portal = match.pr.find(p => p.k === 'portal');
-  assert.ok(portal.x < target && portal.x > match.f[0].x);
+  assert.ok(portal, 'portal should open on reaction');
+  assert.ok(portal.x > caster && portal.x - caster < 160);
   const initial = portal.x;
-  play(match, 25);
+  play(match, 20);
   assert.equal(portal.x, initial);
   assert.equal(match.f[1].hp, 100);
-  play(match, 10);
+  play(match, 30);
   assert.ok(match.f[1].hp < 100);
+});
+
+test('Royal Flush reflects an incoming projectile back at the shooter before firing', () => {
+  const match = newMatch(CH.findIndex(c => c.id === 'wiz'), 0, 0);
+  match.phase = 'fight';
+  match.f[0].x = 400; match.f[1].x = 710;
+  match.f[0].mt = match.f[1].mt = 100;
+  step(match, 0, B.S);
+  play(match, 15);
+  step(match, B.L | B.S, 0);
+  let reflected = false, hitByBall = false;
+  play(match, 45, ({ f, pr, ev }) => {
+    const ball = pr.find(p => p.k === 'ball');
+    if (ball && ball.o === 0 && ball.source === 1 && ball.vx > 0) reflected = true;
+    if (reflected && !pr.some(p => p.k === 'flush') && ev.some(e => e.k === 'hit' && e.v === 1) && f[1].hp < 100) {
+      hitByBall = true;
+    }
+  });
+  assert.ok(reflected);
+  assert.ok(hitByBall);
+  assert.equal(match.f[0].hp, 100);
+});
+
+test('punching Royal Flush before it shoots triggers mirror knockback and cancels the shot', () => {
+  const match = open('wiz', 'sb', 140);
+  play(match, 8);
+  const attackerX = match.f[1].x;
+  step(match, 0, B.P);
+  let shotFlush = false;
+  play(match, 30, ({ pr }) => {
+    if (pr.some(p => p.k === 'flush')) shotFlush = true;
+  });
+  assert.equal(match.f[0].hp, 100);
+  assert.ok(match.f[1].hp < 100);
+  assert.ok(match.f[1].x > attackerX + 40);
+  assert.equal(shotFlush, false);
+  assert.equal(match.pr.some(p => p.k === 'portal'), false);
+});
+
+test('punching Royal Flush after it fires does not trigger mirror knockback', () => {
+  const match = open('wiz', 'sb', 460);
+  play(match, 30);
+  const portal = match.pr.find(p => p.k === 'portal');
+  assert.ok(portal && portal.t >= FF.sim.PK.portal.fire);
+  match.pr = match.pr.filter(p => p.k === 'portal');
+  match.f[1].x = portal.x + 60;
+  const attackerX = match.f[1].x;
+  let armored = false;
+  step(match, 0, B.P);
+  play(match, 8, ({ ev }) => {
+    if (ev.some(e => e.k === 'armor')) armored = true;
+  });
+  assert.equal(armored, false);
+  assert.equal(match.f[1].hp, 100);
+  assert.equal(match.f[1].x, attackerX);
 });
 
 test('Bubble Lift launches a standing rival and vents the rear as Hiccup burps', () => {
@@ -209,7 +265,7 @@ test('one hit spends a ground burst without cutting its animation short', () => 
 
 test('marks and Smoke Swap use the same moving target in either player slot', () => {
   for (const [id, slot, kind, offset] of [
-    ['wiz', 'sb', 'portal', -83], ['mag', 'sb', 'vent', 0], ['mag', 'sx', 'meteor', 0],
+    ['mag', 'sb', 'vent', 0], ['mag', 'sx', 'meteor', 0],
     ['sku', 'sx', 'stink', 0], ['sku', 'sb', 'cross', 110]
   ]) for (const side of [0, 1]) {
     const match = open(id, slot, 560, side);

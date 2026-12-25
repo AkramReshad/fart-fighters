@@ -37,7 +37,7 @@ All 15 fighters start with enough gas for a signature. Hold **away from your opp
 | Viper | Switch Heel | Leave space behind the opponent. Vault over them, kick high, then jab on a clean hit. |
 | Major Kira | Fire Mission | Kira aims once at launch. If they run in, tap Fart again during the cyan wrist flash for a free early burst. |
 | Titan | Ring Toss | Start at kicking distance. Titan steps in, grabs through guard and throws the opponent behind him. |
-| Gasdini | Royal Flush | Open a purple portal with the staff. The rear poking through it fires after a delay. Stand and block or walk past it. |
+| Gasdini | Royal Flush | Open a purple portal in front of Gasdini. Incoming shots reflect back, punching it before it fires knocks the attacker back, and an unchallenged portal fires a delayed blast. |
 | Hiccup | Bubble Lift | Burp a bubble that dips and rises, launching the opponent. |
 | Queen B | Honey Hunt | Launch two bees. Each commits to a straight run as it gets close. |
 | PU 3000 | Return Code | Reflect incoming shots or repel a close attacker. |

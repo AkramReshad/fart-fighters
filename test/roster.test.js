@@ -68,22 +68,27 @@ const trap = run(signature('hon', 170), 40);
 assert.equal(trap.f[1].hp, 100);
 run(trap, 35, B.L);
 assert(trap.f[1].hp < 100 && trap.f[1].y < FF.sim.GY);
-const mirror = signature('bot', 310);
-step(mirror, 0, B.S);
-run(mirror, 70);
-assert.equal(mirror.f[0].hp, 100);
-assert(mirror.f[1].hp < 100);
+for (const id of ['bot', 'wiz']) {
+  const mirror = newMatch(CH.findIndex(c => c.id === id), 0, 0);
+  mirror.phase = 'fight';
+  mirror.f[0].x = 350; mirror.f[1].x = 660;
+  mirror.f[0].mt = mirror.f[1].mt = 100;
+  step(mirror, 0, B.S);
+  run(mirror, 15);
+  step(mirror, B.L | B.S, 0);
+  run(mirror, 55);
+  assert.equal(mirror.f[0].hp, 100, id);
+  assert(mirror.f[1].hp < 100, id);
+}
 const pastry = run(signature('bri', 220), 90);
 assert(pastry.f[1].hp < 90);
-for (const id of ['wiz', 'mag']) {
-  const hazard = run(signature(id), 24);
-  assert.equal(hazard.f[1].hp, 100);
-  const dodge = FF.sim.snapshot(hazard);
-  run(hazard, 55);
-  run(dodge, 55, B.L);
-  assert(hazard.f[1].hp < 100, id);
-  assert.equal(dodge.f[1].hp, 100, id);
-}
+const hazard = run(signature('mag'), 24);
+assert.equal(hazard.f[1].hp, 100);
+const dodge = FF.sim.snapshot(hazard);
+run(hazard, 55);
+run(dodge, 55, B.L);
+assert(hazard.f[1].hp < 100, 'mag');
+assert.equal(dodge.f[1].hp, 100, 'mag');
 for (const id of ['bee', 'bot', 'pep']) {
   const superMove = signature(id, 360, B.X);
   const copy = FF.sim.snapshot(superMove);
