@@ -28,11 +28,12 @@
   const LW = 427, LH = 240;
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
   const KEY_ROWS = [
-    ['2', '3', '4', '5', '6', '7', '8', '9'],
-    ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'P'],
-    ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'],
-    ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'DEL', 'JOIN'],
+    { offset: 0, keys: ['2', '3', '4', '5', '6', '7', '8', '9', 'DEL'] },
+    { offset: 0.25, keys: ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'P'] },
+    { offset: 0.5, keys: ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'] },
+    { offset: 0.75, keys: ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'JOIN'] },
   ];
+  const KEY_SPAN = { DEL: 1.5, JOIN: 1.75 };
   const body = document.body, cabinet = document.getElementById('cabinet'), stageEl = document.getElementById('stage');
   const qs = new URLSearchParams(location.search), force = qs.get('touch');
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)');
@@ -96,15 +97,18 @@
   const fullLabs = { in: bitmap(FS_IN, GAS), out: bitmap(FS_OUT, GAS) };
   fullEl.appendChild(fullLabs.in); fullEl.appendChild(fullLabs.out);
   const keyRows = KEY_ROWS.map(function (row) {
-    return row.map(function (ch) {
-      const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
-      el.dataset.k = ch;
-      el.appendChild(label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
-      keysEl.appendChild(el);
-      return el;
-    });
+    return {
+      offset: row.offset,
+      els: row.keys.map(function (ch) {
+        const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
+        el.dataset.k = ch;
+        el.appendChild(label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
+        keysEl.appendChild(el);
+        return el;
+      }),
+    };
   });
-  const joinKey = keyRows[keyRows.length - 1][keyRows[keyRows.length - 1].length - 1];
+  const joinKey = keysEl.querySelector('.tc-key-join');
   const tipLines = ['NO FULL SCREEN BUTTON HERE.', 'FOR FULL SCREEN ON IPHONE:', 'TAP SHARE, THEN', 'ADD TO HOME SCREEN,', 'AND START IT FROM THERE.'];
   const tipLabs = tipLines.map(function (s, i) { const l = label(s, i === 0 ? GOLD : BONE, 'mini'); tipEl.appendChild(l); return l; });
 
@@ -196,7 +200,7 @@
     L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
     // Distance into the fighting area covered by either pad.
     if (by < gameTop + gh * .86) L.padInset = Math.max(dx + D - coreL, coreL + coreW - bx) * 3 / s;
-    const keys = { x: si.l + M, y: gameTop + gh * 0.64, w: aw - 2 * M };
+    const keys = { x: si.l + M, y: gameTop + gh * 0.44, w: aw - 2 * M };
     keys.h = vh - si.b - M - keys.y;
     place(dpadEl, dx, by, D, D); place(btnsEl, bx, by, D, D);
     L.dc = { x: dx + D / 2, y: by + D / 2, r: D / 2 };
@@ -213,25 +217,25 @@
     const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
     const fk = Math.max(1, Math.floor((FW - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
-    // keypad: 4-row QWERTY layout (digits, QWERTY top/home/bottom + DEL + double-width JOIN)
+    // keypad: 4-row staggered QWERTY layout (2-9 + DEL, Q-P, A-K, Z-M + JOIN)
     const gap = u * 2, rows = keyRows.length;
-    const keySpan = function (el) { return el === joinKey ? 2 : 1; };
-    const maxCols = Math.max.apply(null, keyRows.map(function (row) {
-      return row.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
+    const keySpan = function (el) { return KEY_SPAN[el.dataset.k] || 1; };
+    const totalUnits = Math.max.apply(null, keyRows.map(function (row) {
+      return row.offset + row.els.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
     }));
-    const kw = (keys.w - (maxCols - 1) * gap) / maxCols;
-    const kh = Math.min((keys.h - (rows - 1) * gap) / rows, kw * 0.95);
+    const rawKh = (keys.h - (rows - 1) * gap) / rows;
+    const kw = Math.min((keys.w + gap) / totalUnits - gap, rawKh * 1.65);
+    const kh = Math.min(rawKh, kw * 0.95);
     // An embedded game can boot at zero height. Resize will lay out the keypad
     // once the frame is visible. Keep input and the label polling loop alive.
     if (kw <= 0 || kh <= 0) return;
-    const KW = Math.floor(kw), KH = Math.floor(kh), gridW = maxCols * KW + (maxCols - 1) * gap, gridH = rows * KH + (rows - 1) * gap;
+    const KW = Math.floor(kw), KH = Math.floor(kh), step = KW + gap;
+    const gridW = Math.round(totalUnits * step - gap), gridH = rows * KH + (rows - 1) * gap;
     place(keysEl, keys.x + (keys.w - gridW) / 2, keys.y + (keys.h - gridH) / 2, gridW, gridH);
     keyRows.forEach(function (row, r) {
-      const cols = row.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
-      const rowW = cols * KW + (cols - 1) * gap;
-      let x = (gridW - rowW) / 2;
-      row.forEach(function (el) {
-        const span = keySpan(el), w = span * KW + (span - 1) * gap;
+      let x = row.offset * step;
+      row.els.forEach(function (el) {
+        const span = keySpan(el), w = Math.round(span * step - gap);
         place(el, x, r * (KH + gap), w, KH);
         const lab = el.firstChild;
         const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((w - 4 * u) / lab.width)));

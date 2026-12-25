@@ -904,16 +904,18 @@
   function netJoin(code) { net.local = 1; net.state = 'connecting'; net.err = ''; net.code = code; net.conn = FF.net.join(code, netHandler, netOpts()); }
   function netOpts() { const q = new URLSearchParams(location.search); return q.get('net') === 'bc' ? { transport: 'bc' } : undefined; }
   function inviteLink() { return FF.BUILD !== 'artifact' && /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + net.code : ''; }
-  function codeBoxes(str, cursor) {
+  function codeBoxes(str, cursor, top) {
+    const y0 = top || 240;
     for (let i = 0; i < 4; i++) {
       const x = 640 - 228 + i * 152, cur = cursor && i === str.length;
-      panel(x - 63, 240, 126, 144, 0.9); frame(x - 63, 240, 126, 144, cur && (tick >> 4) % 2 ? GOLD : GAS);
-      if (str[i]) big(ctx, str[i], x + 2, 354, 4, 'gold');
+      panel(x - 63, y0, 126, 144, 0.9); frame(x - 63, y0, 126, 144, cur && (tick >> 4) % 2 ? GOLD : GAS);
+      if (str[i]) big(ctx, str[i], x + 2, y0 + 114, 4, 'gold');
     }
   }
   function drawOnline() {
     backdrop(0.86);
-    big(ctx, 'ONLINE', 640, 99, 3, 'gold');
+    const touchJoin = net.state === 'join' && touching();
+    if (!touchJoin) big(ctx, 'ONLINE', 640, 99, 3, 'gold');
     const ok = FF.net && FF.net.available && (FF.net.available() || netOpts());
     if (!ok) {
       panel(150, 174, 981, 312); frame(150, 174, 981, 312, GAS);
@@ -954,9 +956,9 @@
       big(ctx, 'WAITING FOR OPPONENT' + '.'.repeat(1 + (Math.floor(tick / 25) % 3)), 640, 630, 2, 'gas');
       escLeaves();
     } else if (net.state === 'join') {
-      big(ctx, 'TYPE THE ROOM CODE', 640, 204, 2, BONE);
-      codeBoxes(net.typed, true);
-      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-CHARACTER CODE.', 640, 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
+      big(ctx, 'TYPE THE ROOM CODE', 640, touchJoin ? 75 : 204, 2, touchJoin ? 'gold' : BONE);
+      codeBoxes(net.typed, true, touchJoin ? 102 : 240);
+      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-CHARACTER CODE.', 640, touchJoin ? 285 : 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
       hint('ENTER: JOIN   BACKSPACE: FIX   ESC: BACK');
     } else if (net.state === 'connecting') {
       big(ctx, 'JOINING ROOM ' + net.code + '…', 640, 366, 2, 'gas'); escLeaves();

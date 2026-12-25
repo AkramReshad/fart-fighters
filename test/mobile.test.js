@@ -166,7 +166,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const alphabetOk = names.length === want.length && new Set(names).size === want.length && want.every((k) => names.includes(k));
       const pos = (k) => { const el = box.querySelector('.tc-key[data-k="' + k + '"]'); return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; };
       const k2 = pos('2'), kQ = pos('Q'), kW = pos('W'), kA = pos('A'), kZ = pos('Z'), kDel = pos('DEL'), kJoin = pos('JOIN');
-      const qwertyOk = k2.y < kQ.y && kQ.y < kA.y && kA.y < kZ.y && kQ.x < kW.x && kQ.y === kW.y && kJoin.w > kDel.w * 1.8;
+      const qwertyOk = k2.y < kQ.y && kQ.y < kA.y && kA.y < kZ.y && k2.x < kQ.x && kQ.x < kA.x && kA.x < kZ.x && kQ.x < kW.x && kQ.y === kW.y && kDel.y === k2.y && kJoin.y === kZ.y && kDel.w > kQ.w * 1.3 && kJoin.w > kQ.w * 1.5;
+      const gRect = document.getElementById('game').getBoundingClientRect(), kRect = box.getBoundingClientRect();
+      const clearPrompt = gRect.height > gRect.width
+        ? kRect.right <= gRect.right - (290 / 720) * gRect.width + 1
+        : kRect.top >= gRect.top + (290 / 720) * gRect.height - 1;
       const byRow = new Map();
       let fitOk = true;
       for (const el of keys) {
@@ -180,12 +184,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       for (const row of byRow.values()) {
         row.sort((a, b) => a.offsetLeft - b.offsetLeft);
         for (let i = 1; i < row.length; i++) if (row[i - 1].offsetLeft + row[i - 1].offsetWidth > row[i].offsetLeft) rowsOk = false;
-        const left = row[0].offsetLeft, right = box.clientWidth - (row[row.length - 1].offsetLeft + row[row.length - 1].offsetWidth);
-        if (Math.abs(left - right) > 1.5) rowsOk = false;
       }
-      return { alphabetOk, qwertyOk, fitOk, rowsOk };
+      return { alphabetOk, qwertyOk, fitOk, rowsOk, clearPrompt };
     });
-    check(keypad.alphabetOk && keypad.qwertyOk && keypad.fitOk && keypad.rowsOk, 'join keypad uses centered 4-row QWERTY layout matching FF.net.ALPHABET');
+    check(keypad.alphabetOk && keypad.qwertyOk && keypad.fitOk && keypad.rowsOk && keypad.clearPrompt, 'join keypad uses staggered 4-row QWERTY layout matching FF.net.ALPHABET and clears the room-code prompt');
     for (const k of ['Q', 'Z', '7', 'DEL', 'X', 'M']) await tapEl(p, '.tc-key[data-k="' + k + '"]');
     check((await st(p)).typed === 'QZXM', 'code typed on the keypad (with a DEL): ' + (await st(p)).typed);
     await shot(p, tag + '_join');
