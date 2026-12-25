@@ -158,6 +158,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check((await st(p)).net === 'join', 'tap JOIN A ROOM opens the code screen');
     check(await p.locator('#tc-keys').isVisible() && !(await p.locator('#tc-dpad').isVisible()), 'keypad replaces the fight controls');
     await geometry(p, tag + ' join', upright);
+    const keypad = await p.evaluate(() => {
+      const box = document.getElementById('tc-keys');
+      const keys = Array.from(box.querySelectorAll('.tc-key'));
+      const names = keys.map((el) => el.dataset.k);
+      const want = FF.net.ALPHABET.split('').concat(['DEL', 'JOIN']);
+      const alphabetOk = names.length === want.length && new Set(names).size === want.length && want.every((k) => names.includes(k));
+      const pos = (k) => { const el = box.querySelector('.tc-key[data-k="' + k + '"]'); return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; };
+      const k2 = pos('2'), kQ = pos('Q'), kW = pos('W'), kA = pos('A'), kZ = pos('Z'), kDel = pos('DEL'), kJoin = pos('JOIN');
+      const qwertyOk = k2.y < kQ.y && kQ.y < kA.y && kA.y < kZ.y && kQ.x < kW.x && kQ.y === kW.y && kJoin.w > kDel.w * 1.8;
+      const byRow = new Map();
+      let fitOk = true;
+      for (const el of keys) {
+        const lab = el.firstElementChild;
+        if (el.offsetLeft < 0 || el.offsetTop < 0 || el.offsetLeft + el.offsetWidth > box.clientWidth + 1 || el.offsetTop + el.offsetHeight > box.clientHeight + 1) fitOk = false;
+        if (!lab || lab.offsetWidth > el.clientWidth || lab.offsetHeight > el.clientHeight) fitOk = false;
+        if (!byRow.has(el.offsetTop)) byRow.set(el.offsetTop, []);
+        byRow.get(el.offsetTop).push(el);
+      }
+      let rowsOk = byRow.size === 4;
+      for (const row of byRow.values()) {
+        row.sort((a, b) => a.offsetLeft - b.offsetLeft);
+        for (let i = 1; i < row.length; i++) if (row[i - 1].offsetLeft + row[i - 1].offsetWidth > row[i].offsetLeft) rowsOk = false;
+        const left = row[0].offsetLeft, right = box.clientWidth - (row[row.length - 1].offsetLeft + row[row.length - 1].offsetWidth);
+        if (Math.abs(left - right) > 1.5) rowsOk = false;
+      }
+      return { alphabetOk, qwertyOk, fitOk, rowsOk };
+    });
+    check(keypad.alphabetOk && keypad.qwertyOk && keypad.fitOk && keypad.rowsOk, 'join keypad uses centered 4-row QWERTY layout matching FF.net.ALPHABET');
     for (const k of ['Q', 'Z', '7', 'DEL', 'X', 'M']) await tapEl(p, '.tc-key[data-k="' + k + '"]');
     check((await st(p)).typed === 'QZXM', 'code typed on the keypad (with a DEL): ' + (await st(p)).typed);
     await shot(p, tag + '_join');

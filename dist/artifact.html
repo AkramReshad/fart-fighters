@@ -10034,7 +10034,12 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   const FF = window.FF, B = FF.sim.B;
   const LW = 427, LH = 240;
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
-  const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const KEY_ROWS = [
+    ['2', '3', '4', '5', '6', '7', '8', '9'],
+    ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'P'],
+    ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'],
+    ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'DEL', 'JOIN'],
+  ];
   const body = document.body, cabinet = document.getElementById('cabinet'), stageEl = document.getElementById('stage');
   const qs = new URLSearchParams(location.search), force = qs.get('touch');
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)');
@@ -10097,14 +10102,16 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   const FS_OUT = ['0010000100', '0010000100', '1110000111', '0000000000', '0000000000', '0000000000', '1110000111', '0010000100', '0010000100'];
   const fullLabs = { in: bitmap(FS_IN, GAS), out: bitmap(FS_OUT, GAS) };
   fullEl.appendChild(fullLabs.in); fullEl.appendChild(fullLabs.out);
-  const keyEls = [];
-  for (const ch of CODE_CHARS.split('').concat(['DEL', 'JOIN'])) {
-    const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
-    el.dataset.k = ch;
-    el.appendChild(label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
-    keysEl.appendChild(el); keyEls.push(el);
-  }
-  const joinKey = keyEls[keyEls.length - 1];
+  const keyRows = KEY_ROWS.map(function (row) {
+    return row.map(function (ch) {
+      const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
+      el.dataset.k = ch;
+      el.appendChild(label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
+      keysEl.appendChild(el);
+      return el;
+    });
+  });
+  const joinKey = keyRows[keyRows.length - 1][keyRows[keyRows.length - 1].length - 1];
   const tipLines = ['NO FULL SCREEN BUTTON HERE.', 'FOR FULL SCREEN ON IPHONE:', 'TAP SHARE, THEN', 'ADD TO HOME SCREEN,', 'AND START IT FROM THERE.'];
   const tipLabs = tipLines.map(function (s, i) { const l = label(s, i === 0 ? GOLD : BONE, 'mini'); tipEl.appendChild(l); return l; });
 
@@ -10213,25 +10220,31 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
     const fk = Math.max(1, Math.floor((FW - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
-    // keypad: pick the column count that gives the biggest keys
-    const n = keyEls.length, gap = u * 2;
-    let best = null;
-    for (let cols = 5; cols <= 12; cols++) {
-      const rows = Math.ceil(n / cols), kw = (keys.w - (cols - 1) * gap) / cols, kh = Math.min((keys.h - (rows - 1) * gap) / rows, kw * 0.95);
-      const score = Math.min(kw, kh * 1.25);
-      if (kh > 0 && (!best || score > best.score)) best = { cols: cols, rows: rows, kw: kw, kh: kh, score: score };
-    }
+    // keypad: 4-row QWERTY layout (digits, QWERTY top/home/bottom + DEL + double-width JOIN)
+    const gap = u * 2, rows = keyRows.length;
+    const keySpan = function (el) { return el === joinKey ? 2 : 1; };
+    const maxCols = Math.max.apply(null, keyRows.map(function (row) {
+      return row.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
+    }));
+    const kw = (keys.w - (maxCols - 1) * gap) / maxCols;
+    const kh = Math.min((keys.h - (rows - 1) * gap) / rows, kw * 0.95);
     // An embedded game can boot at zero height. Resize will lay out the keypad
     // once the frame is visible. Keep input and the label polling loop alive.
-    if (!best) return;
-    const KW = Math.floor(best.kw), KH = Math.floor(best.kh), gridW = best.cols * KW + (best.cols - 1) * gap, gridH = best.rows * KH + (best.rows - 1) * gap;
+    if (kw <= 0 || kh <= 0) return;
+    const KW = Math.floor(kw), KH = Math.floor(kh), gridW = maxCols * KW + (maxCols - 1) * gap, gridH = rows * KH + (rows - 1) * gap;
     place(keysEl, keys.x + (keys.w - gridW) / 2, keys.y + (keys.h - gridH) / 2, gridW, gridH);
-    const kk = Math.max(1, Math.min(Math.floor((KH - 4 * u) / 9), Math.floor((KW - 4 * u) / 8)));
-    keyEls.forEach(function (el, i) {
-      const c = i % best.cols, r = Math.floor(i / best.cols);
-      let w = KW; if (el === joinKey) w = (best.cols * best.rows - n + 1) * (KW + gap) - gap;
-      place(el, c * (KW + gap), r * (KH + gap), w, KH);
-      const lab = el.firstChild; sizeLab(lab, el.dataset.k.length > 1 ? Math.max(1, Math.min(kk, Math.floor((KW - 4 * u) / 16))) : kk);
+    keyRows.forEach(function (row, r) {
+      const cols = row.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
+      const rowW = cols * KW + (cols - 1) * gap;
+      let x = (gridW - rowW) / 2;
+      row.forEach(function (el) {
+        const span = keySpan(el), w = span * KW + (span - 1) * gap;
+        place(el, x, r * (KH + gap), w, KH);
+        const lab = el.firstChild;
+        const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((w - 4 * u) / lab.width)));
+        sizeLab(lab, k);
+        x += w + gap;
+      });
     });
     // tip box (iPhone full screen help)
     const tk = Math.max(1, Math.floor(Math.min((aw - 6 * M) / 100, (ah - 6 * M) / 50)));
