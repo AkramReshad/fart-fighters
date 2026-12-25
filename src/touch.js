@@ -175,12 +175,16 @@
     const dx = si.l + M, bx = vw - si.r - M - D;
     // Keep the controls above the fart-o-meters when they overlap the game.
     const by = gameBottom <= byBottom + D * 0.5 ? byBottom : Math.min(byBottom, gameTop + gh * 0.895 - D);
-    // PAUSE/BACK and FULL SCREEN go beside the health bars or just below them on narrower screens.
+    // PAUSE/BACK and FULL SCREEN go cleanly in the top corners beside the health bars (or just below them when space is tight).
     const room = Math.floor(Math.min((vw - si.r - M) - (coreL + coreW * 1196 / 1281), (coreL + coreW * 84 / 1281) - (si.l + M)) - M / 2);
     L.controlsBelowHealth = room < 48;
-    const SW = L.controlsBelowHealth ? W2 : Math.min(W2, room);
+    const SW = L.controlsBelowHealth ? Math.min(W2, Math.round(Sm * 1.65 / u) * u) : Math.min(W2, room);
     const sy = L.controlsBelowHealth ? gameTop + gh * 0.165 : si.t + M;
-    place(fullEl, dx, sy, SW, Sm); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
+    // Fullscreen only holds a square icon: keep it compact in the top-left corner whenever it clears the left HUD edge.
+    const fsRoom = Math.floor((coreL + coreW * 84 / 1281) - dx - 2);
+    const FW = fsRoom >= 32 ? Math.min(Sm, Math.floor(fsRoom / u) * u) : Sm;
+    const fy = fsRoom >= 32 ? si.t + M : sy;
+    place(fullEl, dx, fy, FW, FW); place(pauseEl, vw - si.r - M - SW, sy, SW, Sm);
     const zt = by - 2.5 * M, zw = dx + D + 2.5 * M;
     L.dz = { x: 0, y: zt, w: zw, h: vh - zt }; L.bz = { x: bx - 2.5 * M, y: zt, w: vw - (bx - 2.5 * M), h: vh - zt };
     // Distance into the fighting area covered by either pad.
@@ -201,7 +205,7 @@
     });
     const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
-    const fk = Math.max(1, Math.floor((Sm - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
+    const fk = Math.max(1, Math.floor((FW - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
     // keypad: pick the column count that gives the biggest keys
     const n = keyEls.length, gap = u * 2;
     let best = null;

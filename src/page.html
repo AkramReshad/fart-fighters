@@ -25,7 +25,7 @@
   #game { display: block; max-width: 100%; background: #110011; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; outline: none; }
   #screen.detailed #game { image-rendering: auto; }
   #screen.detailed::after { display: none; }
-  #game:focus-visible { box-shadow: 0 0 0 3px var(--gas); }
+  #game:focus-visible { box-shadow: 0 0 0 2px rgba(187, 255, 51, 0.35); }
   /* CRT scanlines: one dark band per game pixel row */
   #screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(to bottom, rgba(0,0,0,0) 0 62%, rgba(0,0,0,.26) 62% 100%); background-size: 100% var(--px); }

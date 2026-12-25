@@ -352,9 +352,9 @@
     const k = FF.font.pick(size)[1], h = 7 * k * 3;
     for (let i = 0; i < items.length; i++) {
       const on = i === sel, yy = y + i * lh;
-      if (on) { ctx.fillStyle = INK; ctx.fillRect(x - w / 2 - 3, yy - h - 15, w + 6, h + 30); ctx.fillStyle = GAS; ctx.fillRect(x - w / 2, yy - h - 12, w, h + 24); ctx.fillStyle = '#eeffaa'; ctx.fillRect(x - w / 2, yy - h - 12, w, 3); }
+      if (on) { ctx.fillStyle = INK; ctx.fillRect(x - w / 2 - 3, yy - h - 6, w + 6, h + 12); ctx.fillStyle = GAS; ctx.fillRect(x - w / 2, yy - h - 3, w, h + 6); ctx.fillStyle = '#eeffaa'; ctx.fillRect(x - w / 2, yy - h - 3, w, 3); }
       txt(ctx, items[i], x, yy, size, on ? INK : BONE, 'center', on ? null : INK);
-      (function (i) { hotspot(x - w / 2, yy - h - 12, w, h + 24, function () { onPick(i); }, function () { if (onHover) onHover(i); }); })(i);
+      (function (i) { hotspot(x - w / 2, yy - h - 6, w, h + 12, function () { onPick(i); }, function () { if (onHover) onHover(i); }); })(i);
     }
   }
   function previewActor(A, x, y, sc, face, an) {
@@ -395,8 +395,8 @@
   }
   function drawLogo(cx, y) {
     ctx.save(); ctx.translate(cx, y); ctx.transform(1, 0, -0.14, 1, 0, 0);
-    big(ctx, 'FART', 0, 0, 8, LOGO);
-    big(ctx, 'FIGHTERS', 0, 144, 6, LOGO);
+    big(ctx, 'FART', 0, 0, 7, LOGO);
+    big(ctx, 'FIGHTERS', 0, 126, 5, LOGO);
     ctx.restore();
   }
   function drawTitle() {
@@ -409,8 +409,8 @@
     previewActor(titleActors[2], 54, GY + 10, 0.9, 1); previewActor(titleActors[4], 290, GY + 8, 0.9, 1); previewActor(titleActors[0], 170, GY + 34, 1.05, 1);
     previewActor(titleActors[1], 1111, GY + 12, .99, -1); previewActor(titleActors[3], 985, GY + 34, .96, -1);
     endSprites();
-    drawLogo(652, 183);
-    txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 363, 26, fx.GRAD.gas, 'center');
+    drawLogo(650, 168);
+    txt(ctx, 'SILENT. DEADLY. LEGENDARY.', 640, 342, 26, fx.GRAD.gas, 'center');
     const items = titleItems(), sound = items.length, count = sound + 1;
     for (const n of navQ) {
       if (n.a === 'up') { titleSel = (titleSel + count - 1) % count; AU().sfx('select'); }
@@ -423,28 +423,28 @@
       else if ((n.a === 'left' || n.a === 'right') && titleSel === 3) titlePick(3);
     }
     navQ = [];
-    menuList(items, 640, 429, 54, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
-    if (screen === 'title') soundControl(1140, 63, titleSel === sound);
+    menuList(items, 640, 416, 56, titleSel, 40, titlePick, function (i) { titleSel = i; }, 510);
+    if (screen === 'title') soundControl(1152, 54, titleSel === sound);
     const help = titleSel === sound ? 'TOGGLE MUSIC, EFFECTS AND VOICE' : TITLE_HELP[titleSel];
-    txt(ctx, AU().needsGesture?.() ? SOUND_PROMPT : help, 640, 681, 18, GAS, 'center');
-    hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND', 711);
+    txt(ctx, AU().needsGesture?.() ? SOUND_PROMPT : help, 640, 678, 18, GAS, 'center');
+    hint('W/S OR UP/DOWN: CHOOSE   F, J OR ENTER: SELECT   M: SOUND', 708);
   }
 
   // ---------- HOW TO PLAY ----------
   function drawHelp() {
     backdrop(0.86);
-    big(ctx, 'HOW TO PLAY', 640, 84, 3, 'gold');
+    big(ctx, 'HOW TO PLAY', 640, 78, 3, 'gold');
     const rows = touching()
       ? [['', 'ON SCREEN', ''], ['MOVE / JUMP / CROUCH', 'THE ARROW PAD', ''], ['PUNCH', 'RED BUTTON', ''], ['KICK', 'BLUE BUTTON', ''], ['FART', 'GREEN BUTTON', ''], ['SUPER FART (FULL METER)', 'GOLD BUTTON', '']]
       : [['', 'KEYS', 'OR'], ['MOVE / JUMP / CROUCH', 'W A S D', 'ARROWS'], ['PUNCH', 'F', 'J'], ['KICK', 'G', 'K'], ['FART', 'H', 'L'], ['SUPER FART (FULL METER)', 'T', 'I OR SPACE']];
-    panel(132, 105, 1017, 213); frame(132, 105, 1017, 213, GAS);
+    panel(111, 102, 1059, 210); frame(111, 102, 1059, 210, GAS);
     for (let r = 0; r < rows.length; r++) {
-      const y = 147 + r * 30, head = r === 0;
-      txt(ctx, rows[r][0], 165, y, 26, BONE, 'left');
-      txt(ctx, rows[r][1], 780, y, 26, head ? GAS : GOLD, 'center');
-      txt(ctx, rows[r][2], 1011, y, 26, head ? GREY : GOLD, 'center');
+      const y = 144 + r * 30, head = r === 0;
+      txt(ctx, rows[r][0], 148, y, 26, BONE, 'left');
+      txt(ctx, rows[r][1], 768, y, 26, head ? GAS : GOLD, 'center');
+      txt(ctx, rows[r][2], 1004, y, 26, head ? GREY : GOLD, 'center');
     }
-    txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 345, 18, GREY, 'center');
+    txt(ctx, touching() ? 'UP ON THE PAD JUMPS. DOWN CROUCHES. HOLD AWAY FROM THE OTHER FIGHTER TO BLOCK.' : 'USE WHICHEVER KEYS YOU LIKE - BOTH SETS ALWAYS WORK. GAMEPADS WORK TOO.', 640, 344, 18, GREY, 'center');
     const tips = [
       ['FILL THE FART-O-METER', 'PUNCHES AND KICKS THAT LAND BUILD GAS. FARTS SPEND IT.'],
       ['SPECIAL MOVES', 'FART ALONE, FORWARD OR DOWN + FART. AWAY + FART COSTS 30 GAS.'],
@@ -457,11 +457,11 @@
       ['PAUSE', touching() ? 'TAP PAUSE DURING A FIGHT.' : 'PRESS P OR ENTER DURING A FIGHT.'],
     ];
     for (let i = 0; i < tips.length; i++) {
-      const y = 386 + i * 34;
-      txt(ctx, tips[i][0], 165, y, 18, GAS, 'left');
-      txt(ctx, tips[i][1], 458, y, 17, BONE, 'left');
+      const y = 384 + i * 33;
+      txt(ctx, tips[i][0], 148, y, 18, GAS, 'left');
+      txt(ctx, tips[i][1], 448, y, 17, BONE, 'left');
     }
-    hint('ESC OR ENTER: BACK');
+    hint('ESC OR ENTER: BACK', 708);
     hotspot(0, 0, W, H, toTitle);
     for (const n of navQ) if (n.a === 'ok' || n.a === 'esc' || n.a === 'back') { AU().sfx('back'); go('title'); }
     navQ = [];
@@ -533,6 +533,7 @@
   }
   // Keep the eyes clear of both player tags, including hats, wings and tails.
   const portraitOffset = {
+    tit: [10, 264],
     wiz: [8,216], hip: [21,191], bee: [11,211], bot: [19,209], pep: [18,204],
     pin: [15,211], bri: [6,208], sku: [20,184], hon: [18,202], mag: [19,184]
   };
@@ -563,7 +564,10 @@
     const tags = online() ? (net.local === 0 ? ['YOU', 'OPPONENT'] : ['OPPONENT', 'YOU']) : ['YOU', partner];
     const shown = [true, online() || sel.lock[0]];
     if (mode === 'online') shown[1 - net.local] = net.remotePick >= 0;
-    big(ctx, 'CHOOSE YOUR FIGHTER', 640, 78, 2, 'gold');
+    const selectTitle = !online() && sel.lock[0] && !sel.lock[1]
+      ? (mode === 'practice' ? 'CHOOSE TRAINING PARTNER' : 'CHOOSE YOUR OPPONENT')
+      : 'CHOOSE YOUR FIGHTER';
+    big(ctx, selectTitle, 640, 75, 2, 'gold');
     // tile backgrounds
     for (let i = 0; i <= CH.length; i++) {
       const r = tileRect(i);
@@ -571,7 +575,7 @@
       ctx.fillStyle = '#332255'; ctx.fillRect(r.x, r.y, TILE.w, TILE.h); ctx.fillStyle = '#221133'; ctx.fillRect(r.x, r.y + 60, TILE.w, TILE.h - 60);
       (function (i) { hotspot(r.x, r.y, TILE.w, TILE.h, function () { const s = selWho(); if (!sel.lock[s]) { sel.cur[s] = i; selLock(s); } }); })(i);
     }
-    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) shadow(s ? 1055 : 225, 498, 84);
+    for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) shadow(s ? 1055 : 225, 466, 80);
     // all the fighters, on the sprite layer
     beginSprites();
     for (let i = 0; i < CH.length; i++) {
@@ -580,17 +584,17 @@
       const { id, sc } = CH[i];
       const [offset, y] = portraitOffset[id] || [10,216];
       // Frame Viper's eyes above the second cursor in her low stance.
-      const scale = id === 'vip' ? 1.12 : 1.2 / sc;
+      const scale = id === 'vip' ? 1.12 : id === 'tit' ? 1.56 / sc : 1.2 / sc;
       previewActor(tileActors[i], r.x + TILE.w / 2 - offset, r.y + y, scale, 1, 'idle');
       ctx.restore();
     }
     for (let s = 0; s < 2; s++) if (shown[s] && sel.cur[s] !== CH.length) {
       const actor = bigActors[s][sel.cur[s]];
       actor.blue = s === 1 && shown[0] && sel.cur[0] === sel.cur[1];
-      previewActor(actor, s ? 1055 : 225, 495, 1.02, s ? -1 : 1, 'idle');
+      previewActor(actor, s ? 1055 : 225, 464, 0.96, s ? -1 : 1, 'idle');
     }
     endSprites();
-    { const r = tileRect(CH.length); big(ctx, '?', r.x + TILE.w / 2 + 3, r.y + 87, 4, 'gas'); }
+    { const r = tileRect(CH.length); big(ctx, '?', r.x + TILE.w / 2 + 2, r.y + 78, 3, 'gas'); }
     // cursors
     for (let s = 1; s >= 0; s--) {
       if (!shown[s]) continue;
@@ -599,11 +603,11 @@
       const g = blink ? 6 : 3;
       ctx.fillRect(r.x - g, r.y - g, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y + TILE.h + g - 6, TILE.w + g * 2, 6); ctx.fillRect(r.x - g, r.y - g, 6, TILE.h + g * 2); ctx.fillRect(r.x + TILE.w + g - 6, r.y - g, 6, TILE.h + g * 2);
     }
-    // Draw both tags above the borders when players choose adjacent tiles.
+    // Keep player tags flush inside the tile corners so they don't overlap neighboring portraits.
     for (let s = 0; s < 2; s++) {
       if (!shown[s]) continue;
       const r = tileRect(sel.cur[s]);
-      const x = s ? r.x + TILE.w - 42 : r.x - 6, y = s ? r.y + TILE.h - 12 : r.y - 9;
+      const x = s ? r.x + TILE.w - 48 : r.x, y = s ? r.y + TILE.h - 21 : r.y;
       const lab = online() ? (s === net.local ? 'YOU' : 'OPP') : s ? (mode === 'practice' ? 'P2' : 'CPU') : 'YOU';
       ctx.fillStyle = cols[s]; ctx.fillRect(x, y, 48, 21);
       txt(ctx, lab, x + 24, y + 18, 18, INK, 'center', null);
@@ -613,32 +617,32 @@
       const cx = s ? 1055 : 225, c = sel.cur[s];
       // On narrow screens the system buttons sit below the title.
       const locked = touching() && sel.lock[s];
-      txt(ctx, locked ? 'READY!' : tags[s], cx, touching() ? 108 : 138, 26, locked ? GAS : cols[s], 'center');
+      txt(ctx, locked ? 'READY!' : tags[s], cx, touching() ? 102 : 126, 26, locked ? GAS : cols[s], 'center');
       if (!shown[s]) { txt(ctx, mode === 'online' ? 'CHOOSING…' : 'WAITING…', cx, 400, 26, DIM, 'center'); continue; }
-      if (c === CH.length) { big(ctx, '?', cx, 470, 8, 'gas'); big(ctx, 'RANDOM', cx, 555, 2, BONE); continue; }
+      if (c === CH.length) { big(ctx, '?', cx, 450, 7, 'gas'); big(ctx, 'RANDOM', cx, 522, 2, BONE); continue; }
       const C = CH[c];
       const fit = Math.min(1, 366 / FF.font.width(C.name, 2));
       ctx.save();
-      ctx.translate(cx, 549); ctx.scale(fit, fit);
+      ctx.translate(cx, 518); ctx.scale(fit, fit);
       big(ctx, C.name, 0, 0, 2, BONE);
       ctx.restore();
-      txt(ctx, C.title, cx, 573, 18, GAS, 'center');
+      txt(ctx, C.title, cx, 542, 18, GAS, 'center');
       const mv = C.mv, rows = moveRows(mv);
       for (let k = 0; k < rows.length; k++) {
-        txt(ctx, rows[k][0], cx - 36, 594 + k * 21, 18, GREY, 'right');
-        txt(ctx, rows[k][1], cx - 21, 594 + k * 21, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
+        txt(ctx, rows[k][0], cx - 36, 566 + k * 21, 18, GREY, 'right');
+        txt(ctx, rows[k][1], cx - 21, 566 + k * 21, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
       }
-      if (!touching() && sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 192, 2, 'gas');
+      if (!touching() && sel.lock[s] && (sel.t >> 3) % 4) big(ctx, 'READY!', cx, 180, 2, 'gas');
     }
     const hints = mode !== 'online' ? (sel.lock[0] ? ['F OR ENTER: LOCK IN', 'G OR ESC: BACK'] : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: BACK'])
       : ['WASD/ARROWS: CHOOSE', 'F OR ENTER: LOCK IN', 'ESC: LEAVE'];
-    hint(hints.join('    '));
-    if (!online() && sel.lock[0] && !sel.lock[1]) txt(ctx, mode === 'practice' ? 'PICK A PARTNER' : 'NOW PICK YOUR OPPONENT', 640, 591, 26, GAS, 'center');
-    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 591, 26, GAS, 'center');
+    hint(hints.join('    '), 708);
+    if (!online() && sel.lock[0] && !sel.lock[1]) txt(ctx, mode === 'practice' ? 'PICK A PARTNER' : 'NOW PICK YOUR OPPONENT', 640, 582, 26, GAS, 'center');
+    else if (touching() && !sel.lock[mode === 'online' ? net.local : 0]) txt(ctx, 'TAP A FIGHTER', 640, 582, 26, GAS, 'center');
     const pick = CH[sel.cur[selWho()]];
     if (pick) {
-      txt(ctx, M[pick.mv.sb].nm + ' / ' + M[pick.mv.sb].cost + ' GAS', 640, 627, 18, GAS, 'center');
-      txt(ctx, signatureTips[pick.id], 640, 651, 18, BONE, 'center');
+      txt(ctx, M[pick.mv.sb].nm + ' / ' + M[pick.mv.sb].cost + ' GAS', 640, 618, 18, GAS, 'center');
+      txt(ctx, signatureTips[pick.id], 640, 644, 18, BONE, 'center');
     }
     // everyone ready?
     if (sel.lock[0] && sel.lock[1]) {
@@ -778,31 +782,31 @@
     if (paused && screen === 'fight') {
       hot = [];
       if (!online()) resetInputs();
-      panel(view.x0, 0, view.w + 6, H, 0.78);
-      big(ctx, online() ? 'LEAVE THE MATCH?' : 'PAUSED', 640, 168, online() ? 3 : 4, 'gold');
-      if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 201, 18, RED, 'center');
-      menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 273, 60, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
-      const top = touching() ? 384 : 432;
+      panel(view.x0, 0, view.w + 6, H, 0.92);
+      big(ctx, online() ? 'LEAVE THE MATCH?' : 'PAUSED', 640, 156, online() ? 3 : 4, 'gold');
+      if (online()) txt(ctx, 'THE FIGHT KEEPS GOING WHILE THIS IS OPEN!', 640, 192, 18, RED, 'center');
+      menuList([online() ? 'KEEP FIGHTING' : 'RESUME', 'QUIT TO MENU'], 640, 264, 68, pauseSel, 40, pick, function (i) { pauseSel = i; }, 600);
+      const top = touching() ? 378 : 418;
       for (let s = 0; s < 2; s++) {
         if (training && s === 0 && S.f.every(f => CH[f.ch].id === 'rex')) {
           txt(ctx, 'REX COMBOS', 320, top, 26, RED, 'center');
           const tips = ['PUNCH, PUNCH, KICK', 'FORWARD + KICK   OVERHEAD', 'PUNCH + KICK   THROW / ESCAPE', 'DOWN + KICK   SWEEP', 'TAP TWICE   DASH / BACKDASH'];
-          tips.forEach((label, i) => txt(ctx, label, 320, top + 36 + i * 30, 18, BONE, 'center'));
+          tips.forEach((label, i) => txt(ctx, label, 320, top + 36 + i * 28, 18, BONE, 'center'));
           continue;
         }
         const C = CH[S.f[s].ch], cx = s ? 960 : 320, mv = C.mv;
         txt(ctx, C.name, cx, top, 26, s ? BLUE : RED, 'center');
         const rows = moveRows(mv);
         for (let k = 0; k < rows.length; k++) {
-          const y = top + 36 + k * 30;
+          const y = top + 36 + k * 28;
           txt(ctx, rows[k][0], cx - 36, y, 18, GREY, 'right');
           txt(ctx, rows[k][1], cx - 21, y, 18, k === rows.length - 1 ? GOLD : k === 3 ? GAS : BONE, 'left');
         }
-        txt(ctx, M[mv.sb].cost + ' GAS / ' + signatureTips[C.id], cx, top + 186, 18, GAS, 'center');
-        if (signatureHelp[C.id]) txt(ctx, signatureHelp[C.id], cx, top + 210, 18, BONE, 'center');
+        txt(ctx, M[mv.sb].cost + ' GAS / ' + signatureTips[C.id], cx, top + 182, 18, GAS, 'center');
+        if (signatureHelp[C.id]) txt(ctx, signatureHelp[C.id], cx, top + 208, 18, BONE, 'center');
       }
-      if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 387, 18, GREY, 'center');
-      hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT');
+      if (!touching()) txt(ctx, 'PUNCH: F OR J   KICK: G OR K   FART: H OR L   SUPER: T OR I', 640, 376, 18, GREY, 'center');
+      hint('UP/DOWN: CHOOSE   ENTER: SELECT   P: BACK TO THE FIGHT', 708);
     }
   }
 
@@ -839,7 +843,7 @@
       big(ctx, youWon ? 'YOU WIN!' : 'YOU LOSE', mx, 126, 3, youWon ? 'gold' : 'ko');
       big(ctx, C.name, mx, 189, 2, BONE);
       const lines = FF.font.wrap('"' + C.quote[(S.frame + w) % C.quote.length] + '"', 27);
-      panel(560, 213, 600, 90, 0.75); frame(560, 213, 600, 90, GAS);
+      panel(560, 213, 600, 90, 0.85); frame(560, 213, 600, 90, GAS);
       for (let i = 0; i < lines.length; i++) txt(ctx, lines[i], mx, (lines.length === 1 ? 267 : 252) + i * 30, 26, GAS, 'center');
       txt(ctx, lose.name + ' HAS BEEN AIRED OUT.', mx, 336, 18, GREY, 'center');
     } else big(ctx, 'DRAW', 640, 240, 6, 'gold');
@@ -852,7 +856,7 @@
       else if (n.a === 'ok' && result.t > 30) { resultPick(result.sel); if (screen !== 'result') return; }
     }
     navQ = [];
-    menuList(items, mx, 438, 63, result.sel, 40, function (i) { if (result.t > 30) resultPick(i); }, function (i) { result.sel = i; }, 700);
+    menuList(items, mx, 434, 68, result.sel, 40, function (i) { if (result.t > 30) resultPick(i); }, function (i) { result.sel = i; }, 700);
   }
 
   // ---------- ONLINE lobby ----------
@@ -885,8 +889,8 @@
   function codeBoxes(str, cursor) {
     for (let i = 0; i < 4; i++) {
       const x = 640 - 228 + i * 152, cur = cursor && i === str.length;
-      panel(x - 63, 240, 126, 150, 0.9); frame(x - 63, 240, 126, 150, cur && (tick >> 4) % 2 ? GOLD : GAS);
-      if (str[i]) big(ctx, str[i], x + 3, 378, 6, 'gold');
+      panel(x - 63, 240, 126, 144, 0.9); frame(x - 63, 240, 126, 144, cur && (tick >> 4) % 2 ? GOLD : GAS);
+      if (str[i]) big(ctx, str[i], x + 2, 354, 4, 'gold');
     }
   }
   function drawOnline() {
@@ -912,7 +916,7 @@
         else if (n.a === 'ok') onlinePick(onlineSel);
         else if (n.a === 'esc' || n.a === 'back') { toTitle(); navQ = []; return; }
       }
-      menuList(['CREATE A ROOM', 'JOIN A ROOM'], 640, 300, 72, onlineSel, 40, onlinePick, function (i) { onlineSel = i; }, 620);
+      menuList(['CREATE A ROOM', 'JOIN A ROOM'], 640, 300, 78, onlineSel, 40, onlinePick, function (i) { onlineSel = i; }, 620);
       if (net.err) { const ls = FF.font.wrap(net.err, 50); panel(150, 426, 981, 36 + ls.length * 30); for (let i = 0; i < ls.length; i++) txt(ctx, ls[i], 640, 468 + i * 30, 26, RED, 'center'); }
       hint('ESC: BACK');
     } else if (net.state === 'creating') {
@@ -934,7 +938,7 @@
     } else if (net.state === 'join') {
       big(ctx, 'TYPE THE ROOM CODE', 640, 204, 2, BONE);
       codeBoxes(net.typed, true);
-      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-LETTER CODE.', 640, 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
+      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-CHARACTER CODE.', 640, 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
       hint('ENTER: JOIN   BACKSPACE: FIX   ESC: BACK');
     } else if (net.state === 'connecting') {
       big(ctx, 'JOINING ROOM ' + net.code + '…', 640, 366, 2, 'gas'); escLeaves();

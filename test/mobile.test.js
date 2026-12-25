@@ -81,7 +81,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await geometry(p, tag, upright);
     await shot(p, tag + '_title');
     // title -> VS CPU
-    await tapGame(p, 640, 420);
+    await tapGame(p, 640, 395);
     check((await st(p)).screen === 'select', 'tap VS CPU opens character select');
     await shot(p, tag + '_select');
     // lock in fighter 0, then BACK un-locks it (no other tap target for that), then fighter 1, then CPU opponent 2
@@ -145,8 +145,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await tapGame(p, 640, 312); // QUIT TO MENU
     check((await st(p)).screen === 'title', 'tap QUIT TO MENU in the pause menu');
     // title -> ONLINE (index 1 or 2 depending on whether the 2-player item still exists)
-    await tapGame(p, 640, 471);
-    if ((await st(p)).screen !== 'online') { await tapEl(p, '#tc-pause'); await tapGame(p, 640, 522); }
+    await tapGame(p, 640, 451);
+    if ((await st(p)).screen !== 'online') { await tapEl(p, '#tc-pause'); await tapGame(p, 640, 507); }
     check((await st(p)).screen === 'online', 'tap ONLINE');
     await shot(p, tag + '_online');
     await tapGame(p, 640, 351); // JOIN A ROOM
@@ -167,11 +167,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await cpuRun(android, 'android_800x360');
   await cpuRun(devices['iPad Mini landscape'], 'ipad_land');
 
+  // Narrow-margin 16:9 phones exercise controlsBelowHealth and the compact/fallback fullscreen corner sizing.
+  for (const [tag, viewport] of [['se_667x375', { width: 667, height: 375 }], ['compact_568x320', { width: 568, height: 320 }]]) {
+    console.log('\n[' + tag + ']');
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices['iPhone SE'].userAgent });
+    const p = await open(ctx, tag);
+    await geometry(p, tag, false);
+    await p.evaluate(() => { FF.game.startFight(0, 2, 0, 'cpu'); FF.game.skipVs(); });
+    await p.waitForFunction(() => FF.game.screen === 'fight' && FF.game.S.phase === 'fight', null, { timeout: 8000 });
+    await geometry(p, tag + ' fight', false);
+    await ctx.close();
+  }
+
   // ---------- online, touch only: one phone creates a room, the other types the code on the keypad ----------
   console.log('\n[online, two phones]');
   {
     const ctx = await browser.newContext({ ...android }); const A = await open(ctx, 'A'), Bp = await open(ctx, 'B');
-    for (const p of [A, Bp]) { await tapGame(p, 640, 471); if ((await st(p)).screen !== 'online') { await tapEl(p, '#tc-pause'); await tapGame(p, 640, 522); } }
+    for (const p of [A, Bp]) { await tapGame(p, 640, 451); if ((await st(p)).screen !== 'online') { await tapEl(p, '#tc-pause'); await tapGame(p, 640, 507); } }
     await tapGame(A, 640, 279); // CREATE A ROOM
     await A.waitForFunction(() => FF.game.net.state === 'hosting', null, { timeout: 8000 });
     const code = await A.evaluate(() => FF.game.net.code);
