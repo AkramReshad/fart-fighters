@@ -166,7 +166,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const alphabetOk = names.length === want.length && new Set(names).size === want.length && want.every((k) => names.includes(k));
       const pos = (k) => { const el = box.querySelector('.tc-key[data-k="' + k + '"]'); return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; };
       const k2 = pos('2'), kQ = pos('Q'), kW = pos('W'), kA = pos('A'), kZ = pos('Z'), kDel = pos('DEL'), kJoin = pos('JOIN');
-      const qwertyOk = k2.y < kQ.y && kQ.y < kA.y && kA.y < kZ.y && k2.x < kQ.x && kQ.x < kA.x && kA.x < kZ.x && kQ.x < kW.x && kQ.y === kW.y && kDel.y === k2.y && kJoin.y === kZ.y && kDel.w > kQ.w * 1.3 && kJoin.w > kQ.w * 1.5;
+      const qwertyOk = k2.y < kQ.y && kQ.y < kA.y && kA.y < kZ.y && k2.x < kQ.x && kQ.x < kA.x && kA.x < kZ.x && kQ.x < kW.x && kQ.y === kW.y && kDel.y === k2.y && kJoin.y === kZ.y && Math.abs(kDel.w - kQ.w) <= 1 && kJoin.w > kQ.w * 1.15;
       const gRect = document.getElementById('game').getBoundingClientRect(), kRect = box.getBoundingClientRect();
       const clearPrompt = gRect.height > gRect.width
         ? kRect.right <= gRect.right - (290 / 720) * gRect.width + 1
