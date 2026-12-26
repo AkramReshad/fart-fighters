@@ -904,12 +904,16 @@
   function netJoin(code) { net.local = 1; net.state = 'connecting'; net.err = ''; net.code = code; net.conn = FF.net.join(code, netHandler, netOpts()); }
   function netOpts() { const q = new URLSearchParams(location.search); return q.get('net') === 'bc' ? { transport: 'bc' } : undefined; }
   function inviteLink() { return FF.BUILD !== 'artifact' && /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + net.code : ''; }
+  function codeLen() { return (FF.net && FF.net.CODE_LEN) || 6; }
   function codeBoxes(str, cursor, top) {
-    const y0 = top || 240;
-    for (let i = 0; i < 4; i++) {
-      const x = 640 - 228 + i * 152, cur = cursor && i === str.length;
-      panel(x - 63, y0, 126, 144, 0.9); frame(x - 63, y0, 126, 144, cur && (tick >> 4) % 2 ? GOLD : GAS);
-      if (str[i]) big(ctx, str[i], x + 2, y0 + 114, 4, 'gold');
+    const y0 = top || 240, n = codeLen();
+    const bw = 114, bh = 132, pitch = 132, mid = n === 6 ? 18 : 0;
+    const x0 = snap((W - ((n - 1) * pitch + bw + mid)) / 2);
+    for (let i = 0; i < n; i++) {
+      const bx = x0 + i * pitch + (n === 6 && i >= 3 ? mid : 0), cur = cursor && i === str.length;
+      panel(bx, y0, bw, bh, 0.9);
+      if (str[i]) big(ctx, str[i], bx + 54, y0 + 105, 4, 'gold');
+      frame(bx, y0, bw, bh, cur && (tick >> 4) % 2 ? GOLD : GAS);
     }
   }
   function drawOnline() {
@@ -956,9 +960,10 @@
       big(ctx, 'WAITING FOR OPPONENT' + '.'.repeat(1 + (Math.floor(tick / 25) % 3)), 640, 630, 2, 'gas');
       escLeaves();
     } else if (net.state === 'join') {
+      const n = codeLen(), full = net.typed.length === n;
       big(ctx, 'TYPE THE ROOM CODE', 640, touchJoin ? 75 : 204, 2, touchJoin ? 'gold' : BONE);
       codeBoxes(net.typed, true, touchJoin ? 102 : 240);
-      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-CHARACTER CODE.', 640, touchJoin ? 285 : 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
+      txt(ctx, full ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR ' + n + '-DIGIT CODE.', 640, touchJoin ? 276 : 444, 26, full ? GAS : BONE, 'center');
       hint('ENTER: JOIN   BACKSPACE: FIX   ESC: BACK');
     } else if (net.state === 'connecting') {
       big(ctx, 'JOINING ROOM ' + net.code + '…', 640, 366, 2, 'gas'); escLeaves();
@@ -979,8 +984,8 @@
       if (screen !== 'online' || net.state !== 'join') { rawKey = null; return false; }
       if (e.code === 'Escape') { net.state = 'menu'; rawKey = null; AU().sfx('back'); return true; }
       if (e.code === 'Backspace') { net.typed = net.typed.slice(0, -1); return true; }
-      if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (net.typed.length === 4) { rawKey = null; netJoin(net.typed); } return true; }
-      if (e.key && e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key) && net.typed.length < 4) { net.typed += e.key.toUpperCase(); AU().sfx('select'); }
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (net.typed.length === codeLen()) { rawKey = null; netJoin(net.typed); } return true; }
+      if (e.key && e.key.length === 1 && /[0-9]/.test(e.key) && net.typed.length < codeLen()) { net.typed += e.key; AU().sfx('select'); }
       return true;
     };
   }
@@ -1097,7 +1102,7 @@
     await prepareArt([h === 'BEAN-STREET' ? 'rex' : 'lineup', 'impact']);
     if (h === 'BEAN-STREET') train();
     else {
-      if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
+      if (/^[0-9]{6}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
       AU().music('menu');
     }
     draw();

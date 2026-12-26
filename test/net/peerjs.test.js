@@ -26,7 +26,7 @@ const serve = require('./serve');
     }
     const [a, b, c] = pages;
     assert.strictEqual(await a.evaluate(() => FF.net.available()), true);
-    assert.strictEqual(await b.evaluate(() => H.connect('join', 'ZZZZ')), 'error:No room with that code.');
+    assert.strictEqual(await b.evaluate(() => H.connect('join', '999999')), 'error:No room with that code.');
     const hostP = a.evaluate(() => H.connect('host'));
     await a.waitForFunction(() => H.code, null, { timeout: 10000 });
     const code = await a.evaluate(() => H.code);
@@ -39,7 +39,7 @@ const serve = require('./serve');
     await c.evaluate(c => { H.code = null; H.events = []; H.connect('host', null, { code: c }); }, code);
     await c.waitForFunction(() => H.code, null, { timeout: 10000 });
     const code2 = await c.evaluate(() => H.code);
-    assert(code2 !== code && /^[A-Z2-9]{4}$/.test(code2), 'retried code ' + code2);
+    assert(code2 !== code && /^[0-9]{6}$/.test(code2), 'retried code ' + code2);
     await c.evaluate(() => H.conn.close());
     await a.evaluate(() => H.conn.send({ t: 'pick', ch: 2 }));
     await b.evaluate(() => H.conn.send({ t: 'pick', ch: 5, nested: { a: [1, 2] } }));

@@ -13,10 +13,9 @@
 //   lands in the D-pad zone keeps steering the D-pad until it lifts (8 directions by angle, a small dead centre,
 //   so down+back and up+forward work); a finger in the button zone presses the nearest button and can slide
 //   between buttons. Each changed combination goes to the same input queue as keyboard and gamepad.
-// * Room codes: an on-screen pixel keypad with only the 31 characters room codes can contain, plus DEL and JOIN.
+// * Room codes: an on-screen pixel number pad (0-9 plus backspace and JOIN).
 //   A real <input> would bring up the phone keyboard, which covers most of a sideways phone, re-zooms/scrolls iOS
-//   Safari, autocorrects, can't be opened without a tap (invite links open this screen on their own) and offers
-//   letters the codes never use (I, L, O, 0, 1).
+//   Safari, and can't be opened without a tap (invite links open this screen on their own).
 // * Full screen: a button where the Fullscreen API exists (Android, iPad).
 //   iPhone Safari has no Fullscreen API: there the button explains "Share > Add to Home Screen" instead (the page
 //   declares itself a home-screen web app, which opens without browser bars). Hidden inside the claude.ai iframe.
@@ -28,12 +27,11 @@
   const LW = 427, LH = 240;
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
   const KEY_ROWS = [
-    { offset: 0, keys: ['2', '3', '4', '5', '6', '7', '8', '9', 'DEL'] },
-    { offset: 0.25, keys: ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'P'] },
-    { offset: 0.5, keys: ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'] },
-    { offset: 0.75, keys: ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'JOIN'] },
+    ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
+    ['DEL', '0', 'JOIN'],
   ];
-  const KEY_SPAN = { JOIN: 1.25 };
   const body = document.body, cabinet = document.getElementById('cabinet'), stageEl = document.getElementById('stage');
   const qs = new URLSearchParams(location.search), force = qs.get('touch');
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)');
@@ -98,16 +96,13 @@
   fullEl.appendChild(fullLabs.in); fullEl.appendChild(fullLabs.out);
   const DEL_ICON = ['0001111111', '0011111111', '0111010111', '1111101111', '0111010111', '0011111111', '0001111111'];
   const keyRows = KEY_ROWS.map(function (row) {
-    return {
-      offset: row.offset,
-      els: row.keys.map(function (ch) {
-        const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
-        el.dataset.k = ch;
-        el.appendChild(ch === 'DEL' ? bitmap(DEL_ICON, BONE) : label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
-        keysEl.appendChild(el);
-        return el;
-      }),
-    };
+    return row.map(function (ch) {
+      const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
+      el.dataset.k = ch;
+      el.appendChild(ch === 'DEL' ? bitmap(DEL_ICON, BONE) : label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
+      keysEl.appendChild(el);
+      return el;
+    });
   });
   const joinKey = keysEl.querySelector('.tc-key-join');
   const tipLines = ['NO FULL SCREEN BUTTON HERE.', 'FOR FULL SCREEN ON IPHONE:', 'TAP SHARE, THEN', 'ADD TO HOME SCREEN,', 'AND START IT FROM THERE.'];
@@ -218,30 +213,23 @@
     const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
     const fk = Math.max(1, Math.floor((FW - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
-    // keypad: 4-row staggered QWERTY layout (2-9 + DEL, Q-P, A-K, Z-M + JOIN)
-    const gap = u * 2, rows = keyRows.length;
-    const keySpan = function (el) { return KEY_SPAN[el.dataset.k] || 1; };
-    const totalUnits = Math.max.apply(null, keyRows.map(function (row) {
-      return row.offset + row.els.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
-    }));
+    // keypad: 4x3 numeric pad (1-9, backspace, 0, JOIN)
+    const gap = u * 2, rows = keyRows.length, cols = keyRows[0].length;
     const rawKh = (keys.h - (rows - 1) * gap) / rows;
-    const kw = Math.min((keys.w + gap) / totalUnits - gap, rawKh * 1.65);
+    const kw = Math.min((keys.w - (cols - 1) * gap) / cols, rawKh * 2.1);
     const kh = Math.min(rawKh, kw * 0.95);
     // An embedded game can boot at zero height. Resize will lay out the keypad
     // once the frame is visible. Keep input and the label polling loop alive.
     if (kw <= 0 || kh <= 0) return;
     const KW = Math.floor(kw), KH = Math.floor(kh), step = KW + gap;
-    const gridW = Math.round(totalUnits * step - gap), gridH = rows * KH + (rows - 1) * gap;
+    const gridW = cols * KW + (cols - 1) * gap, gridH = rows * KH + (rows - 1) * gap;
     place(keysEl, keys.x + (keys.w - gridW) / 2, keys.y + (keys.h - gridH) / 2, gridW, gridH);
     keyRows.forEach(function (row, r) {
-      let x = row.offset * step;
-      row.els.forEach(function (el) {
-        const span = keySpan(el), w = Math.round(span * step - gap);
-        place(el, x, r * (KH + gap), w, KH);
+      row.forEach(function (el, c) {
+        place(el, c * step, r * (KH + gap), KW, KH);
         const lab = el.firstChild;
-        const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((w - 4 * u) / lab.width)));
+        const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((KW - 4 * u) / lab.width)));
         sizeLab(lab, k);
-        x += w + gap;
       });
     });
     // tip box (iPhone full screen help)
@@ -413,7 +401,7 @@
       el.style.setProperty('--fill', (v * 25) + '%');
       labs.X[0].style.display = v === 4 ? '' : 'none'; labs.X[1].style.display = v === 4 ? 'none' : '';
     });
-    if (mode === 'join') setOnce('go', (n.typed || '').length === 4, function (v) { joinKey.classList.toggle('dim', !v); });
+    if (mode === 'join') setOnce('go', (n.typed || '').length === ((FF.net && FF.net.CODE_LEN) || 6), function (v) { joinKey.classList.toggle('dim', !v); });
   }
 
   // ---------- start ----------

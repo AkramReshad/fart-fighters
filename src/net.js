@@ -4,14 +4,14 @@
 (function (G) {
   const FF = (G.FF = G.FF || {});
   const PREFIX = 'fartfighters-v' + FF.sim.VERSION + '-';
-  const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
-  const CODE_LEN = 4;
+  const ALPHA = '0123456789';
+  const CODE_LEN = 6;
   const JOIN_TIMEOUT = 25000;
   const PING_MS = 1000, SILENCE_MS = 15000; // heartbeat: no data for 15 s after open => 'close'
 
   const MSG = {
     noRoom: 'No room with that code.',
-    badCode: "That doesn't look like a room code. It's 4 letters or numbers.",
+    badCode: "That doesn't look like a room code. It's 6 numbers.",
     full: 'That room already has two players.',
     network: "Couldn't reach the matchmaking server. Check your internet.",
     server: 'The matchmaking server is having trouble. Try again in a minute.',
@@ -498,7 +498,7 @@
   }
 
   FF.net = Object.assign(FF.net || {}, {
-    PREFIX: PREFIX, ALPHABET: ALPHA, MSG: MSG,
+    PREFIX: PREFIX, ALPHABET: ALPHA, CODE_LEN: CODE_LEN, MSG: MSG,
     available: function (transport) { return transport === 'bc' ? bcAvailable() : peerAvailable(); },
     host: host, join: join, lockstep: lockstep,
     normCode: normCode, validCode: validCode,

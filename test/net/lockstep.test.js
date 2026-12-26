@@ -117,7 +117,10 @@ function passthroughTest() {
   assert.strictEqual(n, 4); // frames 0..2 prefilled + frame 3 we just received
   assert(ls.stalled > 0);
   assert.strictEqual(FF.net.available(), false); // no Peer / RTCPeerConnection in node
-  assert.strictEqual(FF.net.normCode('  ab cd '), 'ABCD');
+  assert.strictEqual(FF.net.normCode('  123 456 '), '123456');
+  assert.strictEqual(FF.net.validCode('123456'), true);
+  assert.strictEqual(FF.net.validCode('1234'), false);
+  assert.strictEqual(FF.net.validCode('ABCDEF'), false);
   console.log('ok  passthrough/api');
 }
 

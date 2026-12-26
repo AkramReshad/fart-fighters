@@ -5,7 +5,8 @@
 // only the latest copy is delivered. ?net=bc swaps the platform room for a BroadcastChannel stand-in (local testing).
 (function (FF) {
   'use strict';
-  const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const ALPHA = '0123456789';
+  const CODE_LEN = 6;
   const MAX_BYTES = 3500; // presence is capped at 4 KiB of JSON
 
   // ---------- where rooms come from ----------
@@ -142,7 +143,7 @@
       const tries = role === 'host' ? 4 : 1;
       (function attempt(n) {
         if (closed) return;
-        if (role === 'host') { code = ''; for (let i = 0; i < 4; i++) code += ALPHA[(Math.random() * ALPHA.length) | 0]; }
+        if (role === 'host') { code = ''; for (let i = 0; i < CODE_LEN; i++) code += ALPHA[(Math.random() * ALPHA.length) | 0]; }
         rooms.join('ff-v' + FF.sim.VERSION + '-' + code.toLowerCase()).then(function (r) {
           if (closed) { r.leave(); return; }
           nr = r;
@@ -210,9 +211,10 @@
   }
 
   FF.net = {
+    ALPHABET: ALPHA, CODE_LEN: CODE_LEN,
     available: function () { return roomNS !== null; },
     host: function (handler, opts) { return session('host', '', handler, opts); },
-    join: function (code, handler, opts) { return session('guest', String(code || '').toUpperCase().slice(0, 4), handler, opts); },
+    join: function (code, handler, opts) { return session('guest', String(code || '').replace(/[^0-9]/g, '').slice(0, CODE_LEN), handler, opts); },
     lockstep: lockstep,
     suggestDelay: function (rtt) { return Math.max(3, Math.min(12, Math.ceil((rtt / 2 + 25) / (1000 / 60)) + 1)); }
   };

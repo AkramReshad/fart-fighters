@@ -9816,7 +9816,8 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
 // only the latest copy is delivered. ?net=bc swaps the platform room for a BroadcastChannel stand-in (local testing).
 (function (FF) {
   'use strict';
-  const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const ALPHA = '0123456789';
+  const CODE_LEN = 6;
   const MAX_BYTES = 3500; // presence is capped at 4 KiB of JSON
 
   // ---------- where rooms come from ----------
@@ -9953,7 +9954,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       const tries = role === 'host' ? 4 : 1;
       (function attempt(n) {
         if (closed) return;
-        if (role === 'host') { code = ''; for (let i = 0; i < 4; i++) code += ALPHA[(Math.random() * ALPHA.length) | 0]; }
+        if (role === 'host') { code = ''; for (let i = 0; i < CODE_LEN; i++) code += ALPHA[(Math.random() * ALPHA.length) | 0]; }
         rooms.join('ff-v' + FF.sim.VERSION + '-' + code.toLowerCase()).then(function (r) {
           if (closed) { r.leave(); return; }
           nr = r;
@@ -10021,9 +10022,10 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   }
 
   FF.net = {
+    ALPHABET: ALPHA, CODE_LEN: CODE_LEN,
     available: function () { return roomNS !== null; },
     host: function (handler, opts) { return session('host', '', handler, opts); },
-    join: function (code, handler, opts) { return session('guest', String(code || '').toUpperCase().slice(0, 4), handler, opts); },
+    join: function (code, handler, opts) { return session('guest', String(code || '').replace(/[^0-9]/g, '').slice(0, CODE_LEN), handler, opts); },
     lockstep: lockstep,
     suggestDelay: function (rtt) { return Math.max(3, Math.min(12, Math.ceil((rtt / 2 + 25) / (1000 / 60)) + 1)); }
   };
@@ -10046,10 +10048,9 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
 //   lands in the D-pad zone keeps steering the D-pad until it lifts (8 directions by angle, a small dead centre,
 //   so down+back and up+forward work); a finger in the button zone presses the nearest button and can slide
 //   between buttons. Each changed combination goes to the same input queue as keyboard and gamepad.
-// * Room codes: an on-screen pixel keypad with only the 31 characters room codes can contain, plus DEL and JOIN.
+// * Room codes: an on-screen pixel number pad (0-9 plus backspace and JOIN).
 //   A real <input> would bring up the phone keyboard, which covers most of a sideways phone, re-zooms/scrolls iOS
-//   Safari, autocorrects, can't be opened without a tap (invite links open this screen on their own) and offers
-//   letters the codes never use (I, L, O, 0, 1).
+//   Safari, and can't be opened without a tap (invite links open this screen on their own).
 // * Full screen: a button where the Fullscreen API exists (Android, iPad).
 //   iPhone Safari has no Fullscreen API: there the button explains "Share > Add to Home Screen" instead (the page
 //   declares itself a home-screen web app, which opens without browser bars). Hidden inside the claude.ai iframe.
@@ -10061,12 +10062,11 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   const LW = 427, LH = 240;
   const INK = '#110011', BONE = '#ffffee', GAS = '#bbff33', GOLD = '#ffcc22';
   const KEY_ROWS = [
-    { offset: 0, keys: ['2', '3', '4', '5', '6', '7', '8', '9', 'DEL'] },
-    { offset: 0.25, keys: ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'P'] },
-    { offset: 0.5, keys: ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'] },
-    { offset: 0.75, keys: ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'JOIN'] },
+    ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
+    ['DEL', '0', 'JOIN'],
   ];
-  const KEY_SPAN = { JOIN: 1.25 };
   const body = document.body, cabinet = document.getElementById('cabinet'), stageEl = document.getElementById('stage');
   const qs = new URLSearchParams(location.search), force = qs.get('touch');
   const coarse = window.matchMedia('(hover: none) and (pointer: coarse)');
@@ -10131,16 +10131,13 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   fullEl.appendChild(fullLabs.in); fullEl.appendChild(fullLabs.out);
   const DEL_ICON = ['0001111111', '0011111111', '0111010111', '1111101111', '0111010111', '0011111111', '0001111111'];
   const keyRows = KEY_ROWS.map(function (row) {
-    return {
-      offset: row.offset,
-      els: row.keys.map(function (ch) {
-        const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
-        el.dataset.k = ch;
-        el.appendChild(ch === 'DEL' ? bitmap(DEL_ICON, BONE) : label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
-        keysEl.appendChild(el);
-        return el;
-      }),
-    };
+    return row.map(function (ch) {
+      const el = document.createElement('div'); el.className = 'tc-key' + (ch.length > 1 ? ' tc-key-' + ch.toLowerCase() : '');
+      el.dataset.k = ch;
+      el.appendChild(ch === 'DEL' ? bitmap(DEL_ICON, BONE) : label(ch, ch === 'JOIN' ? INK : BONE, ch.length > 1 ? 'mini' : 'big', ch === 'JOIN' ? '' : INK));
+      keysEl.appendChild(el);
+      return el;
+    });
   });
   const joinKey = keysEl.querySelector('.tc-key-join');
   const tipLines = ['NO FULL SCREEN BUTTON HERE.', 'FOR FULL SCREEN ON IPHONE:', 'TAP SHARE, THEN', 'ADD TO HOME SCREEN,', 'AND START IT FROM THERE.'];
@@ -10251,30 +10248,23 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     const sk = Math.max(1, Math.floor((SW - 4 * u) / 22));
     sizeLab(pauseLabs.pause, sk); sizeLab(pauseLabs.back, sk);
     const fk = Math.max(1, Math.floor((FW - 4 * u) / 9)); sizeLab(fullLabs.in, fk); sizeLab(fullLabs.out, fk);
-    // keypad: 4-row staggered QWERTY layout (2-9 + DEL, Q-P, A-K, Z-M + JOIN)
-    const gap = u * 2, rows = keyRows.length;
-    const keySpan = function (el) { return KEY_SPAN[el.dataset.k] || 1; };
-    const totalUnits = Math.max.apply(null, keyRows.map(function (row) {
-      return row.offset + row.els.reduce(function (sum, el) { return sum + keySpan(el); }, 0);
-    }));
+    // keypad: 4x3 numeric pad (1-9, backspace, 0, JOIN)
+    const gap = u * 2, rows = keyRows.length, cols = keyRows[0].length;
     const rawKh = (keys.h - (rows - 1) * gap) / rows;
-    const kw = Math.min((keys.w + gap) / totalUnits - gap, rawKh * 1.65);
+    const kw = Math.min((keys.w - (cols - 1) * gap) / cols, rawKh * 2.1);
     const kh = Math.min(rawKh, kw * 0.95);
     // An embedded game can boot at zero height. Resize will lay out the keypad
     // once the frame is visible. Keep input and the label polling loop alive.
     if (kw <= 0 || kh <= 0) return;
     const KW = Math.floor(kw), KH = Math.floor(kh), step = KW + gap;
-    const gridW = Math.round(totalUnits * step - gap), gridH = rows * KH + (rows - 1) * gap;
+    const gridW = cols * KW + (cols - 1) * gap, gridH = rows * KH + (rows - 1) * gap;
     place(keysEl, keys.x + (keys.w - gridW) / 2, keys.y + (keys.h - gridH) / 2, gridW, gridH);
     keyRows.forEach(function (row, r) {
-      let x = row.offset * step;
-      row.els.forEach(function (el) {
-        const span = keySpan(el), w = Math.round(span * step - gap);
-        place(el, x, r * (KH + gap), w, KH);
+      row.forEach(function (el, c) {
+        place(el, c * step, r * (KH + gap), KW, KH);
         const lab = el.firstChild;
-        const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((w - 4 * u) / lab.width)));
+        const k = Math.max(1, Math.min(Math.floor((KH - 4 * u) / lab.height), Math.floor((KW - 4 * u) / lab.width)));
         sizeLab(lab, k);
-        x += w + gap;
       });
     });
     // tip box (iPhone full screen help)
@@ -10446,7 +10436,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       el.style.setProperty('--fill', (v * 25) + '%');
       labs.X[0].style.display = v === 4 ? '' : 'none'; labs.X[1].style.display = v === 4 ? 'none' : '';
     });
-    if (mode === 'join') setOnce('go', (n.typed || '').length === 4, function (v) { joinKey.classList.toggle('dim', !v); });
+    if (mode === 'join') setOnce('go', (n.typed || '').length === ((FF.net && FF.net.CODE_LEN) || 6), function (v) { joinKey.classList.toggle('dim', !v); });
   }
 
   // ---------- start ----------
@@ -11372,12 +11362,16 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
   function netJoin(code) { net.local = 1; net.state = 'connecting'; net.err = ''; net.code = code; net.conn = FF.net.join(code, netHandler, netOpts()); }
   function netOpts() { const q = new URLSearchParams(location.search); return q.get('net') === 'bc' ? { transport: 'bc' } : undefined; }
   function inviteLink() { return FF.BUILD !== 'artifact' && /^https?:$/.test(location.protocol) ? location.origin + location.pathname + '#' + net.code : ''; }
+  function codeLen() { return (FF.net && FF.net.CODE_LEN) || 6; }
   function codeBoxes(str, cursor, top) {
-    const y0 = top || 240;
-    for (let i = 0; i < 4; i++) {
-      const x = 640 - 228 + i * 152, cur = cursor && i === str.length;
-      panel(x - 63, y0, 126, 144, 0.9); frame(x - 63, y0, 126, 144, cur && (tick >> 4) % 2 ? GOLD : GAS);
-      if (str[i]) big(ctx, str[i], x + 2, y0 + 114, 4, 'gold');
+    const y0 = top || 240, n = codeLen();
+    const bw = 114, bh = 132, pitch = 132, mid = n === 6 ? 18 : 0;
+    const x0 = snap((W - ((n - 1) * pitch + bw + mid)) / 2);
+    for (let i = 0; i < n; i++) {
+      const bx = x0 + i * pitch + (n === 6 && i >= 3 ? mid : 0), cur = cursor && i === str.length;
+      panel(bx, y0, bw, bh, 0.9);
+      if (str[i]) big(ctx, str[i], bx + 54, y0 + 105, 4, 'gold');
+      frame(bx, y0, bw, bh, cur && (tick >> 4) % 2 ? GOLD : GAS);
     }
   }
   function drawOnline() {
@@ -11424,9 +11418,10 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       big(ctx, 'WAITING FOR OPPONENT' + '.'.repeat(1 + (Math.floor(tick / 25) % 3)), 640, 630, 2, 'gas');
       escLeaves();
     } else if (net.state === 'join') {
+      const n = codeLen(), full = net.typed.length === n;
       big(ctx, 'TYPE THE ROOM CODE', 640, touchJoin ? 75 : 204, 2, touchJoin ? 'gold' : BONE);
       codeBoxes(net.typed, true, touchJoin ? 102 : 240);
-      txt(ctx, net.typed.length === 4 ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR 4-CHARACTER CODE.', 640, touchJoin ? 285 : 444, 26, net.typed.length === 4 ? GAS : BONE, 'center');
+      txt(ctx, full ? (touching() ? 'TAP JOIN' : 'PRESS ENTER TO JOIN') : 'ASK THE ROOM CREATOR FOR THEIR ' + n + '-DIGIT CODE.', 640, touchJoin ? 276 : 444, 26, full ? GAS : BONE, 'center');
       hint('ENTER: JOIN   BACKSPACE: FIX   ESC: BACK');
     } else if (net.state === 'connecting') {
       big(ctx, 'JOINING ROOM ' + net.code + '…', 640, 366, 2, 'gas'); escLeaves();
@@ -11447,8 +11442,8 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
       if (screen !== 'online' || net.state !== 'join') { rawKey = null; return false; }
       if (e.code === 'Escape') { net.state = 'menu'; rawKey = null; AU().sfx('back'); return true; }
       if (e.code === 'Backspace') { net.typed = net.typed.slice(0, -1); return true; }
-      if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (net.typed.length === 4) { rawKey = null; netJoin(net.typed); } return true; }
-      if (e.key && e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key) && net.typed.length < 4) { net.typed += e.key.toUpperCase(); AU().sfx('select'); }
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (net.typed.length === codeLen()) { rawKey = null; netJoin(net.typed); } return true; }
+      if (e.key && e.key.length === 1 && /[0-9]/.test(e.key) && net.typed.length < codeLen()) { net.typed += e.key; AU().sfx('select'); }
       return true;
     };
   }
@@ -11565,7 +11560,7 @@ FF.magFrames.src = "data:image/webp;base64,UklGRpCqGABXRUJQVlA4WAoAAAAQAAAAxwYAk
     await prepareArt([h === 'BEAN-STREET' ? 'rex' : 'lineup', 'impact']);
     if (h === 'BEAN-STREET') train();
     else {
-      if (/^[A-Z0-9]{4}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
+      if (/^[0-9]{6}$/.test(h) && FF.net && FF.net.available && FF.net.available()) { mode = 'online'; go('online'); openJoin(h); }
       AU().music('menu');
     }
     draw();

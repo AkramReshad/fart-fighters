@@ -12,12 +12,12 @@ const serve = require('./serve');
     const a = await ctx.newPage(), b = await ctx.newPage();
     for (const p of [a, b]) { p.on('pageerror', e => console.error('pageerror', e)); await p.goto(url + '/test/net/harness.html'); }
     // bad code + missing room errors
-    assert.strictEqual(await b.evaluate(() => H.connect('join', 'xy', { transport: 'bc' })), "error:That doesn't look like a room code. It's 4 letters or numbers.");
-    assert.strictEqual(await b.evaluate(() => H.connect('join', 'ZZZZ', { transport: 'bc', timeout: 1500 })), 'error:No room with that code.');
+    assert.strictEqual(await b.evaluate(() => H.connect('join', 'xy', { transport: 'bc' })), "error:That doesn't look like a room code. It's 6 numbers.");
+    assert.strictEqual(await b.evaluate(() => H.connect('join', '999999', { transport: 'bc', timeout: 1500 })), 'error:No room with that code.');
     const hostP = a.evaluate(() => H.connect('host', null, { transport: 'bc', lag: 30, loss: 0.05 }));
     await a.waitForFunction(() => H.code);
     const code = await a.evaluate(() => H.code);
-    assert(/^[A-Z2-9]{4}$/.test(code), 'code ' + code);
+    assert(/^[0-9]{6}$/.test(code), 'code ' + code);
     const joined = await b.evaluate(c => H.connect('join', '  ' + c.toLowerCase() + ' ', { transport: 'bc', lag: 30, loss: 0.05 }), code);
     assert.strictEqual(joined, 'open'); assert.strictEqual(await hostP, 'open');
     // a third page is rejected
