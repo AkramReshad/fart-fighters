@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "hip",
+  "reference": "rex",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "c07ec0b233514c16dcc0c8df26fc7413c0bb40c759f46be54211bb0d3f0cbee5",
+  "notes": "Rechecked the current specials 1x/0.25x footage after the Rex reference transparency cleanup. The full Hip body remains framed through the wide drive, airborne launch and late super. The gray comparison wash is absent from Rex, actor-only effects remain assigned to their fighter, and projectile/trail travel stays visually separated across the panels. Special pose continuity and the drive_8 attack accent remain readable. Hiccup's prior step-transfer, brake, jab, kick, jump and guard findings carry forward because their action streams are unchanged. Current five-move stage-space telemetry passes without flagged ticks. No new visual defects found."
+}

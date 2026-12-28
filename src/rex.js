@@ -2,7 +2,7 @@
 // a whole drawing at each combat tick, including frames held during hit stop.
 (function () {
   const { sim, rexFrames: frames } = FF;
-  const { cel, sheet, sequence, validTick } = FF.cels;
+  const { cel, sourcePose, sheet, sequence, validTick } = FF.cels;
 
   const idle = sheet('idle', [[0,1],[8,2],[18,3],[21,4],[25,5],[32,6],[41,7],[45,8]]);
   const deep = sheet('bob', [[0,1],[7,2],[13,3],[18,4],[22,5],[26,6],[30,7],[36,8]]);
@@ -46,7 +46,10 @@
     [11, 'dash', 4, 5], [13, 'backStep', 1], [15, 'backStep', 4], [17, 'bob', 7]
   ]);
   const leap = sheet('jump', [[0,1],[2,2],[6,3],[37,5],[44,6]]);
-  const tuck = sheet('tuck', [[10,1],[14,2],[18,3],[25,4],[30,5],[34,6]]);
+  const tuck = sequence([
+    [10, 'tuck', 1], [14, 'tuck', 2], [17, 'jump', 4], [18, 'tuck', 3],
+    [25, 'tuck', 4], [30, 'tuck', 5], [34, 'tuck', 6]
+  ]);
   const rise = sheet('rise', [[0,1],[3,2],[7,3],[10,4],[13,5],[16,6]]);
   const highHit = sheet('hurt', [[0,2],[2,3],[6,2],[10,1]]);
   const bodyHit = sheet('hurt', [[0,4],[2,5],[7,6],[12,4]]);
@@ -78,7 +81,7 @@
   ]);
   const kick = sequence([
     [1, 'kickRoll', 2], [2, 'kickRoll', 3], [3, 'thrust', 2], [5, 'thrust', 3],
-    [7, 'kickPass', 1], [8, 'thrust', 4], [14, 'kickPass', 2], [16, 'thrust', 5],
+    [6, 'kickPass', 1], [8, 'thrust', 4], [14, 'kickPass', 2], [16, 'thrust', 5],
     [18, 'thrust', 2], [20, 'kickPlant', 1], [22, 'shuffleBack', 5],
     [24, 'shuffleBack', 2, 5], [26, 'shuffleBack', 8]
   ]);
@@ -107,7 +110,7 @@
 
   // The first tick of each impact matches the active window in sim.M.
   const attacks = {
-    jab: sheet('jab', [[1,2],[3,3],[4,4],[8,5],[11,6]]),
+    jab: sheet('jab', [[1,2],[2,3],[4,4],[8,5],[11,6]]),
     cp: sheet('low', [[0,1],[1,2],[3,3],[4,4],[8,5],[11,6]]),
     sweep: sheet('sweep', [[0,1],[3,2],[6,3],[8,4],[14,3],[17,5],[21,2],[25,6]]),
     jp: sequence([
@@ -226,9 +229,9 @@
         if (!walking && !motion.stopping && land < 7) return land < 3 ? cel('jump', 7) : land < 5 ? cel('bob', 5) : cel('jump', 8);
         if (!walking && motion.low && t < 6) return cel('duck', t < 2 ? 3 : t < 4 ? 2 : 1);
         const stopTick = f.st === 'walk' ? motion.blocked - stopAt + 1 : Math.min(t, lift - 3);
-        if (motion.stopping && stopTick < 5) return stopTick < 3 ? motion.stopping : cel('settle', 1);
-        if (walking) return walk(motion.travel ?? stepFrom(null, FF.cels.walkDistance(f)), t === 1 && f.vx * f.f > 0);
-        return guard(t + (motion.blue ? 19 : 0), S.phase === 'fight' ? sim.rexPressure(f) : 0);
+        if (motion.stopping && stopTick < 5) return stopTick < 3 ? motion.stopping : sourcePose('walk-stop', cel('settle', 1));
+        if (walking) return sourcePose('walk', walk(motion.travel ?? stepFrom(null, FF.cels.walkDistance(f)), t === 1 && f.vx * f.f > 0));
+        return sourcePose('guard', guard(t + (motion.blue ? 19 : 0), S.phase === 'fight' ? sim.rexPressure(f) : 0));
       }
       case 'crouch':
         if (!motion.low && t < 5) return cel('duck', t < 3 ? 1 : 2);
@@ -241,7 +244,7 @@
         return drawing;
       }
       case 'backdash': return backdash(t);
-      case 'jump': return t >= 10 && t < 37 ? tuck(t) : leap(t);
+      case 'jump': return sourcePose('jump', t >= 10 && t < 37 ? tuck(t) : leap(t));
       case 'atk': return attack(f, S, motion);
       case 'grabbed': {
         if (S.grab?.dir) return carried(t);
@@ -337,9 +340,15 @@
     const span = right - left;
     const error = ([, , a, b]) => Math.abs(b - a - span);
     const choices = rearPlanted ? opening : closing;
-    const [clip, number, a, b] = rearPlanted && d >= 47 ? wide :
+    let [clip, number, a, b] = rearPlanted && d >= 47 ? wide :
       choices.reduce((best, p) => error(p) < error(best) ? p : best);
-    return cel(clip, number, (left - a + right - b) / 2);
+    const clipFrames = frames[clip];
+    if (clipFrames?.length && !clipFrames[Math.abs(number) - 1]) {
+      const idx = Math.max(0, Math.min(Math.abs(number) - 1, clipFrames.length - 1));
+      const fallback = clipFrames[idx] ? idx : clipFrames.findIndex(Boolean);
+      if (fallback >= 0) number = (number < 0 ? -1 : 1) * (fallback + 1);
+    }
+    return sourcePose('walk-stop', cel(clip, number, (left - a + right - b) / 2));
   }
 
   function footworkHint(m) {
@@ -450,7 +459,10 @@
       p.clip === 'skid' ? [0,0,0,-39,-36,24][p.number - 1] :
       p.clip === 'hook' ? [38,45,52,52,64,41][p.number - 1] : 24;
     actor.head.x = x + face * (p.dx + head);
-    actor.head.y = y - frames[p.clip][Math.abs(p.number) - 1][5] + 42 - p.lift;
+    const clipFrames = frames[p.clip];
+    const frameIdx = clipFrames?.length ? Math.max(0, Math.min(Math.abs(p.number) - 1, clipFrames.length - 1)) : 0;
+    const frameRect = clipFrames?.[frameIdx] || clipFrames?.find(Boolean);
+    actor.head.y = y - (frameRect ? frameRect[5] : 180) + 42 - p.lift;
   }
   function releaseOrigin(event) {
     const p = attacks[event.mv](event.t);

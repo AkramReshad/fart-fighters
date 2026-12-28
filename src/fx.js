@@ -41,8 +41,19 @@
   const view = () => FF.view || { x0: 0, w: W + 3 }; // the visible strip in game units; wider than 1280 on wide screens
 
   // ---------- particle system ----------
-  let parts = [];
+  let parts = [], dustCount = 0, dustTick = 0;
+  const dustEvents = [];
   const fx = { shake: 0, flash: 0, banner: null, callout: [null, null], combo: [{ n: 0, t: 0 }, { n: 0, t: 0 }], ghp: [100, 100], tick: 0, superT: 0, superName: '', superI: 0 };
+
+  function dustHash(seed) {
+    let h = seed | 0;
+    return () => {
+      h = (h + 0x6d2b79f5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
 
   function gas(x, y, dx, dy, n, o) {
     o = o || {};
@@ -54,9 +65,31 @@
         life: 0, max: (o.life || 42) * rnd(0.7, 1.3), rot: rnd(0, 6), vr: rnd(-0.06, 0.06), a: o.a || 0.85 });
     }
   }
-  function dust(x, y, n, sp) {
-    for (let i = 0; i < n; i++) parts.push({ t: 'gas', s: SPR.dust, x: x + rnd(-10, 10), y: y - rnd(0, 6), vx: rnd(-1, 1) * (sp || 2.5), vy: rnd(-1.2, -0.1), r: rnd(10, 18), gr: 0.7,
-      life: 0, max: rnd(18, 30), rot: rnd(0, 6), vr: 0.03, a: 0.5 });
+  function dust(x, y, n, sp, meta) {
+    if (!(n > 0)) return;
+    const count = dustCount++;
+    const kind = meta?.kind || 'dust';
+    if (dustEvents.length >= 128) dustEvents.shift();
+    dustEvents.push({ tick: fx.tick, x, y, n, i: meta?.i ?? null, kind });
+    const speed = sp || 2.5;
+    const seedTick = meta?.seed ?? dustTick;
+    for (let i = 0; i < n; i++) {
+      const r = dustHash(
+        Math.imul(seedTick | 0, 73856093) ^
+        Math.imul(Math.round(x) | 0, 19349663) ^
+        Math.imul(Math.round(y) | 0, 83492791) ^
+        Math.imul(count, 2654435761) ^
+        Math.imul(i + 1, 1597334677)
+      );
+      const u = (a, b) => a + r() * (b - a);
+      parts.push({
+        t: 'gas', kind: 'dust', s: SPR.dust,
+        x: x + u(-10, 10), y: y - u(0, 6),
+        vx: u(-1, 1) * speed, vy: u(-1.2, -0.1),
+        r: u(10, 18), gr: 0.7,
+        life: 0, max: u(18, 30), rot: u(0, 6), vr: 0.03, a: 0.5
+      });
+    }
   }
   function sparks(x, y, n, col, sp) {
     for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), v = rnd(0.4, 1) * (sp || 12); parts.push({ t: 'spark', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1, life: 0, max: rnd(8, 16), col: col }); }
@@ -184,7 +217,7 @@
         if (!sz) gas(x, y, dx, dy, 3, { sp: 3, r: 14, life: 30 });
         else if (!e.at) sparks(x, y, 5 + sz, '#efff8e', 7);
         if (sz >= 3) fx.shake = Math.max(fx.shake, sz * 2.2);
-        if (e.down) dust(x, GY, 8, 5);
+        if (e.down) fx.dust(x, GY, 8, 5, { i: e.i, kind: 'down' });
         const rising = S.f[e.i].vy < 0;
         const offset = e.down || rising ? (x < W / 2 ? 360 : -360) : dx * (sz > 3 ? 225 : 102);
         const compact = sz === 0 || (rising && e.w?.length > 9);
@@ -241,9 +274,9 @@
         fx.shake = Math.max(fx.shake, 8); au.sfx('boom'); break;
       case 'puff': gas(e.x, e.y, 0, -0.3, 3 * e.sz, { sp: 5, r: 10 + e.sz * 3, life: 21 }); ring(e.x, e.y, 6, 5, 'rgba(210,240,90,0.8)', 12, 4); au.sfx('puff'); break;
       case 'boom': gas(e.x, e.y, 0, -1, e.small ? 14 : 22, { sp: e.small ? 6 : 9, r: e.small ? 22 : 30 }); ring(e.x, e.y, 10, e.small ? 7 : 11, 'rgba(230,250,120,0.9)', 16, 7);
-        star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); dust(e.x, GY, 6, 5); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
+        star(e.x, e.y, e.small ? 40 : 70, '#f4ffc0'); fx.dust(e.x, GY, 6, 5, { kind: 'boom' }); fx.shake = Math.max(fx.shake, e.small ? 5 : 9); au.sfx('boom', { small: e.small }); if (!e.small) au.fart(2); break;
       case 'slam':
-        dust(e.x, GY, 18, 9);
+        fx.dust(e.x, GY, 18, 9, { kind: 'slam' });
         parts.push({ t: 'ring', x: e.x, y: GY, r: 20, gr: 16, col: 'rgba(255,255,255,0.8)',
           life: 0, max: 16, lw: 7, flat: .15 });
         fx.shake = Math.max(fx.shake, 8 + e.sz * 4); au.sfx('slam');
@@ -252,10 +285,18 @@
       case 'throwEscape':
         star(e.x, e.y, 40, '#bfe3ff'); sparks(e.x, e.y, 8, '#cfe9ff', 9);
         word('ESCAPE!', e.x, e.y - 201, 34, '#bfe3ff'); au.sfx('armor'); break;
-      case 'dash': dust(e.x - e.d * 20, GY, 6, 4); au.sfx('swing', { heavy: 1 }); break;
-      case 'thud': dust(e.x, GY, 9, 4); fx.shake = Math.max(fx.shake, 4); au.sfx('thud'); break;
-      case 'land': dust(e.x, GY, 4, 2.5); au.sfx('land'); break;
-      case 'jump': dust(e.x, GY, 3, 2); au.sfx('jump'); break;
+      case 'dash': fx.dust(e.x - e.d * 20, GY, 6, 4, { i: e.i, kind: 'dash' }); au.sfx('swing', { heavy: 1 }); break;
+      case 'thud': fx.dust(e.x, GY, 9, 4, { kind: 'thud' }); fx.shake = Math.max(fx.shake, 4); au.sfx('thud'); break;
+      case 'land': fx.dust(e.x, GY, 4, 2.5, { i: e.i, kind: 'land' }); au.sfx('land'); break;
+      case 'jump': fx.dust(e.x, GY, 3, 2, { i: e.i, kind: 'jump' }); au.sfx('jump'); break;
+      case 'footPlant':
+      case 'footDust':
+        fx.dust(e.x, e.y ?? GY, e.n ?? 2, e.sp ?? 1.8, { i: e.i, kind: 'footPlant' });
+        break;
+      case 'brake':
+      case 'brakeDust':
+        fx.dust(e.x, e.y ?? GY, e.n ?? 3, e.sp ?? 2.2, { i: e.i, kind: 'brake' });
+        break;
       case 'swing': au.sfx('swing', { heavy: e.heavy }); break;
       case 'special': fx.callout[e.i] = { txt: e.nm, t: 70 }; au.sfx('special'); break;
       case 'super': fx.superT = 36; fx.superName = e.nm; fx.superI = e.i; fx.callout[e.i] = { txt: e.nm, t: 110 }; fx.flash = 0.6; au.sfx('super'); au.say(e.nm.toLowerCase(), { interrupt: false }); break;
@@ -282,6 +323,7 @@
   }
   function update(S, actors) {
     fx.tick++;
+    dustTick++;
     initSprites();
     updateParts();
     if (fx.shake > 0.3) fx.shake *= 0.86; else fx.shake = 0;
@@ -323,7 +365,7 @@
       else if (p.k === 'shot') { if (fx.tick % 2 === 0) gas(p.x - p.vx, p.y + rnd(-p.h * 0.3, p.h * 0.3), -Math.sign(p.vx), 0, 1, { sp: 1.5, r: 10, life: 16 }); }
       else if (p.k === 'nade' || p.k === 'bomb') { if (fx.tick % 2 === 0) gas(p.x, p.y - 8, 0, -1, 1, { sp: 1, r: 8, life: 18 }); }
       else if (p.k === 'beam') { for (let k = 0; k < 4; k++) gas(p.x + rnd(-p.w / 2, p.w / 2), p.y + rnd(-40, 40), p.vx, 0, 1, { sp: 9, r: 24, life: 18 }); fx.shake = Math.max(fx.shake, 4); }
-      else if (p.k === 'quake') { dust(p.x, GY, 1, 3); gas(p.x, GY - 16, 0, -1, 1, { sp: 3, r: 16, life: 18 }); }
+      else if (p.k === 'quake') { fx.dust(p.x, GY, 1, 3, { kind: 'quake' }); gas(p.x, GY - 16, 0, -1, 1, { sp: 3, r: 16, life: 18 }); }
     }
   }
 
@@ -571,10 +613,16 @@
   }
   function drawFlash(c) { if (fx.flash > 0.2) { c.fillStyle = fx.flash > 0.7 ? 'rgba(255,255,221,0.85)' : 'rgba(238,255,170,0.4)'; c.fillRect(view().x0 - 30, -30, view().w + 60, H + 60); } }
 
-  function reset() { parts = []; fx.shake = 0; fx.flash = 0; fx.banner = null; fx.callout = [null, null]; fx.combo = [{ n: 0, t: 0 }, { n: 0, t: 0 }]; fx.ghp = [100, 100]; fx.superT = 0; }
+  function reset() { parts = []; dustCount = 0; dustTick = 0; dustEvents.length = 0; fx.shake = 0; fx.flash = 0; fx.banner = null; fx.callout = [null, null]; fx.combo = [{ n: 0, t: 0 }, { n: 0, t: 0 }]; fx.ghp = [100, 100]; fx.superT = 0; }
 
   Object.assign(fx, { onEvent: onEvent, update: update, drawParts: drawParts, drawWords: drawWords, drawProjectiles: drawProjectiles, nameplates, hud: hud, drawBanner: drawBanner,
     drawSuperBack: drawSuperBack, drawSuperFront: drawSuperFront, drawFlash: drawFlash, reset: reset, gas: gas, dust: dust, word: word, txt: txt, para: para, box: box, bigText: bigText, GRAD: GRAD, snap: snap, INK: INK, initSprites: initSprites,
-    DISPLAY: DISPLAY, COMIC: COMIC, SPR: SPR, banner: banner });
+    DISPLAY: DISPLAY, COMIC: COMIC, SPR: SPR, banner: banner,
+    getParticles() {
+      return parts.map(p => ({ t: p.t, kind: p.kind || p.t, x: p.x, y: p.y, vx: p.vx, vy: p.vy, r: p.r, max: p.max, rot: p.rot, life: p.life }));
+    },
+    getDustCount() { return dustCount; },
+    getDustEvents() { return dustEvents.slice(); }
+  });
   FF.fx = fx;
 })();

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "pep",
+  "reference": "rex",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 5,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "ef486e6b7e7622da2a648890512356b3f703ea09bf7d4f785b107b17e940577a",
+  "notes": "Directly reviewed current q88/m5/sns100 1x and 0.25x side-by-side captures for walk_fwd, walk_back, walk_stop, jab, kick, and specials against Rex, plus jump and guard. Foot plants remain aligned to the numbered ruler, walk cycles alternate cleanly, and strike contact and recovery remain readable. Costume identity, body volume, and key-pose silhouettes remain stable at game speed. The current five pose reports all pass with no flagged ticks. The broad sx green jet/wave is intentional and remains behind a readable full-body pose around ticks 285–294. Current actor-only matte analysis reports zero strict-green hits across the clip. The wide drive-to-air transition remains continuous with full framing, clear limb separation, and no anatomical break. The final specials comparison is clean at the Rex hook sequence around ticks 180–190. The previous gray veil around Rex is absent, while the hook pose and return remain readable. Pep’s left-panel frames and all other movement sidecars are unchanged from the approved candidate evidence. The updated comparison preserves the approved foot plants, silhouette, and timing."
+}

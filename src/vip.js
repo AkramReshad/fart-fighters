@@ -1,6 +1,6 @@
 (function () {
   const { sim } = FF;
-  const { cel, sheet, sequence, walkCycle, walkDistance, validTick, hitReaction } = FF.cels;
+  const { cel, sourcePose, sheet, sequence, walkCycle, walkDistance, validTick, hitReaction } = FF.cels;
   const guard = cel('idle', 1);
   const breathe = sequence([
     [0, 'idle', 1], [8, 'breathPass', 2], [13, 'breath', 1], [20, 'breathPass', 1],
@@ -12,7 +12,7 @@
   ]);
   const containedPressure = sheet('pressure', [[0, 2], [8, 3], [14, 2], [22, 1], [29, 2]]);
   const jab = sequence([
-    [0, 'idle', 1], [1, 'jab', 1], [3, 'jab', 2], [4, 'jab', 3],
+    [0, 'idle', 1], [1, 'jab', 1], [2, 'jab', 2], [4, 'jab', 3],
     [8, 'jab', 4], [9, 'jab', 5], [11, 'jab', 6], [13, 'idle', 1]
   ]);
   const cross = sequence([
@@ -30,7 +30,7 @@
     [13, 'sweepReach', 1], [17, 'sweep', 4], [22, 'crouch', 2], [26, 'crouch', 3]
   ]);
   const kick = sequence([
-    [0, 'idle', 1], [1, 'kickLaunch', 1], [3, 'kick', 1], [4, 'kick', 2], [7, 'kick', 3],
+    [0, 'idle', 1], [1, 'kickLaunch', 1], [3, 'kick', 1], [4, 'kick', 2], [6, 'kick', 3],
     [8, 'kickContact', 1], [14, 'kick', 4], [16, 'kick', 2],
     [17, 'kickFold', 1], [19, 'kickDescent', 1], [20, 'kickLand', 1],
     [22, 'kickTransfer', 1], [25, 'idle', 1]
@@ -448,13 +448,13 @@
 
   function stopStep(travel, stopped) {
     const d = phase(travel);
-    if (stopped < 2) return walk(travel);
+    if (stopped < 2) return sourcePose('walk-stop', walk(travel));
     const onRear = d < 37;
     const span = onRear ? d : stride - d;
     if (d >= 37 && d < 46) {
       const transferShift = span - brakes[1][0] - 2;
-      if (stopped < 4) return cel('stop', 3, transferShift);
-      return cel('idle', 1, transferShift * Math.min(1, (10 - stopped) / 4));
+      if (stopped < 4) return sourcePose('walk-stop', cel('stop', 3, transferShift));
+      return sourcePose('walk-stop', cel('idle', 1, transferShift * Math.min(1, (10 - stopped) / 4)));
     }
     const start = brakes.reduce((best, p) =>
       Math.abs(p[0] - span) < Math.abs(best[0] - span) ? p : best);
@@ -464,7 +464,7 @@
     const [remaining, clip, key] = brakes[narrower];
     const rearContact = onRear && d < 31 && clip === 'stop' && key === 4 ? 2 : 0;
     const shift = onRear ? error - remaining - rearContact : -error;
-    return cel(clip, key, stopped < 8 ? shift : shift * (10 - stopped) / 2);
+    return sourcePose('walk-stop', cel(clip, key, stopped < 8 ? shift : shift * (10 - stopped) / 2));
   }
 
   function walkFromSnapshot(f) {
@@ -519,7 +519,7 @@
     }
     if (f.st === 'dash') return dash(f.t);
     if (f.st === 'backdash') return backdash(f.t);
-    if (f.st === 'jump') return jumpPose(f);
+    if (f.st === 'jump') return sourcePose('jump', jumpPose(f));
     if (f.st === 'crouch') return motion?.heldLow ? cel('crouch', 3) : crouch(f.t);
     if (f.st === 'block') return (f.cr ? lowBlock : highBlock)(f.t);
     if (f.st === 'grabbed') return state.grab?.dir ? carried(f.t) : cel('grabbed', state.grab && state.grab.until - state.frame < 4 ? 2 : 1);
@@ -562,11 +562,11 @@
       if (motion?.heldLow) return cel('crouch', 3);
       if (motion?.rise < 4) return rise(motion.rise);
       if (motion?.stopped && motion.stopped < 10) return stopStep(motion.travel, motion.stopped);
-      if (f.st === 'walk') return walk(motion?.travel ?? walkDistance(f));
+      if (f.st === 'walk') return sourcePose('walk', walk(motion?.travel ?? walkDistance(f)));
       const p = f.mt >= 100 ? cel('temper', f.t % 74 < 61 ? 1 : 2)
         : f.mt >= 75 ? containedPressure(f.t % 66)
           : f.mt >= 50 ? measuredBreath(f.t % 56) : breathe((f.t || 0) % 54);
-      return motion?.wakeFace === -1 && f.t === 0 ? cel(p.clip, -p.number) : p;
+      return sourcePose('guard', motion?.wakeFace === -1 && f.t === 0 ? cel(p.clip, -p.number) : p);
     }
     return guard;
   }

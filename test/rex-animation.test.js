@@ -111,7 +111,8 @@ test('a reversal midway through a shuffle keeps the supporting shoe fixed', () =
 const soles = {
   walk5: [-77, null], walk7: [-93.5, 78], walk9: [null, 67], walkPlant4: [-87, 72.5],
   kickPlant1: [-71, 81.5], jab6: [-72.5, 68.5], shift1: [-70.5, 63.5],
-  jab2: [-72.5, 67.5], kickRoll2: [-71, 64], jab4: [-73.5, 57.5], thrust4: [-71.5, null],
+  jab2: [-72.5, 67.5], kickRoll2: [-71, 64], jab4: [-73.5, 57.5], jab8: [-71.73, 56.58],
+  kick14: [-69.57, null], thrust4: [-71.5, null],
   duck3: [-70, 51.5], duck2: [-71, 56.5], duck1: [-71, 61]
 };
 function shoe({ red, actors }, side) {

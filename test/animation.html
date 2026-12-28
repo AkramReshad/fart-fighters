@@ -47,8 +47,14 @@
     const previous = FF.cels.get(id);
     const url = URL.createObjectURL(bitmap);
     try {
+      delete FF[id + 'Meta'];
       install(script);
       FF[id + 'Frames'].src = url;
+      if (!FF[id + 'Meta']) {
+        const moveMetadata = await fetch('../src/' + id + '-meta.js?optional=1', { cache: 'no-store' });
+        if (!moveMetadata.ok && moveMetadata.status !== 404) throw Error('Cannot load src/' + id + '-meta.js');
+        if (moveMetadata.ok && moveMetadata.status !== 204) install(await moveMetadata.text());
+      }
       install(code);
       const active = FF.cels.get(id);
       if (active === previous) throw Error('The draft did not register ' + id);
@@ -114,10 +120,53 @@
     return accept => finish?.(accept);
   }
 
+  function drawFloorRuler(c, left, width, gy, camOffset, scale = 1, originX = 0) {
+    const right = left + width;
+    c.save();
+    c.beginPath();
+    const clipTop = Math.max(0, gy - Math.round(20 * scale));
+    const clipH = Math.round(20 * scale) + Math.max(28, Math.round(28 * scale));
+    c.rect(left, clipTop, width, clipH);
+    c.clip();
+    c.fillStyle = '#e6e0f8';
+    c.fillRect(left, gy, width, Math.max(2, Math.round(2 * scale)));
+    const stepWorld = 20;
+    const minRel = Math.floor(((left - camOffset) / scale - originX) / stepWorld) * stepWorld;
+    const maxRel = Math.ceil(((right - camOffset) / scale - originX) / stepWorld) * stepWorld;
+    c.font = `bold ${Math.max(8, Math.round(9 * scale))}px monospace`;
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    for (let rel = minRel; rel <= maxRel; rel += stepWorld) {
+      const wx = originX + rel;
+      const sx = Math.round(wx * scale + camOffset);
+      if (sx < left || sx >= right) continue;
+      const major = Math.abs(rel) % 100 === 0;
+      const tickTop = gy - (major ? Math.round(10 * scale) : Math.round(6 * scale));
+      const tickH = major ? Math.round(22 * scale) : Math.round(14 * scale);
+      c.fillStyle = major ? '#bbff33' : '#b8aed4';
+      c.fillRect(sx, tickTop, major ? 2 : 1, tickH);
+      if (major || (scale >= 0.9 && Math.abs(rel) % 40 === 0)) {
+        c.fillStyle = major ? '#bbff33' : '#d8d2ea';
+        c.fillText(String(rel), sx, gy + Math.round(14 * scale));
+      }
+    }
+    c.restore();
+  }
+
   // Run real combat inputs. A new match clears history, afterimages,
   // projectiles and the input buffer between takes.
-  function play({ game, sim, cpu, stages }, ch, slot) {
+  async function play(FF, ch, slot, qcEnv = {}) {
+    const { game, sim, cpu, stages, anim, fx, cels } = FF;
     const fighter = sim.CH[ch], left = q.has('left');
+    const compareId = qcEnv.compareId || null;
+    const compareCh = qcEnv.compareCh ?? -1;
+    const refFighter = compareCh >= 0 ? sim.CH[compareCh] : null;
+    if (compareId) {
+      const refCel = cels.get(compareId);
+      if (refCel) refCel.dispose = () => {};
+    }
+    const showRuler = Boolean(qcEnv.showRuler);
+    const manual = Boolean(qcEnv.manual);
     const move = sim.M[fighter.mv[slot] || slot];
     const toward = left ? 'A' : 'D', away = left ? 'D' : 'A';
     const opponent = sim.CH.findIndex(c => c.id === (q.get('opponent') || 'rex'));
@@ -126,6 +175,7 @@
     if (guard && guard !== 'high' && guard !== 'low') throw Error('Expected guard=high or guard=low');
     const round = slot === 'round';
     const wake = slot === 'wake' || slot === 'wakeTurn';
+    const specials = slot === 'specials';
     const seeds = (q.get('seeds') || '1,2').split(',');
     if (round && (seeds.length !== 2 || seeds.some(n => !/^\d+$/.test(n) || Number(n) > 0xffffffff))) {
       throw Error('Expected two unsigned 32-bit CPU seeds, for example seeds=1,2');
@@ -156,7 +206,12 @@
       }
     }
     const actions = new Map(Object.entries({
-      round: [], idle: [], wake: [], wakeTurn: [], walk: [tap(toward, 0, 48)], retreat: [tap(away, 0, 48)],
+      round: [], idle: [], guard: [], wake: [], wakeTurn: [],
+      walk: [tap(toward, 0, 48)],
+      walk_fwd: [tap(toward, 0, 48)],
+      retreat: [tap(away, 0, 48)],
+      walk_back: [tap(away, 0, 48)],
+      walk_stop: [tap(toward, 0, 24)],
       footwork: [tap(toward, 22, 54), tap(away, 94, 54), tap(toward, 148, 15),
         tap(away, 163, 15), tap(toward, 196, 26), tap('F', 222)],
       crossover: [tap('W'), tap(toward, 0, 68), tap('S', 80, 20), tap(away, 100, 22)],
@@ -165,7 +220,8 @@
       combo: [tap('F'), tap('F', 6), tap('G', 18)], low: [tap('SF'), tap('SG', 6, 7)],
       jab: [tap('F')], jab2: [tap('F'), tap('F', 6)], kick: [tap('G')],
       cp: [tap('SF')], sweep: [tap('SG')], jp: [tap('W'), tap('F', airTick)], jk: [tap('W'), tap('G', airTick)],
-      sn: [tap('H')], ss: [tap(toward + 'H')], sb: [tap(away + 'H')], sd: [tap('SH')], sx: [tap('T')]
+      sn: [tap('H')], ss: [tap(toward + 'H')], sb: [tap(away + 'H')], sd: [tap('SH')], sx: [tap('T')],
+      specials: []
     }));
     if (slot === 'sb' && q.has('follow')) {
       const key = q.get('follow');
@@ -179,6 +235,18 @@
       actions.set('rex_throw', [tap('FG')]);
     }
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
+
+    const specialSegments = specials ? [
+      { key: 'sn', inputs: [tap('H')], dur: Math.min(60, (sim.M[fighter.mv.sn]?.dur || 44) + 8) },
+      { key: 'ss', inputs: [tap(toward + 'H')], dur: Math.min(60, (sim.M[fighter.mv.ss]?.dur || 44) + 8) },
+      { key: 'sd', inputs: [tap('SH')], dur: Math.min(64, sim.M[fighter.mv.sd]?.le ? 56 : (sim.M[fighter.mv.sd]?.dur || 44) + 8) },
+      { key: 'sb', inputs: [tap(away + 'H')], dur: Math.min(64, (sim.M[fighter.mv.sb]?.dur || 44) + 8) },
+      { key: 'sx', inputs: [tap('T')], dur: Math.min(104, sim.M[fighter.mv.sx]?.le ? 92 : (sim.M[fighter.mv.sx]?.dur || 90) + 6) }
+    ] : null;
+
+    let activeSegIdx = 0;
+    const isWalkSlot = slot === 'walk' || slot === 'walk_fwd' || slot === 'retreat' || slot === 'walk_back' || slot === 'walk_stop';
+    const isSpecialSlot = specials || ['sn', 'ss', 'sd', 'sb', 'sx'].includes(slot);
     const inputs = actions.get(slot);
     const close = ['basics', 'chain', 'combo', 'low', 'crossover'].includes(slot);
     const sequence = close || slot === 'footwork';
@@ -187,33 +255,148 @@
       wiz: 425, hip: 355, bee: 475, bot: 340, pep: 165, pin: 420, bri: 300, sku: 380, hon: 201, mag: 400
     };
     const defaultGap = slot === 'sb' ? signatureGap[fighter.id] ?? 420 :
-      round ? 480 : close ? 140 : wake || move?.hit || move?.grabAt ? 104 : 420;
+      round ? 480 : close ? 140 : wake || (!compareId && (move?.hit || move?.grabAt)) ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
     const health = Number(q.get('hp') ?? 100);
     if (!Number.isInteger(health) || health < 1 || health > 100) throw Error('Expected opponent hp from 1 to 100.');
     // Give a solo strike a visible guard before startup. Delay both players
     // together so a standing block won't walk out of range during the hold.
-    const lead = slot === 'sb' || standingStrikes.some(s => s.name === slot) ? 30 : 0;
+    const lead = specials ? 0 : slot === 'sb' ? 30 : standingStrikes.some(s => s.name === slot) ? (compareId ? 6 : 30) : 0;
     const guardFrom = move === sim.M.vip_sb ? lead + move.plant + 1 : lead;
-    const duration = sequence ? inputs.at(-1)[0] + 90 : lead + (move?.dur || 70) + (move?.sup ? 125 : 65);
+    const duration = specials
+      ? specialSegments.reduce((sum, seg) => sum + seg.dur, 0)
+      : slot === 'walk_fwd' || slot === 'walk_back' || slot === 'walk' || slot === 'retreat' ? 48
+      : slot === 'walk_stop' ? 42
+      : sequence ? inputs.at(-1)[0] + 90
+      : lead + (move?.dur || 70) + (compareId ? 14 : (move?.sup ? 125 : 65));
     const stage = stages.findIndex(scene => scene.id === (q.get('stage') || 'street'));
     if (stage < 0) throw Error('Expected stage=' + stages.map(scene => scene.id).join(' or '));
+
+    if (showRuler) {
+      const doc = frame.contentDocument;
+      if (!doc.getElementById('ff-qc-style')) {
+        const style = doc.createElement('style');
+        style.id = 'ff-qc-style';
+        style.textContent = `
+          html, body { margin: 0 !important; padding: 0 !important; width: 1280px !important; height: 720px !important; overflow: hidden !important; background: #191529 !important; }
+          #note, #tc { display: none !important; }
+          #cabinet, #stage, #screen { width: 1280px !important; height: 720px !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+          #screen::after { display: none !important; }
+          #game { width: 1280px !important; height: 720px !important; }
+        `;
+        doc.head.append(style);
+      }
+      frame.contentWindow.dispatchEvent(new Event('resize'));
+    }
+
     let playing, updateId, interrupted;
+    let refState = null, refActor = null;
+    let candStartX = 640, refStartX = 640, candCam = 0, refCam = 0;
+    let panelTransforms = null;
+    const matteFormat = manual && specials && compareId
+      ? { encoding: 'zlib-bitmask-v1', width: 1280, height: 720 }
+      : null;
+    let matteSamples = [];
+    const cleanMatte = matteFormat
+      ? new OffscreenCanvas(matteFormat.width, matteFormat.height).getContext('2d', { willReadFrequently: true })
+      : null;
+    const qcHistory = [];
+
+    function activeInputs() {
+      return specials ? specialSegments[activeSegIdx].inputs : inputs;
+    }
 
     // The iframe may run several steps per render. Queue the next keys while
     // still on the simulation clock, including the steps frozen on contact.
     function queueKeys(tick) {
       game.keys.clear();
       tick -= lead;
-      for (const [start, length, keys] of inputs) {
+      for (const [start, length, keys] of activeInputs()) {
         if (tick < start || tick >= start + length) continue;
         for (const key of keys) game.keys.add('Key' + key);
       }
     }
+
+    function initialPanelCam(startX, panelLeft, panelWidth) {
+      const center = panelLeft + panelWidth / 2;
+      const dir = left ? -1 : 1;
+      let bias = 0;
+      if (slot === 'walk_fwd' || slot === 'walk' || slot === 'walk_stop') bias = -100 * dir;
+      else if (slot === 'walk_back' || slot === 'retreat') bias = 100 * dir;
+      return Math.round((center + bias - startX) / 20) * 20;
+    }
+
+    function actorIsVisible(actor, f) {
+      return !actor.presentation?.hidden && !(f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14);
+    }
+
+    function followPanelCam(cam, panelLeft, panelWidth, actor, f, pose, drawing, scaleX, shudderX) {
+      const panelRight = panelLeft + panelWidth;
+      const anchorX = actor.presentation?.x ?? f.x;
+      // Follow wide lunges before they approach the edge, using a fixed band
+      // so ordinary pose changes do not pull the camera around.
+      const followMargin = isSpecialSlot ? 200 : 90;
+      const followCam = Math.max(panelLeft + followMargin - anchorX,
+        Math.min(panelRight - followMargin - anchorX, cam));
+      if (!actorIsVisible(actor, f)) return followCam;
+
+      if (!drawing?.rect) return followCam;
+      const [, , width, , pivotX] = drawing.rect;
+      const face = actor.presentation?.face ?? f.f;
+      const drawX = Math.round(anchorX + shudderX + face * pose.dx);
+      const flipAndScale = face * Math.sign(drawing.number) * scaleX;
+      const edgeA = drawX - pivotX * flipAndScale;
+      const edgeB = drawX + (width / drawing.density - pivotX) * flipAndScale;
+      const minCam = panelLeft + 8 - Math.min(edgeA, edgeB);
+      const maxCam = panelRight - 8 - Math.max(edgeA, edgeB);
+      if (minCam > maxCam) return (minCam + maxCam) / 2;
+      return Math.max(minCam, Math.min(maxCam, followCam));
+    }
+
+    function initSegment(segIndex) {
+      activeSegIdx = segIndex;
+      game.startFight(ch, opponent, stage);
+      game.setScreen('fight');
+      playing = game.S;
+      if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
+      else playing.phase = 'fight';
+      const [a, b] = game.S.f;
+      a.f = left ? -1 : 1; b.f = -a.f;
+      b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
+      a.x = b.x - a.f * gap;
+      if (q.get('wall') === 'self') {
+        a.x = left ? sim.XR : sim.XL;
+        b.x = a.x + a.f * gap;
+      }
+      b.hp = health;
+      a.mt = specials ? 100 : meter(Math.max(30, move?.cost || 0));
+      candStartX = a.x;
+      candCam = initialPanelCam(candStartX, 0, compareId ? 640 : 1280);
+
+      if (compareCh >= 0) {
+        refState = sim.newMatch(compareCh, opponent, stage);
+        refState.phase = 'fight';
+        const [ra, rb] = refState.f;
+        ra.f = a.f; rb.f = b.f;
+        ra.x = a.x; rb.x = b.x;
+        rb.hp = health;
+        ra.mt = specials ? 100 : meter(Math.max(30, sim.M[refFighter.mv[slot] || slot]?.cost || 0));
+        refActor = anim.makeActor(compareCh);
+        anim.advance(refActor, ra, refState);
+        refStartX = ra.x;
+        refCam = initialPanelCam(refStartX, 640, 640);
+      } else {
+        refState = null;
+        refActor = null;
+      }
+      queueKeys(0);
+    }
+
     const step = sim.step;
     sim.step = (state, a, b) => {
       if (state === playing && interrupted) return;
+      const origA = a;
       if (state === playing && round) {
         a = players[0](state, 0);
         b = players[1](state, 1);
@@ -231,38 +414,274 @@
         if (fighter.id === 'hon' && t >= 16 && t < 70) b = left ? sim.B.R : sim.B.L;
       }
       step(state, a, b);
-      if (state === playing) queueKeys(state.frame);
+      if (state === playing) {
+        if (refState) {
+          let refB = 0;
+          if (round) refB = b;
+          else if (guard && refState.frame >= guardFrom) {
+            refB = refState.f[0].x > refState.f[1].x ? sim.B.L : sim.B.R;
+            if (guard === 'low') refB |= sim.B.D;
+          }
+          step(refState, origA, refB);
+          anim.advance(refActor, refState.f[0], refState);
+        }
+        queueKeys(state.frame);
+      }
     };
+
+    function drawActorAndEffects(c, actor, f, pose, sx, sy, shudderX, sampleBody) {
+      actor.art.jet?.(c, actor, f);
+      const at = actor.presentation;
+      if (!actorIsVisible(actor, f)) return;
+      const bodyOptions = {
+        x: (at?.x ?? f.x) + shudderX, y: at?.y ?? f.y,
+        face: at?.face ?? f.f, pose, sx, sy
+      };
+      anim.drawActor(c, actor, bodyOptions);
+      sampleBody?.(bodyOptions);
+      actor.art.foreground?.(c, actor, f);
+    }
+
+    function readMattePixels(c, x, width) {
+      return new Uint32Array(c.getImageData(x, 0, width, matteFormat.height).data.buffer);
+    }
+
+    async function encodeActorMatte(canvas) {
+      const { width, height } = matteFormat;
+      const bits = new Uint8Array(width * height / 8);
+      const c = canvas.getContext('2d');
+      for (const { x, panelWidth, before, after } of matteSamples) {
+        const final = readMattePixels(c, x, panelWidth);
+        for (let row = 0; row < height; row++) {
+          const offset = row * width + x;
+          for (let column = 0; column < panelWidth; column++) {
+            const sample = row * panelWidth + column;
+            if (before[sample] !== after[sample] && after[sample] === final[sample]) {
+              const pixel = offset + column;
+              bits[pixel >> 3] |= 1 << (7 - (pixel & 7));
+            }
+          }
+        }
+      }
+      const zipped = new Blob([bits]).stream().pipeThrough(new CompressionStream('deflate'));
+      const bytes = new Uint8Array(await new Response(zipped).arrayBuffer());
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    }
+
+    let renderedForPlaying = false;
+    const origDrawSuperFront = fx.drawSuperFront;
+    fx.drawSuperFront = (c, state) => {
+      origDrawSuperFront(c, state);
+      if (state === playing) renderedForPlaying = true;
+      if (state !== playing || !showRuler) return;
+      const canvas = c.canvas;
+      c.save();
+      c.setTransform(canvas.width / 1280, 0, 0, canvas.height / 720, 0, 0);
+      if (!compareId) {
+        drawFloorRuler(c, 0, 1280, sim.GY, 0, 1, 640);
+        c.restore();
+        return;
+      }
+      const f0 = playing.f[0];
+      const f1 = playing.f[1];
+      const candActor = game.actors[0];
+      const candPose = candActor.pose || anim.targetPose(f0, playing);
+      const candDrawing = candActor.art.drawing(candPose);
+      const tel = game.renderTelemetry?.[0] || { sx: 1, sy: 1, shudderX: 0 };
+      candCam = followPanelCam(candCam, 0, 640, candActor, f0, candPose, candDrawing, tel.sx ?? 1, tel.shudderX ?? 0);
+
+      const rf0 = refState.f[0];
+      const refPose = refActor.pose || anim.targetPose(rf0, refState);
+      const refDrawing = refActor.art.drawing(refPose);
+      refCam = followPanelCam(refCam, 640, 640, refActor, rf0, refPose, refDrawing, 1, 0);
+
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = 'source-over';
+      c.imageSmoothingEnabled = false;
+      c.fillStyle = '#191529';
+      c.fillRect(0, 0, 1280, sim.GY);
+      c.fillStyle = '#211b36';
+      c.fillRect(0, sim.GY, 1280, 720 - sim.GY);
+
+      const segLabel = specials ? `${slot}:${specialSegments[activeSegIdx].key}` : slot;
+      if (matteFormat) matteSamples = [];
+
+      const drawPanel = (panelLeft, panelW, stateObj, f, opp, actor, pose, cam, startX, label, sx, sy, shudderX) => {
+        c.save();
+        c.beginPath();
+        c.rect(panelLeft, 0, panelW, 720);
+        c.clip();
+        c.fillStyle = '#28213d';
+        const stepGrid = 20;
+        const minGridRel = Math.floor(((panelLeft - cam) - startX) / stepGrid) * stepGrid;
+        const maxGridRel = Math.ceil(((panelLeft + panelW - cam) - startX) / stepGrid) * stepGrid;
+        for (let rel = minGridRel; rel <= maxGridRel; rel += stepGrid) {
+          const sxLine = Math.round(startX + rel + cam);
+          if (sxLine < panelLeft || sxLine >= panelLeft + panelW) continue;
+          c.fillRect(sxLine, 0, 1, sim.GY);
+        }
+        c.save();
+        c.translate(cam, 0);
+        // The encoder crops from the backing canvas origin without resizing.
+        const transform = manual ? c.getTransform() : null;
+        const cleanPanel = cleanMatte && c.getImageData(panelLeft, 0, panelW, matteFormat.height);
+        fx.drawProjectiles(c, stateObj, 0);
+        const at = actor.presentation;
+        if (!at?.hidden) {
+          const h = Math.max(0, sim.GY - (at?.y ?? f.y));
+          c.fillStyle = 'rgba(0,0,0,0.45)';
+          c.beginPath();
+          c.ellipse(Math.round(at?.x ?? f.x), sim.GY + 6, Math.max(18, 62 * sim.CH[f.ch].sc * (1 - h / 520)), Math.max(4, 12 * sim.CH[f.ch].sc * (1 - h / 520)), 0, 0, Math.PI * 2);
+          c.fill();
+        }
+        const sampleBody = cleanPanel && (bodyOptions => {
+          // Isolate the same sprite over its panel backdrop before any effects.
+          cleanMatte.putImageData(cleanPanel, panelLeft, 0);
+          cleanMatte.save();
+          cleanMatte.beginPath();
+          cleanMatte.rect(panelLeft, 0, panelW, matteFormat.height);
+          cleanMatte.clip();
+          cleanMatte.setTransform(transform);
+          anim.drawActor(cleanMatte, actor, bodyOptions);
+          cleanMatte.restore();
+          matteSamples.push({
+            x: panelLeft, panelWidth: panelW,
+            before: new Uint32Array(cleanPanel.data.buffer),
+            after: readMattePixels(cleanMatte, panelLeft, panelW)
+          });
+        });
+        drawActorAndEffects(c, actor, f, pose, sx, sy, shudderX, sampleBody);
+        fx.drawProjectiles(c, stateObj, 1);
+        c.restore();
+        drawFloorRuler(c, panelLeft, panelW, sim.GY, cam, 1, startX);
+        c.fillStyle = '#e6e0f8';
+        c.font = 'bold 16px monospace';
+        c.textAlign = 'left';
+        c.textBaseline = 'top';
+        c.fillText(label, panelLeft + 14, 14);
+        c.restore();
+        return transform && { xOffset: transform.e, xScale: transform.a };
+      };
+
+      const candCelTag = candDrawing ? ` · ${candDrawing.clip}:${candDrawing.number}` : '';
+      const refCelTag = refDrawing ? ` · ${refDrawing.clip}:${refDrawing.number}` : '';
+      const candidate = drawPanel(0, 640, playing, f0, f1, candActor, candPose, candCam, candStartX,
+        `CANDIDATE: ${fighter.id.toUpperCase()} · ${segLabel.toUpperCase()} · t=${manual ? qcHistory.length : playing.frame}${candCelTag}`,
+        tel.sx ?? 1, tel.sy ?? 1, tel.shudderX ?? 0);
+      const reference = drawPanel(640, 640, refState, rf0, refState.f[1], refActor, refPose, refCam, refStartX,
+        `REF: ${refFighter.id.toUpperCase()} · ${segLabel.toUpperCase()} · t=${manual ? qcHistory.length : playing.frame}${refCelTag}`,
+        1, 1, 0);
+      if (manual) panelTransforms = { candidate, reference };
+
+      c.fillStyle = '#7a6b99';
+      c.fillRect(639, 0, 2, 720);
+      c.restore();
+    };
+
+    function resolveCanonicalMoveTick(mvMeta, poseId, simTick) {
+      const timeline = mvMeta?.timeline;
+      if (!Array.isArray(timeline) || !timeline.length || !poseId) return null;
+      const matchesTick = (t) => Number.isInteger(t) && t >= 0 &&
+        timeline.some(e => e.pose === poseId && e.tick <= t && t < e.tick + e.duration);
+      if (matchesTick(simTick)) return simTick;
+      if (Number.isInteger(mvMeta.cycleTicks) && mvMeta.cycleTicks > 0 && Number.isInteger(simTick) && simTick >= 0) {
+        const modTick = simTick % mvMeta.cycleTicks;
+        if (matchesTick(modTick)) return modTick;
+      }
+      const firstEntry = timeline.find(e => e.pose === poseId && Number.isInteger(e.tick) && e.tick >= 0);
+      return firstEntry ? firstEntry.tick : null;
+    }
+
+    function resolvePoseInfo(meta, drawing, simTick) {
+      const fallbackTick = Number.isInteger(simTick) && simTick >= 0 ? simTick : 0;
+      const { poseId, poseMove } = drawing ?? {};
+      const move = meta?.moves?.[poseMove];
+      const canonicalTick = resolveCanonicalMoveTick(move, poseId, simTick);
+      return { poseId: poseId ?? null, poseMove: poseMove ?? null, moveTick: canonicalTick ?? fallbackTick };
+    }
+
+    function recordTick() {
+      if (!playing) return;
+      const f0 = playing.f[0];
+      const candActor = game.actors[0];
+      const candPose = candActor.pose || anim.targetPose(f0, playing);
+      const candDrawing = candActor.art.drawing(candPose);
+      const rf0 = refState ? refState.f[0] : null;
+      const refPose = refActor ? (refActor.pose || anim.targetPose(rf0, refState)) : null;
+      const refDrawing = refActor?.art.drawing(refPose);
+      const tel = game.renderTelemetry?.[0] || { sx: 1, sy: 1, shudderX: 0 };
+      const segKey = specials ? specialSegments[activeSegIdx].key : slot;
+      const poseInfo = resolvePoseInfo(candActor.art.meta, candDrawing, f0.t);
+      qcHistory.push({
+        tick: qcHistory.length,
+        move: segKey,
+        frame: playing.frame,
+        moveTick: poseInfo.moveTick,
+        poseId: poseInfo.poseId,
+        poseMove: poseInfo.poseMove,
+        candX: candActor.presentation?.x ?? f0.x,
+        candPose: candDrawing ? `${candDrawing.clip}:${candDrawing.number}:${candPose.dx}:${candPose.lift}` : '',
+        refX: rf0 ? (refActor.presentation?.x ?? rf0.x) : null,
+        refPose: refDrawing ? `${refDrawing.clip}:${refDrawing.number}` : null,
+        panels: panelTransforms,
+        camL: candCam,
+        startX: candStartX,
+        f0: structuredClone(f0),
+        actor: {
+          ch: candActor.ch,
+          art: candActor.art,
+          blue: candActor.blue,
+          pose: candPose,
+          motion: structuredClone(candActor.motion),
+          presentation: candActor.presentation ? { ...candActor.presentation } : null,
+          butt: { ...candActor.butt },
+          buttDir: { ...candActor.buttDir },
+          head: { ...candActor.head },
+          hip: { ...candActor.hip }
+        },
+        sx: tel.sx ?? 1,
+        sy: tel.sy ?? 1,
+        shudderX: tel.shudderX ?? 0
+      });
+    }
+
     // Blur discards buffered attacks as well as held keys. Start a fresh
     // take on resume so a cancel queued during hit stop cannot disappear.
-    frame.contentWindow.addEventListener('blur', () => {
+    function onBlur() {
       if (playing && game.S === playing && game.paused) {
         interrupted = true;
         finishRecording?.(false);
       }
-    });
+    }
+    frame.contentWindow.addEventListener('blur', onBlur);
+
+    function teardown() {
+      cancelAnimationFrame(updateId);
+      sim.step = step;
+      fx.drawSuperFront = origDrawSuperFront;
+      frame.contentWindow.removeEventListener('blur', onBlur);
+      game.keys.clear();
+      qcHistory.length = 0;
+      playing = null;
+      refState = null;
+      refActor = null;
+      renderedForPlaying = false;
+    }
 
     function take() {
       interrupted = false;
-      game.startFight(ch, opponent, stage);
-      game.setScreen('fight');
-      playing = game.S;
-      if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
-      else playing.phase = 'fight';
-      const [a,b] = game.S.f;
-      a.f = left ? -1 : 1; b.f = -a.f;
-      b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
-      a.x = b.x - a.f * gap;
-      if (q.get('wall') === 'self') {
-        a.x = left ? sim.XR : sim.XL;
-        b.x = a.x + a.f * gap;
-      }
-      b.hp = health;
-      a.mt = meter(Math.max(30, move?.cost || 0));
+      renderedForPlaying = false;
+      qcHistory.length = 0;
+      initSegment(0);
       queueKeys(0);
-      cancelAnimationFrame(updateId);
-      updateId = requestAnimationFrame(update);
+      if (!manual) {
+        cancelAnimationFrame(updateId);
+        updateId = requestAnimationFrame(update);
+      }
     }
+
     function update() {
       if (game.screen !== 'fight' || game.S !== playing) {
         playing = null;
@@ -270,14 +689,212 @@
         return;
       }
       if (game.paused) finishRecording?.(false);
-      else if (interrupted || (playing.phase === 'ko' ? playing.pt >= 226 : !round && playing.frame >= duration)) {
+      else if (specials && playing.frame >= specialSegments[activeSegIdx].dur) {
+        if (activeSegIdx + 1 < specialSegments.length) {
+          initSegment(activeSegIdx + 1);
+        } else {
+          finishRecording?.(!interrupted);
+          return take();
+        }
+      } else if (interrupted || (playing.phase === 'ko' ? playing.pt >= 226 : !round && !specials && playing.frame >= duration)) {
         finishRecording?.(!interrupted);
         return take();
       }
       updateId = requestAnimationFrame(update);
     }
+
     document.title = fighter.name + ' — ' + (move?.nm || slot);
+    if (manual && qcEnv.rafControl) {
+      await qcEnv.rafControl.acquire();
+    }
     take();
+
+    if (manual && qcEnv.rafControl) {
+      // Advance in half-tick slices so a partially filled game accumulator
+      // cannot consume two simulation ticks before drawing.
+      const CLOCK_SLICE = 1000 / 120;
+
+      function advanceOneTick() {
+        if (specials && playing.frame >= specialSegments[activeSegIdx].dur && activeSegIdx + 1 < specialSegments.length) {
+          initSegment(activeSegIdx + 1);
+        }
+        const targetFrame = playing.frame + 1;
+        renderedForPlaying = false;
+        for (let tries = 0; tries < 4 && playing.frame < targetFrame; tries++) {
+          qcEnv.rafControl.tickOnce(CLOCK_SLICE);
+        }
+        if (playing.frame !== targetFrame || !renderedForPlaying) {
+          throw Error(`Expected drawn simulation frame ${targetFrame}, reached ${playing.frame}`);
+        }
+        recordTick();
+      }
+
+      // Prime initial rendered frame (t=0) once loop is paused under manual control
+      advanceOneTick();
+
+      function drawSnapshotActor(c, entry, camOverride) {
+        c.save();
+        c.translate(camOverride, 0);
+        drawActorAndEffects(c, entry.actor, entry.f0, entry.actor.pose, entry.sx, entry.sy, entry.shudderX);
+        c.restore();
+      }
+
+      function tintGhost(srcCtx, w, h, rgb) {
+        const img = srcCtx.getImageData(0, 0, w, h);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const a = d[i + 3];
+          if (a < 32) {
+            d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0;
+          } else {
+            d[i] = rgb[0];
+            d[i + 1] = rgb[1];
+            d[i + 2] = rgb[2];
+            d[i + 3] = Math.max(72, Math.min(200, Math.round(a * 0.55)));
+          }
+        }
+        srcCtx.putImageData(img, 0, 0);
+      }
+
+      window.__ffQc = {
+        ready: true,
+        renderedFirstFrame() {
+          return renderedForPlaying && game.screen === 'fight' && qcHistory.length >= 1;
+        },
+        step(n = 1) {
+          for (let i = 0; i < n; i++) advanceOneTick();
+          const last = qcHistory[qcHistory.length - 1];
+          return {
+            frame: playing.frame,
+            candTick: qcHistory.length - 1,
+            refTick: qcHistory.length - 1,
+            candPose: last?.candPose || '',
+            refPose: last?.refPose || '',
+            candX: last?.candX ?? 0,
+            refX: last?.refX ?? 0
+          };
+        },
+        reset() {
+          take();
+          advanceOneTick();
+        },
+        async switchMove(nextSlot) {
+          teardown();
+          await play(FF, ch, nextSlot, qcEnv);
+          return window.__ffQc.getMeta();
+        },
+        getMeta() {
+          return {
+            fighter: fighter.id,
+            ref: refFighter ? refFighter.id : null,
+            slot,
+            totalTicks: duration,
+            width: 1280,
+            height: 720,
+            gy: sim.GY,
+            ...(matteFormat && { actorMatte: matteFormat }),
+            frames: qcHistory.map(e => ({
+              tick: e.tick,
+              move: e.move,
+              frame: e.frame,
+              moveTick: e.moveTick,
+              poseId: e.poseId,
+              poseMove: e.poseMove,
+              candX: e.candX,
+              candPose: e.candPose,
+              refX: e.refX,
+              refPose: e.refPose,
+              panels: e.panels,
+              ...(e.actorMatte && { actorMatte: e.actorMatte })
+            }))
+          };
+        },
+        getMainFramePngBase64() {
+          const canvas = frame.contentDocument.getElementById('game');
+          return canvas.toDataURL('image/png').split(',')[1];
+        },
+        async stepAndCapturePngBase64(doStep = true) {
+          if (doStep) advanceOneTick();
+          const canvas = frame.contentDocument.getElementById('game');
+          if (matteFormat) qcHistory[qcHistory.length - 1].actorMatte = await encodeActorMatte(canvas);
+          return canvas.toDataURL('image/png').split(',')[1];
+        },
+        renderOnionSkinPngBase64(t) {
+          const idx = Math.max(0, Math.min(qcHistory.length - 1, t | 0));
+          const cur = qcHistory[idx];
+          const w = 640, h = 720;
+          const out = document.createElement('canvas');
+          out.width = w; out.height = h;
+          const oc = out.getContext('2d', { willReadFrequently: true });
+          const scratch = document.createElement('canvas');
+          scratch.width = w; scratch.height = h;
+          const sc = scratch.getContext('2d', { willReadFrequently: true });
+
+          drawFloorRuler(oc, 0, w, sim.GY, cur.camL, 1, cur.startX);
+
+          if (idx > 0 && qcHistory[idx - 1].move === cur.move) {
+            sc.clearRect(0, 0, w, h);
+            drawSnapshotActor(sc, qcHistory[idx - 1], cur.camL);
+            tintGhost(sc, w, h, [235, 60, 80]);
+            oc.drawImage(scratch, 0, 0);
+          }
+          if (idx + 1 < qcHistory.length && qcHistory[idx + 1].move === cur.move) {
+            sc.clearRect(0, 0, w, h);
+            drawSnapshotActor(sc, qcHistory[idx + 1], cur.camL);
+            tintGhost(sc, w, h, [50, 220, 245]);
+            oc.drawImage(scratch, 0, 0);
+          }
+          drawSnapshotActor(oc, cur, cur.camL);
+          oc.fillStyle = '#e6e0f8';
+          oc.font = 'bold 14px monospace';
+          oc.textAlign = 'left';
+          oc.textBaseline = 'top';
+          oc.fillText(`ONION ${fighter.id.toUpperCase()} · ${cur.move} · t=${idx}`, 12, 12);
+          return out.toDataURL('image/png').split(',')[1];
+        },
+        renderStrideStripPngBase64(tickIndices) {
+          const ticks = (Array.isArray(tickIndices) && tickIndices.length ? tickIndices : [0])
+            .map(i => Math.max(0, Math.min(qcHistory.length - 1, i | 0)));
+          const tileW = 480, tileH = 360, scale = 0.5;
+          const strip = document.createElement('canvas');
+          strip.width = ticks.length * tileW;
+          strip.height = tileH;
+          const sc = strip.getContext('2d', { willReadFrequently: true });
+          sc.fillStyle = '#191529';
+          sc.fillRect(0, 0, strip.width, strip.height);
+          const gy = Math.round(tileH * sim.GY / 720);
+          sc.fillStyle = '#211b36';
+          sc.fillRect(0, gy, strip.width, tileH - gy);
+          ticks.forEach((tIdx, i) => {
+            const entry = qcHistory[tIdx];
+            const ox = i * tileW;
+            sc.save();
+            sc.beginPath();
+            sc.rect(ox, 0, tileW, tileH);
+            sc.clip();
+            sc.translate(ox, 0);
+            const tileCam = tileW / 2 - entry.candX * scale;
+            drawFloorRuler(sc, 0, tileW, gy, tileCam, scale, entry.startX);
+            sc.save();
+            sc.scale(scale, scale);
+            drawSnapshotActor(sc, entry, tileW / (2 * scale) - entry.candX);
+            sc.restore();
+            sc.fillStyle = '#e6e0f8';
+            sc.font = 'bold 13px monospace';
+            sc.textAlign = 'left';
+            sc.textBaseline = 'top';
+            const drawing = entry.actor.art.drawing(entry.actor.pose);
+            sc.fillText(`${entry.move} · t=${tIdx} · ${drawing ? drawing.clip + ':' + drawing.number : ''}`, 10, 10);
+            sc.strokeStyle = '#7a6b99';
+            sc.lineWidth = 2;
+            if (i > 0) { sc.beginPath(); sc.moveTo(0, 0); sc.lineTo(0, tileH); sc.stroke(); }
+            sc.restore();
+          });
+          return strip.toDataURL('image/png').split(',')[1];
+        }
+      };
+    }
+
     const finishRecording = q.has('record') ? capture(fighter.id + '-' + slot, take) : null;
   }
 
@@ -287,16 +904,65 @@
     return value;
   }
 
+  function setupManualRaf(win) {
+    const origRaf = win.requestAnimationFrame.bind(win);
+    let pendingLoopCb = null;
+    let synthNow = null;
+    let gate = false;
+    win.requestAnimationFrame = (cb) => {
+      if (gate && typeof cb === 'function' && cb.name === 'loop') {
+        pendingLoopCb = cb;
+        return 999999;
+      }
+      return origRaf((ts) => {
+        if (typeof cb === 'function' && cb.name === 'loop' && ts > 0) synthNow = ts;
+        cb(ts);
+      });
+    };
+    return {
+      async acquire() {
+        gate = true;
+        while (!pendingLoopCb) {
+          await new Promise(r => origRaf(r));
+        }
+        if (synthNow === null || synthNow <= 0) {
+          synthNow = Math.max(1000, win.performance.now());
+          const cb = pendingLoopCb;
+          pendingLoopCb = null;
+          cb(synthNow);
+        }
+      },
+      tickOnce(stepMs) {
+        if (!pendingLoopCb) throw Error('Manual rAF loop callback missing');
+        const cb = pendingLoopCb;
+        pendingLoopCb = null;
+        synthNow += stepMs;
+        cb(synthNow);
+      }
+    };
+  }
+
   async function preview() {
     if (location.protocol === 'file:') throw Error('Serve the repository over HTTP and open /test/animation.html.');
+    const rafControl = q.has('manual') ? setupManualRaf(frame.contentWindow) : null;
     const FF = frame.contentWindow.FF;
     const { sim, cels, game: match } = FF;
     const ch = sim.CH.findIndex(c => c.id === (q.get('fighter') || 'rex'));
     if (ch < 0) throw Error('Unknown fighter. Choose ' + sim.CH.map(c => c.id).join(', '));
     const fighter = sim.CH[ch];
-    if (q.has('draft')) await loadDraft(FF, fighter.id);
+    const compareId = q.get('compare') || q.get('ref') || null;
+    let compareCh = -1;
+    if (compareId) {
+      compareCh = sim.CH.findIndex(c => c.id === compareId);
+      if (compareCh < 0) throw Error('Unknown comparison fighter. Choose ' + sim.CH.map(c => c.id).join(', '));
+    }
+    if (q.has('draft')) {
+      await loadDraft(FF, fighter.id);
+      if (compareId && q.get('draft') === 'both') await loadDraft(FF, compareId);
+    }
     const ids = new Set([fighter.id]);
-    if (q.has('play')) {
+    if (compareId) ids.add(compareId);
+    if (q.has('play') || compareId || q.has('ruler')) {
       const rival = q.get('opponent') || 'rex';
       if (!sim.CH.some(c => c.id === rival)) throw Error('Unknown opponent');
       ids.add(rival);
@@ -360,7 +1026,15 @@
       document.title = title;
       return;
     }
-    if (q.has('play')) return play(FF, ch, q.get('play'));
+    if (q.has('play') || compareId || q.has('ruler')) {
+      return play(FF, ch, q.get('play') || 'walk', {
+        compareId,
+        compareCh,
+        showRuler: Boolean(compareId || q.has('ruler')),
+        manual: q.has('manual'),
+        rafControl
+      });
+    }
     const moves = (q.get('moves') || 'idle,jab,kick,sn,ss,sd,sb,sx').split(',');
     const frames = (q.get('ticks') || '0,4,8,14,21,26').split(',').map(Number);
     if (frames.length > 12 || moves.length > 20 ||
@@ -393,6 +1067,6 @@
     report.textContent = 'FAIL — ' + error.message;
     document.body.replaceChildren(report);
   });
-  frame.hidden = !q.has('play');
+  frame.hidden = !q.has('play') && !q.has('compare') && !q.has('ref') && !q.has('ruler');
   frame.src = '../dist/fart-fighters.html';
 </script>

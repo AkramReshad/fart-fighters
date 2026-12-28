@@ -26,20 +26,23 @@ function checkStrikes({ sim, anim }, ch, strikes = standingStrikes) {
 
   // Measure the forward silhouette only at strike height. A cape or elbow
   // can also enter the box, so leave identification of the limb to the artist.
-  function measure(actor, f, hit) {
+  function measure(actor, f, hit, trace) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     anim.drawActor(ctx, actor, { x: f.x, y: f.y, face: f.f, pose: actor.pose, grounded: true });
     const [bx, by, bw, bh] = sim.hitBox(f, hit);
     // Count a pixel only if its center is inside the exact strike rectangle.
     const top = Math.ceil(by - .5), bottom = Math.ceil(by + bh - .5);
-    const band = ctx.getImageData(0, top, canvas.width, bottom - top).data;
     const strip = f.f > 0 ? bx + bw - 18 : bx;
+    const left = trace ? 0 : Math.ceil(strip - .5);
+    const right = trace ? canvas.width : Math.ceil(strip + 18 - .5);
+    const width = right - left;
+    const band = ctx.getImageData(left, top, width, bottom - top).data;
     let ink = 0, edge = 0;
     for (let pixel = 0; pixel < band.length / 4; pixel++) {
       if (band[4 * pixel + 3] < 160) continue;
-      const x = pixel % canvas.width + .5;
+      const x = left + pixel % width + .5;
       if (x >= strip && x < strip + 18) ink++;
-      edge = Math.max(edge, (x - f.x) * f.f);
+      if (trace) edge = Math.max(edge, (x - f.x) * f.f);
     }
     return { ink, edge: Math.round(edge) };
   }
@@ -81,7 +84,7 @@ function checkStrikes({ sim, anim }, ch, strikes = standingStrikes) {
         }
         if (actor.art) {
           actor.art.advance(actor, attacker, match);
-          if (trace) sample('guard', measure(actor, attacker, hit).edge);
+          if (trace) sample('guard', measure(actor, attacker, hit, true).edge);
         }
         for (let tick = 0; tick <= move.dur + hit.hs; tick++) {
           match.ev.length = 0;
@@ -94,7 +97,7 @@ function checkStrikes({ sim, anim }, ch, strikes = standingStrikes) {
           const active = t >= first && t <= last;
           const marked = trace && t > 0 && ticks.includes(t);
           if (!active && !marked) continue;
-          const { ink, edge } = measure(actor, attacker, hit);
+          const { ink, edge } = measure(actor, attacker, hit, marked);
           if (marked) sample('tick ' + t, edge);
           if (!active) continue;
           if (stopped && stopped !== JSON.stringify(actor.pose)) throw Error(label + ' changed pose during hit stop');
@@ -131,9 +134,9 @@ function checkContactDrawings({ sim, anim }, ch, moves = normalMoves, shoes = []
   if (!actor.art) throw Error('Load drawings for ' + name + ' before checking contact.');
   const misses = [];
   f.x = 240; f.y = 360;
-  function render() {
+  function render(pose) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    anim.drawActor(ctx, actor, { x: f.x, y: f.y, face: f.f, pose: anim.targetPose(f, state) });
+    anim.drawActor(ctx, actor, { x: f.x, y: f.y, face: f.f, pose });
   }
   function ink(x, y, width, height) {
     const rgba = ctx.getImageData(x, y, width, height).data;
@@ -147,11 +150,23 @@ function checkContactDrawings({ sim, anim }, ch, moves = normalMoves, shoes = []
     f.st = 'idle'; f.mv = null;
     for (const meter of [30, 50, 75, 100]) {
       f.mt = meter;
+      // The root, facing, palette, meter and shoe windows are fixed here.
+      // Reuse contact pixels only when the resolved drawing and transform match.
+      const footprints = new Map();
       for (f.t = 0; shoes.length && f.t < 90; f.t++) {
-        render();
-        for (const [shoe, height = 0] of shoes) {
-          if (ink(f.x + face * shoe - 8, f.y - height - 5, 16, 5) < 30) {
-            throw Error(name + ' lost floor contact at ' + f.t + ', gas ' + meter + ', shoe ' + shoe + ', facing ' + face);
+        const pose = anim.targetPose(f, state);
+        const drawing = actor.art.drawing?.(pose);
+        const key = drawing?.rect && [drawing.clip, drawing.number, pose.dx, pose.lift].join('/');
+        let counts = footprints.get(key);
+        if (!counts) {
+          render(pose);
+          counts = shoes.map(([shoe, height = 0]) => ink(f.x + face * shoe - 8, f.y - height - 5, 16, 5));
+          if (key) footprints.set(key, counts);
+        }
+        for (const [i, [shoe, height = 0]] of shoes.entries()) {
+          if (counts[i] < 30) {
+            throw Error(`${name} lost floor contact on tick ${f.t} (${pose.clip}/${pose.number}), gas ${meter}, ` +
+              `facing ${face}, shoe at (${shoe}, ${height}): ${counts[i]}/30 opaque pixels`);
           }
         }
       }
@@ -163,7 +178,7 @@ function checkContactDrawings({ sim, anim }, ch, moves = normalMoves, shoes = []
       const hit = sim.M[move].hit[0];
       const [start, end] = hit.a;
       for (f.t = start; f.t <= end; f.t++) {
-        render();
+        render(anim.targetPose(f, state));
         // The actual fist or shoe must be in the outer end of the active box.
         const [x, y, w, h] = sim.hitBox(f, hit);
         const pixels = ink(face > 0 ? x + w - 18 : x, y, 18, h);

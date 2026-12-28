@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "hon",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "912046a351633fa4156d25405c67639f8acaab4a42b8b55810d91e3cdef42b72",
+  "notes": "Rechecked the corrected jump at 1x and 0.25x in both orientations, including the apex, ascent, descent, recovery, strip, and representative onion skins. The party-hat tip stays fully inside the frame at the former failure point and on adjacent poses. The single lift now reads as a continuous rise, hang, and descent into guard without a second vertical pop. Other action findings carry forward from the approved review because their pose exposures are unchanged. All five stage-space telemetry reports pass with no flagged ticks."
+}

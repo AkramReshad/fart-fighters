@@ -1476,7 +1476,7 @@
   }
   function snapshot(S) { const ev = S.ev; S.ev = []; const c = JSON.parse(JSON.stringify(S)); S.ev = ev; return c; }
 
-  FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
+  FF.sim = { W: W, H: H, GY: GY, XL: XL, XR: XR, GRAV, B: B, CH: CH, M: M, PK: PK, newMatch: newMatch, step: step, hurt: hurt, hitBox: hitBox,
     checksum: checksum, snapshot: snapshot, airborne: airborne, rebounding, protectedTicks, bodyContact, neutral: neutral, clearAttackBuffer: clearAttackBuffer, rexPressure: rexPressure,
     dashSpeed, attackDuration, kickbackReturn, vaultPosition, DASH_TAP_FRAMES, DASH_DRAG, ROUND_FRAMES, VERSION, CLOUD_FUSE_TICKS, validCloudFuse, canSignal };
 })(typeof window !== 'undefined' ? window : globalThis);

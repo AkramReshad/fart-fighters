@@ -27,40 +27,56 @@ function checkFootwork({ sim, anim }, ch, capture) {
   canvas.width = sim.W; canvas.height = 380;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const results = [], failures = [];
+  const cropWidth = 460, floor = 360;
+  const samples = new Map();
 
-  function measure(actor, f) {
+  function measure(actor, f, left) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    anim.drawActor(ctx, actor, { x: f.x, y: 360, face: f.f, pose: actor.pose, grounded: true, noRibbon: true });
+    anim.drawActor(ctx, actor, { x: f.x, y: floor, face: f.f, pose: actor.pose, grounded: true, noRibbon: true });
     // Use the center of the opaque silhouette, including clothing. The
     // drawing's pivot can move independently of the figure it contains.
-    const left = Math.round(f.x) - 230, width = 460;
-    const rgba = ctx.getImageData(left, 0, width, 360).data;
+    const rgba = ctx.getImageData(left, 0, cropWidth, floor).data;
     let sumX = 0, sumY = 0, count = 0;
     for (let i = 3; i < rgba.length; i += 4) {
       if (rgba[i] < 160) continue;
       const pixel = i >> 2;
-      sumX += pixel % width;
-      sumY += Math.floor(pixel / width);
+      sumX += pixel % cropWidth;
+      sumY += Math.floor(pixel / cropWidth);
       count++;
     }
-    const soles = soleCenters(rgba.subarray(-soleDepth * width * 4), width, left);
-    const key = actor.pose.clip + ' ' + actor.pose.number;
-    if (!soles.length) throw Error(name + ' has no planted foot at ' + key);
-    return { center: left + sumX / count, y: sumY / count, soles, key };
+    const soles = soleCenters(rgba.subarray(-soleDepth * cropWidth * 4), cropWidth, 0);
+    return { center: sumX / count, y: sumY / count, soles };
+  }
+
+  function sample(actor, f, paint = false) {
+    const p = actor.pose, key = p.clip + ' ' + p.number;
+    const left = Math.round(f.x) - cropWidth / 2;
+    const origin = Math.round(f.x + f.f * p.dx), baseline = Math.round(floor - p.lift);
+    const inBounds = left >= 0 && left + cropWidth <= canvas.width;
+    const drawing = !paint && inBounds && Number.isFinite(origin + baseline) && actor.art.drawing?.(p);
+    let image;
+    if (drawing?.rect) {
+      // Canvas filtering can change alpha at different stage positions.
+      // Reuse only an identical draw and readback rectangle.
+      const transform = [drawing.density, f.f * Math.sign(drawing.number), actor.blue, origin, baseline, left].join('/');
+      let rasters = samples.get(drawing.rect);
+      if (!rasters) {
+        rasters = new Map();
+        samples.set(drawing.rect, rasters);
+      }
+      image = rasters.get(transform);
+      if (!image) {
+        image = measure(actor, f, left);
+        rasters.set(transform, image);
+      }
+    } else {
+      image = measure(actor, f, left);
+    }
+    if (!image.soles.length) throw Error(name + ' has no planted foot at ' + key);
+    return { center: left + image.center, y: image.y, soles: image.soles.map(x => left + x), key };
   }
 
   function checkStops(side, input, label) {
-    const samples = new Map();
-    function sample(actor, f) {
-      // Reuse a measured cel at the integer position used by cels.draw.
-      // These trials keep facing, floor and palette fixed.
-      const p = actor.pose, origin = Math.round(f.x + f.f * p.dx);
-      const key = [p.clip, p.number, p.lift].join('/');
-      if (!samples.has(key)) samples.set(key, { ...measure(actor, f), origin });
-      const saved = samples.get(key), offset = origin - saved.origin;
-      return { center: saved.center + offset, y: saved.y, soles: saved.soles.map(x => x + offset), key: saved.key };
-    }
-
     let peak = 0, where, slip;
     for (let held = 1; held <= 32; held++) {
       const state = sim.newMatch(ch, ch, 1), actor = anim.makeActor(ch);
@@ -110,8 +126,9 @@ function checkFootwork({ sim, anim }, ch, capture) {
       const bits = tick < 50 ? input : tick < 67 ? (input === R ? L : R) : 0;
       sim.step(state, side ? 0 : bits, side ? bits : 0);
       anim.advance(actor, f, state);
-      const now = measure(actor, f);
-      if (capture && tick < 50) capture(canvas, side, forward, f.x, start, tick, now);
+      const paint = !!capture && tick < 50;
+      const now = sample(actor, f, paint);
+      if (paint) capture(canvas, side, forward, f.x, start, tick, now);
       if (tick < 50 && now.soles.length === 1) lifted = true;
       if (prev) {
         const step = shift(prev, now);

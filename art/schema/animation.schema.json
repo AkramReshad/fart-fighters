@@ -1,0 +1,321 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fart-fighters.local/schemas/animation.schema.json",
+  "title": "Fart Fighters Per-Frame PNG+JSON Animation Source Schema",
+  "description": "Engine-agnostic source format for fighter manifests and per-move uncompressed PNG+JSON animation metadata.",
+  "oneOf": [
+    { "$ref": "#/$defs/fighterManifest" },
+    { "$ref": "#/$defs/moveMetadata" }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*$"
+    },
+    "archetype": {
+      "type": "string",
+      "enum": ["agile", "standard", "heavy", "quirky"]
+    },
+    "moveName": {
+      "type": "string",
+      "enum": ["walk", "walk-stop", "guard", "jump", "jab", "kick", "jab2", "pressure", "whip"]
+    },
+    "clipIdentifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_]*$",
+      "not": { "enum": ["density", "src"] }
+    },
+    "controllerCel": {
+      "description": "The legacy controller drawing selected for this pose within its move. The pose's flip distinguishes mirrored selections.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clip", "number"],
+      "properties": {
+        "clip": { "$ref": "#/$defs/clipIdentifier" },
+        "number": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "atlasTarget": {
+      "type": "string",
+      "enum": ["webp", "astc", "ktx2"]
+    },
+    "atlasReady": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/atlasTarget" },
+      "allOf": [
+        { "contains": { "const": "webp" } },
+        { "contains": { "const": "astc" } },
+        { "contains": { "const": "ktx2" } }
+      ]
+    },
+    "vec2": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "ventAnchor": {
+      "oneOf": [
+        { "$ref": "#/$defs/vec2" },
+        {
+          "type": "array",
+          "prefixItems": [
+            { "type": "number" },
+            { "type": "number" },
+            { "type": "number" },
+            { "type": "number" }
+          ],
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "box4": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "number" },
+        { "type": "number" },
+        { "type": "number", "exclusiveMinimum": 0 },
+        { "type": "number", "exclusiveMinimum": 0 }
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "hurtBox": {
+      "oneOf": [
+        { "$ref": "#/$defs/box4" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["startTick", "endTick", "box"],
+          "properties": {
+            "startTick": { "type": "integer", "minimum": 0 },
+            "endTick": { "type": "integer", "minimum": 0 },
+            "box": { "$ref": "#/$defs/box4" }
+          }
+        }
+      ]
+    },
+    "hitBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startTick", "endTick", "box"],
+      "properties": {
+        "startTick": { "type": "integer", "minimum": 0 },
+        "endTick": { "type": "integer", "minimum": 0 },
+        "box": { "$ref": "#/$defs/box4" }
+      }
+    },
+    "footPlant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["planted", "anchorX", "anchorY"],
+      "properties": {
+        "planted": {
+          "type": "string",
+          "enum": ["lead", "rear", "both", "none"]
+        },
+        "anchorX": { "type": ["number", "null"] },
+        "anchorY": { "type": ["number", "null"] },
+        "rearX": { "type": ["number", "null"] },
+        "leadX": { "type": ["number", "null"] }
+      }
+    },
+    "anchors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["head", "hip", "butt", "vent"],
+      "properties": {
+        "head": { "$ref": "#/$defs/vec2" },
+        "hip": { "$ref": "#/$defs/vec2" },
+        "butt": { "$ref": "#/$defs/vec2" },
+        "vent": { "$ref": "#/$defs/ventAnchor" }
+      }
+    },
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file", "width", "height", "pivot", "dx", "lift", "footPlant", "anchors", "smear"],
+      "if": { "required": ["controllerCel"] },
+      "then": { "properties": { "smear": { "const": false } } },
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]+$" },
+        "file": { "type": "string", "pattern": "^[a-zA-Z0-9_.-]+\\.png$" },
+        "celNumber": { "type": "integer", "minimum": 1 },
+        "controllerCel": { "$ref": "#/$defs/controllerCel" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "pivot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "visibleHeight": { "type": "number", "exclusiveMinimum": 0 },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "dx": { "type": "number" },
+        "lift": { "type": "number" },
+        "flip": { "type": "boolean" },
+        "stepDistance": { "type": "number", "minimum": 0 },
+        "footPlant": { "$ref": "#/$defs/footPlant" },
+        "anchors": { "$ref": "#/$defs/anchors" },
+        "smear": { "type": "boolean" }
+      }
+    },
+    "timelineEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tick", "duration", "pose", "phase", "footPlantTick", "brakeTick"],
+      "properties": {
+        "tick": { "type": "integer", "minimum": 0 },
+        "duration": { "type": "integer", "minimum": 1 },
+        "pose": { "type": "string", "minLength": 1 },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "anticipation",
+            "transition_snap",
+            "smear",
+            "contact",
+            "apex",
+            "follow_through",
+            "recovery",
+            "guard",
+            "brake"
+          ]
+        },
+        "footPlantTick": { "type": "boolean" },
+        "brakeTick": { "type": "boolean" },
+        "dust": { "type": "boolean" },
+        "distance": { "type": "number", "minimum": 0 },
+        "atDistance": { "type": "number", "minimum": 0 },
+        "runtimeLift": { "type": "number" },
+        "squashStretch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sx", "sy"],
+          "properties": {
+            "sx": { "type": "number", "exclusiveMinimum": 0 },
+            "sy": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      }
+    },
+    "fighterManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "id", "archetype", "scale", "density", "strideLength", "atlasReady", "coveredMoves"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "id": { "$ref": "#/$defs/id" },
+        "archetype": { "$ref": "#/$defs/archetype" },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "density": { "type": "number", "exclusiveMinimum": 0 },
+        "pixelsPerUnit": { "type": "number", "exclusiveMinimum": 0 },
+        "strideLength": { "type": "integer", "minimum": 1 },
+        "atlasReady": { "$ref": "#/$defs/atlasReady" },
+        "coveredMoves": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/moveName" }
+        },
+        "legacySheets": {
+          "type": ["string", "null"],
+          "pattern": "^[a-zA-Z0-9_.-]+\\.json$"
+        },
+        "clipMap": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/clipIdentifier" }
+        },
+        "preserveLegacySlots": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "legacyAlias": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/clipIdentifier" }
+        }
+      }
+    },
+    "moveMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "if": {
+        "properties": { "poses": { "contains": { "required": ["controllerCel"] } } }
+      },
+      "then": {
+        "properties": {
+          "poses": {
+            "items": {
+              "if": { "properties": { "smear": { "const": false } } },
+              "then": { "required": ["controllerCel"] }
+            }
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "fighter",
+        "archetype",
+        "move",
+        "format",
+        "atlasReady",
+        "strideLength",
+        "cycleTicks",
+        "poses",
+        "timeline",
+        "boxes"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "fighter": { "$ref": "#/$defs/id" },
+        "archetype": { "$ref": "#/$defs/archetype" },
+        "move": { "$ref": "#/$defs/moveName" },
+        "format": { "const": "png-frames" },
+        "atlasReady": { "$ref": "#/$defs/atlasReady" },
+        "clip": { "$ref": "#/$defs/clipIdentifier" },
+        "pixelsPerUnit": { "type": "number", "exclusiveMinimum": 0 },
+        "strideLength": { "type": "number", "minimum": 0 },
+        "cycleTicks": { "type": "integer", "minimum": 1 },
+        "poses": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/pose" }
+        },
+        "timeline": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/timelineEntry" }
+        },
+        "boxes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hurt", "hit"],
+          "properties": {
+            "hurt": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/hurtBox" }
+            },
+            "hit": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/hitBox" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

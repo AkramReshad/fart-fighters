@@ -6,6 +6,22 @@
     return { clip, number, dx, lift };
   }
 
+  // Source selection carries no gameplay offsets or attachment keys.
+  const sourceMoves = new WeakMap();
+  const scopedPoses = new WeakMap();
+  function sourcePose(move, pose) {
+    if (!pose || sourceMoves.get(pose) === move) return pose;
+    let variants = scopedPoses.get(pose);
+    if (!variants) scopedPoses.set(pose, variants = new Map());
+    let scoped = variants.get(move);
+    if (!scoped) {
+      scoped = { ...pose };
+      sourceMoves.set(scoped, move);
+      variants.set(move, scoped);
+    }
+    return scoped;
+  }
+
   // Snapshots from a peer can omit this presentation hint.
   function hitReaction(f, bodyLimit) {
     const impact = f.reaction;
@@ -69,13 +85,81 @@
     return { walk, phase };
   }
 
+  // Hitstop holds the contact pose during stop > 0 (excluding super freeze) and on
+  // the stop 1 -> 0 unfreeze tick before sim advances, including snapshot rejoins.
+  function isHitstopFreeze(state, f, prev, hint) {
+    if (!state) return false;
+    if (state.stop > 0 && !(state.sf >= 0)) return true;
+    if (!f || state.stop !== 0) return false;
+    if (hint?.hitstopFreeze === true && f.st === 'atk') return true;
+    return !!(prev && !(state.sf >= 0) && prev.prevStop > 0 &&
+      prev.round === state.round && prev.state === f.st && prev.move === f.mv && prev.tick === f.t);
+  }
+
+  const metaIndexCache = new WeakMap();
+  function getMetaIndex(meta) {
+    let index = metaIndexCache.get(meta);
+    if (index) return index;
+    index = { moves: new Map(), packed: new Map() };
+    for (const [move, mvMeta] of Object.entries(meta.moves || {})) {
+      if (!mvMeta) continue;
+      const poseById = new Map();
+      const bindings = new Map();
+      let packed = index.packed.get(mvMeta.clip);
+      if (!packed) index.packed.set(mvMeta.clip, packed = new Map());
+      for (const p of mvMeta.poses || []) {
+        poseById.set(p.id, p);
+        const sign = p.flip ? -1 : 1;
+        const drawing = { clip: mvMeta.clip, cel: p.cel, poseMove: move, poseId: p.id };
+        packed.set(sign * p.cel, drawing);
+        if (p.controllerCel) {
+          const { clip, number } = p.controllerCel;
+          let cels = bindings.get(clip);
+          if (!cels) bindings.set(clip, cels = new Map());
+          cels.set(sign * number, drawing);
+        }
+      }
+      const smears = [];
+      for (const entry of mvMeta.timeline || []) {
+        const p = poseById.get(entry.pose);
+        if (entry.phase !== 'smear' && p?.smear !== true) continue;
+        smears.push({
+          tick: entry.tick,
+          dur: entry.duration || 1,
+          cel: entry.cel,
+          flip: !!p?.flip,
+          anchors: p?.anchors || null
+        });
+      }
+      index.moves.set(move, { clip: mvMeta.clip, bindings, smears });
+    }
+    metaIndexCache.set(meta, index);
+    return index;
+  }
+
+  function orientedDrawing(drawings, number) {
+    return drawings?.get(number) ?? drawings?.get(-number);
+  }
+
+  function controllerDrawing(index, move, pose) {
+    return orientedDrawing(index?.moves.get(move)?.bindings.get(pose.clip), pose.number);
+  }
+
   async function decode(id, src) {
     // Decode embedded WebP bytes once. Loading the data URL into an Image
     // first adds a second full-size decode on some canvas implementations.
     const prefix = 'data:image/webp;base64,';
-    if (src.startsWith(prefix) && Uint8Array.fromBase64 && typeof createImageBitmap === 'function') {
-      const bytes = Uint8Array.fromBase64(src.slice(prefix.length));
-      return createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    if (src.startsWith(prefix) && typeof createImageBitmap === 'function') {
+      if (typeof Uint8Array.fromBase64 === 'function') {
+        const bytes = Uint8Array.fromBase64(src.slice(prefix.length));
+        return createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+      }
+      if (typeof fetch === 'function') {
+        try {
+          const res = await fetch(src);
+          return await createImageBitmap(await res.blob());
+        } catch {}
+      }
     }
     // Draft previews use blob URLs. Older browsers can still draw the Image.
     const image = await new Promise((resolve, reject) => {
@@ -112,7 +196,12 @@
       atlas = loading = null;
     }
     function recolor(rect, palette) {
-      if (alternate.has(rect)) return alternate.get(rect);
+      if (alternate.has(rect)) {
+        const layer = alternate.get(rect);
+        alternate.delete(rect);
+        alternate.set(rect, layer);
+        return layer;
+      }
       const [x, y, w, h] = rect;
       const layer = document.createElement('canvas');
       layer.width = w; layer.height = h;
@@ -126,7 +215,10 @@
       return layer;
     }
 
-    function paint(c, rect, palette) {
+    function paint(c, rect, palette, clip, celNum) {
+      if (!rect || typeof rect !== 'object' || typeof rect[Symbol.iterator] !== 'function') {
+        throw new Error(`Missing frame rect for "${id}" clip "${clip}" cel ${celNum}`);
+      }
       const [sx, sy, w, h, px, py] = rect;
       c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = 'high';
@@ -136,26 +228,194 @@
 
     function draw(c, actor, o) {
       const p = o.pose;
+      const lineup = id === 'lineup';
+      const selected = lineup ? actor.art.drawing(p) : drawing(p);
+      const clip = lineup ? FF.sim.CH[actor.ch].id + '_' + selected.clip : selected.clip;
+      const rect = lineup ? frames[clip]?.[Math.abs(selected.number) - 1] : selected.rect;
       const k = o.scale ? o.scale / FF.sim.CH[actor.ch].sc : 1;
+      const sx = Number.isFinite(o.sx) && o.sx > 0 ? o.sx : 1;
+      const sy = Number.isFinite(o.sy) && o.sy > 0 ? o.sy : 1;
       c.save();
       c.translate(Math.round(o.x + o.face * p.dx * k), Math.round(o.y - p.lift * k));
-      c.scale(o.face * Math.sign(p.number) * k, k);
+      c.scale(o.face * Math.sign(selected.number) * k * sx, k * sy);
       if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
-      paint(c, frames[p.clip][Math.abs(p.number) - 1], actor.blue && (actions.palette || actor.art?.palette));
+      paint(c, rect, actor.blue && (actions.palette || actor.art?.palette), clip, selected.number);
       c.restore();
     }
 
     function effect(c, clip, tick, x, y, angle, size, width = size) {
       const sequence = frames[clip];
+      const index = sequence?.length ? Math.floor(tick / 2) % sequence.length : 0;
       c.save();
       c.translate(x, y);
       c.rotate(angle);
       c.scale(width, size);
-      paint(c, sequence[Math.floor(tick / 2) % sequence.length], false);
+      paint(c, sequence?.[index], false, clip, index + 1);
       c.restore();
     }
 
-    const art = { ...actions, draw, effect, load, dispose, get ready() { return !!atlas; } };
+    const ORIG5_PLANTS = {
+      rex: new Set(['walk:1', 'walk:8']),
+      vip: new Set(['idle:1', 'walkTransfer:1']),
+      gas: new Set(['idle:1', 'transfer:1']),
+      kir: new Set(['jab:1', 'walk:4']),
+      tit: new Set(['settle:2', 'walk:5'])
+    };
+
+    const getMeta = () => actions.meta ?? FF[id + 'Meta'] ?? null;
+
+    function drawing(pose) {
+      if (!pose) return null;
+      const meta = getMeta();
+      const index = meta && getMetaIndex(meta);
+      const selected = controllerDrawing(index, sourceMoves.get(pose), pose) ??
+        orientedDrawing(index?.packed.get(pose.clip), pose.number);
+      const clip = selected?.clip ?? pose.clip;
+      const number = selected ? Math.sign(pose.number) * selected.cel : pose.number;
+      return {
+        clip, number, rect: frames[clip]?.[Math.abs(number) - 1], density: frames.density,
+        poseMove: selected?.poseMove ?? null,
+        poseId: selected?.poseId ?? null
+      };
+    }
+
+    function scopeAttackPose(f, pose, meta) {
+      if (f?.st !== 'atk' || !pose) return pose;
+      const move = sourceMoves.get(pose);
+      if (f.mv !== 'jab' && f.mv !== 'kick') return move ? sourcePose(null, pose) : pose;
+      if (move !== 'walk-stop' && meta && controllerDrawing(getMetaIndex(meta), f.mv, pose)) return sourcePose(f.mv, pose);
+      return pose;
+    }
+
+    function resolveSmearCel(f, basePose, meta, state, hitstopFreeze) {
+      if (!f || f.st !== 'atk' || !meta?.moves || !basePose) return null;
+      if (hitstopFreeze || isHitstopFreeze(state, f)) return null;
+      const moveKey = (id === 'vip' && f.mv === 'vip_sb' && basePose.clip === 'whip') ? 'whip' : f.mv;
+      const mvIndex = getMetaIndex(meta).moves.get(moveKey);
+      if (!mvIndex?.smears.length) return null;
+      const clipFrames = frames[mvIndex.clip];
+      if (!clipFrames) return null;
+      const t = moveKey === 'kick' ? kickPoseTick(f) : f.t;
+      const smears = mvIndex.smears;
+      for (let i = 0; i < smears.length; i++) {
+        const s = smears[i];
+        const match = (t >= s.tick && t < s.tick + s.dur) ||
+          (moveKey === 'whip' && s.tick < 38 && t - 38 >= s.tick && t - 38 < s.tick + s.dur);
+        if (!match || !clipFrames[s.cel - 1]) continue;
+        const p = cel(mvIndex.clip, s.cel * (s.flip ? -1 : 1), basePose.dx, basePose.lift);
+        p.smear = true;
+        return { cel: p, anchors: s.anchors };
+      }
+      return null;
+    }
+
+    const wrappedPose = (!actions.handlesMeta && actions.pose) ? function (f, state, motion) {
+      const meta = getMeta();
+      const base = actions.pose(f, state, motion);
+      const smear = resolveSmearCel(f, base, meta, state, !!(motion?.hitstopFreeze || motion?._o5HitstopFreeze));
+      return smear ? smear.cel : scopeAttackPose(f, base, meta);
+    } : actions.pose;
+
+    const wrappedAdvance = (!actions.handlesMeta && actions.advance) ? function (actor, f, state, hint) {
+      actor.dustCue = null;
+      const o5 = actor._orig5 || (actor._orig5 = {
+        round: null, frame: null, state: null, move: null, tick: null, x: null, prevStop: 0,
+        walkKey: null, walkSegIdx: -1, braking: false, stepped: false
+      });
+      const sameRound = o5.round === state?.round;
+      if (!sameRound) o5.prevStop = 0;
+      const prevState = sameRound ? o5.state : null;
+      const prevX = sameRound ? o5.x : null;
+      const prevWalkKey = sameRound ? o5.walkKey : null;
+      const prevWalkSegIdx = sameRound ? o5.walkSegIdx : -1;
+      const prevBraking = sameRound ? o5.braking : false;
+      const prevStepped = sameRound ? o5.stepped : false;
+      const prevFrame = sameRound ? o5.frame : null;
+      const prevTick = sameRound ? o5.tick : null;
+      const hitstopFreeze = state?.stop === 0 && isHitstopFreeze(state, f, o5, hint);
+
+      actions.advance(actor, f, state, hint);
+
+      const meta = getMeta();
+      const smear = resolveSmearCel(f, actor.pose, meta, state, hitstopFreeze);
+      if (smear) {
+        actor.pose = smear.cel;
+        actor.smear = true;
+        const anchors = smear.anchors;
+        if (anchors) {
+          const px = f.x + f.f * actor.pose.dx;
+          const py = f.y - actor.pose.lift;
+          const sign = f.f * Math.sign(actor.pose.number);
+          if (anchors.head) actor.head = { x: px + sign * anchors.head[0], y: py - anchors.head[1] };
+          if (anchors.hip) actor.hip = { x: px + sign * anchors.hip[0], y: py - anchors.hip[1] };
+          if (anchors.butt) actor.butt = { x: px + sign * anchors.butt[0], y: py - anchors.butt[1] };
+        }
+      } else {
+        actor.pose = scopeAttackPose(f, actor.pose, meta);
+        actor.smear = false;
+      }
+
+      const m = actor.motion || {};
+      if (actor.motion) actor.motion._o5HitstopFreeze = hitstopFreeze;
+      const poseKey = actor.pose ? actor.pose.clip + ':' + Math.abs(actor.pose.number) : null;
+      const moved = prevX != null ? Math.abs(f.x - prevX) : 0;
+      const currStalled = !!(m.stalled > 0 || m.stopped > 0 || m.blocked > 0 || m.stopping || m.stop);
+      const currBraking = (f.st === 'idle' && (prevState === 'walk' || prevBraking)) ||
+        (f.st === 'walk' && !!(m.stalled > 0 || m.stopped > 0 || m.blocked >= (id === 'rex' ? 3 : 1) || m.stopping || m.stop));
+      const walkTl = meta?.moves?.walk?.timeline;
+      let walkSegIdx = -1;
+      if (walkTl && f.st === 'walk') {
+        const stride = meta.moves.walk.strideLength || 64;
+        const d = (( (m.travel ?? 0) % stride) + stride) % stride;
+        for (let i = walkTl.length - 1; i >= 0; i--) {
+          if (d >= (walkTl[i].atDistance ?? 0)) { walkSegIdx = i; break; }
+        }
+      }
+
+      let stepped = prevStepped;
+      const canEmit = sameRound && !hint && !(state?.stop > 0) &&
+        !(state?.frame === prevFrame && f.t === prevTick && f.st === prevState);
+
+      if (canEmit) {
+        if (f.st === 'walk' && !currStalled && moved >= 0.05) {
+          stepped = true;
+          if (walkTl && walkSegIdx >= 0) {
+            const entry = walkTl[walkSegIdx];
+            if (walkSegIdx !== prevWalkSegIdx && prevState === 'walk' && entry.footPlantTick && entry.dust !== false) {
+              actor.dustCue = { kind: 'plant', x: f.x + f.f * (actor.pose?.dx || 0) };
+            }
+          } else if (ORIG5_PLANTS[id] && prevState === 'walk' && poseKey !== prevWalkKey && ORIG5_PLANTS[id].has(poseKey)) {
+            actor.dustCue = { kind: 'plant', x: f.x + f.f * (actor.pose?.dx || 0) };
+          }
+        } else if (currBraking && !prevBraking && prevStepped) {
+          actor.dustCue = { kind: 'brake', x: f.x + f.f * (actor.pose?.dx || 0) };
+          stepped = false;
+        }
+      }
+      if (f.st !== 'walk' && f.st !== 'idle') stepped = false;
+
+      o5.round = state?.round;
+      o5.frame = state?.frame;
+      o5.state = f.st;
+      o5.move = f.mv;
+      o5.tick = f.t;
+      o5.x = f.x;
+      o5.prevStop = state?.stop || 0;
+      o5.walkKey = f.st === 'walk' ? poseKey : null;
+      o5.walkSegIdx = f.st === 'walk' ? walkSegIdx : -1;
+      o5.braking = currBraking;
+      o5.stepped = stepped;
+    } : actions.advance;
+
+    const wrappedActionHint = !actions.handlesMeta ? function (m) {
+      const base = actions.actionHint?.(m) ?? null;
+      if (!m?._o5HitstopFreeze) return base;
+      return base ? { ...base, hitstopFreeze: true } : { travel: 0, hitstopFreeze: true };
+    } : actions.actionHint;
+
+    const art = { ...actions, ...(wrappedPose ? { pose: wrappedPose } : {}), ...(wrappedAdvance ? { advance: wrappedAdvance } : {}),
+      ...(wrappedActionHint ? { actionHint: wrappedActionHint } : {}),
+      get meta() { return getMeta(); }, drawing, draw, effect, load, dispose, get ready() { return !!atlas; } };
     artists.set(id, art);
     return art;
   }
@@ -171,6 +431,6 @@
       throw failed.reason;
     }
   }
-  FF.cels = { cel, sheet, sequence, validTick, kickPoseTick, projectileAge, walkDistance, walkCycle, hitReaction, register, load, get: id => artists.get(id),
+  FF.cels = { cel, sourcePose, sheet, sequence, validTick, kickPoseTick, projectileAge, walkDistance, walkCycle, hitReaction, isHitstopFreeze, register, load, get: id => artists.get(id),
     get ready() { return [...artists.values()].every(art => art.optional || art.ready); } };
 })();

@@ -616,3 +616,551 @@ test('direct volleys, arcing shots and recoil start at the painted outlet on bot
     assert.equal(shots, expected, id + ' ' + slot + ' facing ' + face);
   }
 });
+
+test('mirror-match recolor promotes hits via LRU so hot cels survive past 36 distinct drawings', () => {
+  let paletteRuns = 0;
+  const makeLayer = () => ({
+    width: 0,
+    height: 0,
+    getContext() {
+      return {
+        drawImage() {},
+        getImageData: () => ({ data: new Uint8ClampedArray(16) }),
+        putImageData() {}
+      };
+    }
+  });
+  const { cels } = runtime(['sim', 'cels'], {
+    document: { createElement: () => makeLayer() }
+  });
+  const rects = Array.from({ length: 38 }, (_, i) => [i * 10, 0, 10, 10, 5, 10]);
+  const art = cels.register('rex', { density: 1, idle: rects }, {
+    palette() { paletteRuns++; }
+  });
+  const ctx = { save() {}, restore() {}, translate() {}, scale() {}, drawImage() {} };
+  const actor = { ch: 0, blue: true, art };
+  const paintCel = number => art.draw(ctx, actor, { x: 400, y: 612, face: 1, pose: cels.cel('idle', number) });
+
+  for (let n = 1; n <= 36; n++) paintCel(n);
+  assert.equal(paletteRuns, 36);
+
+  // Promote cel 1 to MRU, leaving cel 2 as LRU.
+  paintCel(1);
+  assert.equal(paletteRuns, 36);
+
+  // Drawing cel 37 evicts cel 2 (LRU), not cel 1.
+  paintCel(37);
+  assert.equal(paletteRuns, 37);
+
+  // Cel 1 remains cached; cel 2 must be recolored again.
+  paintCel(1);
+  assert.equal(paletteRuns, 37);
+  paintCel(2);
+  assert.equal(paletteRuns, 38);
+});
+
+test('decode uses single-decode fetch-blob fallback when Uint8Array.fromBase64 is absent', async () => {
+  const dataUrl = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const fakeBlob = { kind: 'webp-blob' };
+  const fetched = [], bitmaps = [];
+  let imageCalls = 0;
+
+  const { cels } = runtime(['cels'], {
+    Uint8Array: {},
+    fetch: async url => {
+      fetched.push(url);
+      return { blob: async () => fakeBlob };
+    },
+    createImageBitmap: async source => {
+      bitmaps.push(source);
+      return { close() {} };
+    },
+    Image: class {
+      constructor() { imageCalls++; }
+    }
+  });
+  const art = cels.register('rex', { src: dataUrl }, {});
+  await art.load();
+  assert.equal(art.ready, true);
+  assert.deepEqual(fetched, [dataUrl]);
+  assert.deepEqual(bitmaps, [fakeBlob]);
+  assert.equal(imageCalls, 0);
+
+  // Without fetch or Uint8Array.fromBase64, decode still falls back to Image.
+  const imgSources = [];
+  const fallback = runtime(['cels'], {
+    Uint8Array: {},
+    createImageBitmap: async img => {
+      imgSources.push(img.src);
+      return { close() {} };
+    },
+    Image: class {
+      set src(v) { this._src = v; this.onload(); }
+      get src() { return this._src; }
+    }
+  });
+  const fallbackArt = fallback.cels.register('rex', { src: dataUrl }, {});
+  await fallbackArt.load();
+  assert.equal(fallbackArt.ready, true);
+  assert.deepEqual(imgSources, [dataUrl]);
+});
+
+test('paint throws a contextual error naming id, clip and cel when a frame rect is missing or non-iterable', () => {
+  const { cels } = runtime(['sim', 'cels']);
+  const art = cels.register('rex', {
+    density: 1,
+    jab: [[0, 0, 10, 10, 5, 10], null, { bad: true }],
+    spark: [null]
+  }, {});
+  const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, drawImage() {} };
+  const actor = { ch: 0, blue: false, art };
+
+  for (const [clip, number] of [['jab', 2], ['jab', 3], ['missingClip', 4]]) {
+    assert.throws(
+      () => art.draw(ctx, actor, { x: 400, y: 612, face: 1, pose: cels.cel(clip, number) }),
+      err => !(err instanceof TypeError) &&
+        err.message.includes('rex') && err.message.includes(clip) && err.message.includes(String(number))
+    );
+  }
+  assert.throws(
+    () => art.effect(ctx, 'spark', 0, 100, 100, 0, 1),
+    err => !(err instanceof TypeError) &&
+      err.message.includes('rex') && err.message.includes('spark') && err.message.includes('1')
+  );
+});
+
+test('controller bindings select the authored flip before mirroring the opposite orientation', () => {
+  const { cels, sim } = runtime(['sim', 'cels']);
+  const bounds = x => [x, 0, 10, 10, 5, 10];
+  const binding = { clip: 'idle', number: 1 };
+  const art = cels.register('rex', {
+    density: 1,
+    idle: [bounds(0)],
+    sourceGuard: [bounds(20), bounds(30)],
+    sourceWalkStop: [bounds(40)]
+  }, {
+    meta: { moves: {
+      guard: { clip: 'sourceGuard', poses: [
+        { id: 'guard_forward', cel: 1, controllerCel: binding },
+        { id: 'guard_reverse', cel: 2, controllerCel: binding, flip: true }
+      ] },
+      'walk-stop': { clip: 'sourceWalkStop', poses: [
+        { id: 'braking', cel: 1, controllerCel: binding }
+      ] }
+    } }
+  });
+  const draws = [];
+  const ctx = {
+    save() {}, restore() {}, translate() {},
+    scale(x) { draws.push(x); },
+    drawImage(_, x) { draws.push(x); }
+  };
+  const actor = { ch: sim.CH.findIndex(f => f.id === 'rex'), art };
+  const logical = cels.cel('idle', -1, 3, 4);
+  const guard = cels.sourcePose('guard', logical);
+  const stop = cels.sourcePose('walk-stop', logical);
+  assert.deepEqual(guard, logical);
+  assert.equal(art.drawing(guard).poseId, 'guard_reverse');
+  assert.equal(art.drawing(stop).poseId, 'braking');
+  assert.equal(art.drawing(logical).poseId, null);
+  for (const [pose, face] of [[guard, 1], [stop, -1], [logical, 1]]) {
+    art.draw(ctx, actor, { x: 100, y: 200, face, pose });
+  }
+  assert.deepEqual(draws, [-1, 30, 1, 40, -1, 0]);
+});
+
+test('isHitstopFreeze detects active hitstop, stop-to-zero release freezes and rejoin hints without extra scripts', () => {
+  const { cels } = runtime(['cels']);
+  const f = { st: 'atk', mv: 'jab', t: 4 };
+  const prev = { round: 1, prevStop: 1, state: 'atk', move: 'jab', tick: 4 };
+
+  assert.equal(cels.isHitstopFreeze({ stop: 3, sf: -1 }, f), true);
+  assert.equal(cels.isHitstopFreeze({ stop: 3, sf: 0 }, f), false);
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: -1 }, f), false);
+  assert.equal(cels.isHitstopFreeze(null, f), false);
+
+  // Stop 1 -> 0 unfreeze tick with unchanged round/state/move/tick
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: -1 }, f, prev), true);
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: -1 }, { ...f, t: 5 }, prev), false);
+  assert.equal(cels.isHitstopFreeze({ round: 2, stop: 0, sf: -1 }, f, prev), false);
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: 0 }, f, prev), false);
+
+  // Snapshot rejoin hint applies only during stop === 0 attacks
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: -1 }, f, null, { hitstopFreeze: true }), true);
+  assert.equal(cels.isHitstopFreeze({ round: 1, stop: 0, sf: -1 }, { ...f, st: 'hit' }, null, { hitstopFreeze: true }), false);
+});
+
+test('pre-indexed smear and stance metadata stay in sync across repeated ticks and meta swaps', () => {
+  // 1. WeakMap smear index in cels.js: handles whip second-half, flip, anchors, and meta replacement
+  const FFo5 = runtime(['sim', 'cels']);
+  const vipFrames = { density: 1, whip: [[0, 0, 10, 10, 5, 10], [10, 0, 10, 10, 5, 10], [20, 0, 10, 10, 5, 10]] };
+  const vipArt = FFo5.cels.register('vip', vipFrames, {
+    pose: () => FFo5.cels.cel('whip', 1, 2, 0),
+    advance(actor) { actor.pose = FFo5.cels.cel('whip', 1, 2, 0); actor.motion = {}; }
+  });
+  FFo5.vipMeta = {
+    moves: {
+      whip: {
+        clip: 'whip',
+        poses: [{ id: 'w_smear', cel: 2, flip: true, smear: true, anchors: { head: [10, 170], hip: [2, 90], butt: [-12, 95] } }],
+        timeline: [{ tick: 5, duration: 1, pose: 'w_smear', cel: 2, phase: 'smear' }]
+      }
+    }
+  };
+  const actor = { ch: 0 };
+  const fighter = { st: 'atk', mv: 'vip_sb', t: 43, x: 400, y: 612, f: 1 };
+  const state = { round: 1, frame: 10, stop: 0, sf: -1 };
+  vipArt.advance(actor, fighter, state);
+  assert.equal(actor.smear, true);
+  assert.equal(actor.pose.number, -2);
+  assert.deepEqual({ ...actor.head }, { x: 392, y: 442 });
+
+  // Swapping FF.vipMeta to a new object invalidates the old WeakMap entry immediately
+  FFo5.vipMeta = {
+    moves: {
+      whip: {
+        clip: 'whip',
+        poses: [{ id: 'w_smear2', cel: 3, flip: false, smear: true, anchors: { head: [14, 165] } }],
+        timeline: [{ tick: 5, duration: 1, pose: 'w_smear2', cel: 3, phase: 'smear' }]
+      }
+    }
+  };
+  vipArt.advance(actor, fighter, { ...state, frame: 11 });
+  assert.equal(actor.smear, true);
+  assert.equal(actor.pose.number, 3);
+  assert.deepEqual({ ...actor.head }, { x: 416, y: 447 });
+
+  // 2. stance.js syncMeta() precomputed tables update cleanly when FF.wizMeta reference changes
+  const FFs = runtime(['sim', 'cels', 'emissions', 'stance', 'wiz-frames', 'wiz', 'anim']);
+  const wizCh = FFs.sim.CH.findIndex(c => c.id === 'wiz');
+  const makeMeta = (smearTick, settleCel, brakeTickAt) => ({
+    guardAnchors: { rearX: -20, leadX: 22 },
+    moves: {
+      walk: {
+        clip: 'walk', strideLength: 64, cycleTicks: 16,
+        poses: [{ id: 'w1', cel: 1, dx: 0, lift: 0, footPlant: { planted: 'rear', anchorX: -20 } }],
+        timeline: [{ tick: 0, duration: 16, pose: 'w1', cel: 1, atDistance: 0, regDist: 0, phase: 'contact', footPlantTick: true, dust: true }]
+      },
+      'walk-stop': {
+        clip: 'stride', cycleTicks: 6,
+        poses: [
+          { id: 'catch', cel: 1, dx: 0, lift: 0 },
+          { id: 'settle', cel: settleCel, dx: 0, lift: 0 }
+        ],
+        timeline: [
+          { tick: brakeTickAt, duration: 2, pose: 'catch', cel: 1, phase: 'contact', brakeTick: true, dust: true },
+          { tick: 2, duration: 4, pose: 'settle', cel: settleCel, phase: 'recovery' }
+        ],
+        walkStop: [
+          { pose: 'catch', cel: 1, foot: 'both', rearX: -20, leadX: 24 },
+          { pose: 'settle', cel: settleCel, foot: 'both', rearX: -20, leadX: 22 }
+        ]
+      },
+      jab: {
+        clip: 'basics', cycleTicks: 15,
+        poses: [
+          { id: 'j_ant', cel: 1, smear: false },
+          { id: 'j_smear', cel: 3, smear: true },
+          { id: 'j_hit', cel: 4, smear: false }
+        ],
+        timeline: [
+          { tick: 0, duration: smearTick, pose: 'j_ant', cel: 1, phase: 'anticipation' },
+          { tick: smearTick, duration: 1, pose: 'j_smear', cel: 3, phase: 'smear' },
+          { tick: smearTick + 1, duration: 10, pose: 'j_hit', cel: 4, phase: 'recovery' }
+        ]
+      }
+    }
+  });
+  const brakeDustTick = () => {
+    const match = FFs.sim.newMatch(wizCh, 0, 1);
+    match.phase = 'fight';
+    match.f[0].x = 400;
+    const wizActor = FFs.anim.makeActor(wizCh);
+    for (let i = 0; i < 6; i++) {
+      FFs.sim.step(match, FFs.sim.B.R, 0);
+      FFs.anim.advance(wizActor, match.f[0], match);
+    }
+    for (let s = 1; s <= 5; s++) {
+      FFs.sim.step(match, 0, 0);
+      FFs.anim.advance(wizActor, match.f[0], match);
+      if (wizActor.dustCue?.kind === 'brake') return s;
+    }
+    return -1;
+  };
+
+  FFs.wizMeta = makeMeta(3, 3, 0);
+  const p1 = FFs.cels.get('wiz').pose({ st: 'atk', mv: 'jab', t: 3, f: 1 }, { stop: 0, sf: -1 });
+  assert.equal(p1.number, 3);
+  assert.equal(p1.smear, true);
+  // Hitstop skips precomputed isSmear entry onto non-smear recovery cel 4
+  const p1Stop = FFs.cels.get('wiz').pose({ st: 'atk', mv: 'jab', t: 3, f: 1 }, { stop: 2, sf: -1 });
+  assert.equal(p1Stop.number, 4);
+  assert.equal(p1Stop.smear, undefined);
+  // Walk-stop settle uses precomputed settleTarget cel 3 and brakeEntry tick 0 (stalled=2)
+  const s1 = FFs.cels.get('wiz').pose({ st: 'idle', t: 4, f: 1, mt: 0 }, { stop: 0, sf: -1 }, { travel: 10, stalled: 4 });
+  assert.equal(s1.clip, 'stride');
+  assert.equal(s1.number, 3);
+  assert.equal(brakeDustTick(), 2);
+
+  // Swap FF.wizMeta reference: smear moves to t=2, settleTarget changes to cel 5, brakeTick moves to 1 (stalled=3)
+  FFs.wizMeta = makeMeta(2, 5, 1);
+  const p2 = FFs.cels.get('wiz').pose({ st: 'atk', mv: 'jab', t: 2, f: 1 }, { stop: 0, sf: -1 });
+  assert.equal(p2.number, 3);
+  assert.equal(p2.smear, true);
+  const s2 = FFs.cels.get('wiz').pose({ st: 'idle', t: 4, f: 1, mt: 0 }, { stop: 0, sf: -1 }, { travel: 10, stalled: 4 });
+  assert.equal(s2.clip, 'stride');
+  assert.equal(s2.number, 5);
+  assert.equal(brakeDustTick(), 3);
+});
+
+test('stance.js does not double-apply baked pose.lift while honoring runtimeLift and keeping anchors aligned', () => {
+  const FFs = runtime(['sim', 'cels', 'emissions', 'stance', 'wiz-frames', 'wiz', 'anim']);
+  const wizCh = FFs.sim.CH.findIndex(c => c.id === 'wiz');
+  const wizArt = FFs.cels.get('wiz');
+  const GY = FFs.sim.GY;
+
+  FFs.wizMeta = {
+    guardAnchors: { rearX: -20, leadX: 22 },
+    moves: {
+      walk: {
+        clip: 'walk', strideLength: 64, cycleTicks: 16,
+        poses: [{ id: 'w1', cel: 1, dx: 0, lift: 0, footPlant: { planted: 'rear', anchorX: -20 } }],
+        timeline: [{ tick: 0, duration: 16, pose: 'w1', cel: 1, atDistance: 0, regDist: 0, phase: 'contact' }]
+      },
+      'walk-stop': {
+        clip: 'stride', cycleTicks: 6,
+        poses: [
+          { id: 'catch', cel: 1, dx: 0, lift: 14 },
+          { id: 'settle', cel: 2, dx: 0, lift: 9 }
+        ],
+        timeline: [
+          { tick: 0, duration: 2, pose: 'catch', cel: 1, phase: 'brake', brakeTick: true },
+          { tick: 2, duration: 4, pose: 'settle', cel: 2, phase: 'recovery' }
+        ],
+        walkStop: [
+          { pose: 'catch', cel: 1, foot: 'both', rearX: -20, leadX: 24 },
+          { pose: 'settle', cel: 2, foot: 'both', rearX: -20, leadX: 22 }
+        ]
+      },
+      jump: {
+        clip: 'jump', strideLength: 0, cycleTicks: 50,
+        poses: [
+          { id: 'jump_01', cel: 1, dx: 0, lift: 0, footPlant: { planted: 'both', anchorX: -20, anchorY: 0 }, anchors: { head: [10, 210], hip: [0, 110], butt: [-20, 106], vent: [-24, 106, -1, 0] } },
+          { id: 'jump_03', cel: 3, dx: 0, lift: 18, footPlant: { planted: 'none', anchorX: null, anchorY: null }, anchors: { head: [12, 240], hip: [0, 150], butt: [-20, 146], vent: [-24, 146, -1, 0] } },
+          { id: 'jump_04', cel: 4, dx: 0, lift: 32, footPlant: { planted: 'none', anchorX: null, anchorY: null }, anchors: { head: [15, 270], hip: [0, 160], butt: [-20, 156], vent: [-24, 156, -1, 0] } },
+          { id: 'jump_05', cel: 5, dx: 0, lift: 16, footPlant: { planted: 'none', anchorX: null, anchorY: null }, anchors: { head: [14, 250], hip: [0, 148], butt: [-20, 144], vent: [-24, 144, -1, 0] } }
+        ],
+        timeline: [
+          { tick: 0, duration: 2, pose: 'jump_01', cel: 1, phase: 'anticipation' },
+          { tick: 2, duration: 10, pose: 'jump_03', cel: 3, phase: 'follow_through' },
+          { tick: 12, duration: 20, pose: 'jump_04', cel: 4, phase: 'apex', runtimeLift: 7 },
+          { tick: 32, duration: 18, pose: 'jump_05', cel: 5, phase: 'follow_through' }
+        ]
+      }
+    }
+  };
+
+  // 1. Baked pose.lift without runtimeLift yields cel.lift === 0 and ground-relative anchors
+  const riseActor = FFs.anim.makeActor(wizCh);
+  const riseFighter = { ch: wizCh, st: 'jump', t: 4, x: 400, y: GY - 40, vy: -10, f: 1, mt: 0 };
+  wizArt.advance(riseActor, riseFighter, { round: 1, frame: 1, stop: 0, sf: -1 });
+  assert.equal(riseActor.pose.number, 3);
+  assert.equal(riseActor.pose.lift, 0);
+  assert.deepEqual({ ...riseActor.head }, { x: 412, y: (GY - 40) - 240 });
+  assert.deepEqual({ ...riseActor.hip }, { x: 400, y: (GY - 40) - 150 });
+  assert.deepEqual({ ...riseActor.butt }, { x: 376, y: (GY - 40) - 146 });
+
+  // 2. Explicit entry.runtimeLift is honored without adding cp.lift (32)
+  const apexActor = FFs.anim.makeActor(wizCh);
+  const apexFighter = { ch: wizCh, st: 'jump', t: 15, x: 400, y: GY - 80, vy: 0, f: 1, mt: 0 };
+  wizArt.advance(apexActor, apexFighter, { round: 1, frame: 2, stop: 0, sf: -1 });
+  assert.equal(apexActor.pose.number, 4);
+  assert.equal(apexActor.pose.lift, 7);
+  assert.deepEqual({ ...apexActor.head }, { x: 415, y: (GY - 80) - 7 - 270 });
+  assert.deepEqual({ ...apexActor.hip }, { x: 400, y: (GY - 80) - 7 - 160 });
+  assert.deepEqual({ ...apexActor.butt }, { x: 376, y: (GY - 80) - 7 - 156 });
+
+  // 3. stopAt catch and settle cels pass 0 lift even when pose.lift is set in metadata
+  const catchPose = wizArt.pose({ st: 'idle', t: 2, f: 1, mt: 0 }, { stop: 0, sf: -1 }, { travel: 10, stalled: 2 });
+  assert.equal(catchPose.lift, 0);
+  const settlePose = wizArt.pose({ st: 'idle', t: 4, f: 1, mt: 0 }, { stop: 0, sf: -1 }, { travel: 10, stalled: 4 });
+  assert.equal(settlePose.lift, 0);
+
+  // 4. Legacy pose with explicit cel lift (backdash tick 2 -> air cel 3, lift=18) retains lift on anchors
+  const bdActor = FFs.anim.makeActor(wizCh);
+  const bdFighter = { ch: wizCh, st: 'backdash', t: 2, x: 400, y: GY, vy: 0, f: 1, mt: 0 };
+  wizArt.advance(bdActor, bdFighter, { round: 1, frame: 3, stop: 0, sf: -1 });
+  assert.equal(bdActor.pose.clip, 'air');
+  assert.equal(bdActor.pose.number, 3);
+  assert.equal(bdActor.pose.lift, 18);
+  const airTop = FFs.wizFrames.air[2][5];
+  assert.equal(bdActor.hip.y, GY - 18 - airTop * 0.48);
+});
+
+test('stance.js jumpRoles.fall selects airborne post-apex poses over grounded landing recovery', () => {
+  const FFs = runtime(['sim', 'cels', 'emissions', 'stance', 'wiz-frames', 'wiz']);
+  const wizArt = FFs.cels.get('wiz');
+  const falling = { st: 'jump', t: 35, vy: 9, f: 1 };
+
+  // 1. Template-style jump_01..jump_07 without "fall" in pose id prefers airborne follow_through (jump_05)
+  FFs.wizMeta = {
+    moves: {
+      jump: {
+        clip: 'jump', cycleTicks: 51,
+        poses: [
+          { id: 'jump_01', cel: 1, footPlant: { planted: 'both' } },
+          { id: 'jump_03', cel: 3, footPlant: { planted: 'none' } },
+          { id: 'jump_04', cel: 4, footPlant: { planted: 'none' } },
+          { id: 'jump_05', cel: 5, footPlant: { planted: 'none' } },
+          { id: 'jump_06', cel: 6, footPlant: { planted: 'none' } },
+          { id: 'jump_07', cel: 7, footPlant: { planted: 'both' } }
+        ],
+        timeline: [
+          { tick: 0, duration: 2, pose: 'jump_01', cel: 1, phase: 'anticipation' },
+          { tick: 2, duration: 10, pose: 'jump_03', cel: 3, phase: 'follow_through' },
+          { tick: 12, duration: 20, pose: 'jump_04', cel: 4, phase: 'apex' },
+          { tick: 32, duration: 15, pose: 'jump_05', cel: 5, phase: 'follow_through' },
+          { tick: 47, duration: 2, pose: 'jump_06', cel: 6, phase: 'transition_snap' },
+          { tick: 49, duration: 2, pose: 'jump_07', cel: 7, phase: 'recovery' }
+        ]
+      }
+    }
+  };
+  assert.equal(wizArt.pose(falling, {}).number, 5);
+  assert.equal(wizArt.pose({ ...falling, vy: 14 }, {}).number, 5);
+
+  // 2. When no post-apex follow_through exists, prefers airborne transition_snap (jump_06) over grounded jump_07
+  FFs.wizMeta = {
+    moves: {
+      jump: {
+        clip: 'jump', cycleTicks: 51,
+        poses: [
+          { id: 'jump_01', cel: 1, footPlant: { planted: 'both' } },
+          { id: 'jump_04', cel: 4, footPlant: { planted: 'none' } },
+          { id: 'jump_06', cel: 6, footPlant: { planted: 'none' } },
+          { id: 'jump_07', cel: 7, footPlant: { planted: 'both' } }
+        ],
+        timeline: [
+          { tick: 0, duration: 2, pose: 'jump_01', cel: 1, phase: 'anticipation' },
+          { tick: 12, duration: 35, pose: 'jump_04', cel: 4, phase: 'apex' },
+          { tick: 47, duration: 2, pose: 'jump_06', cel: 6, phase: 'transition_snap' },
+          { tick: 49, duration: 2, pose: 'jump_07', cel: 7, phase: 'recovery' }
+        ]
+      }
+    }
+  };
+  assert.equal(wizArt.pose(falling, {}).number, 6);
+
+  // 3. When only grounded recovery exists after apex, falls back cleanly to recovery
+  FFs.wizMeta = {
+    moves: {
+      jump: {
+        clip: 'jump', cycleTicks: 51,
+        poses: [
+          { id: 'jump_01', cel: 1, footPlant: { planted: 'both' } },
+          { id: 'jump_04', cel: 4, footPlant: { planted: 'none' } },
+          { id: 'jump_07', cel: 7, footPlant: { planted: 'both' } }
+        ],
+        timeline: [
+          { tick: 0, duration: 2, pose: 'jump_01', cel: 1, phase: 'anticipation' },
+          { tick: 12, duration: 37, pose: 'jump_04', cel: 4, phase: 'apex' },
+          { tick: 49, duration: 2, pose: 'jump_07', cel: 7, phase: 'recovery' }
+        ]
+      }
+    }
+  };
+  assert.equal(wizArt.pose(falling, {}).number, 7);
+});
+
+test('decode falls back to Image when fetch(dataUrl) or blob decoding rejects under strict CSP', async () => {
+  const dataUrl = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+  // 1. fetch(dataUrl) rejects (e.g. connect-src CSP blocking data: URLs)
+  const imgSources = [];
+  const { cels } = runtime(['cels'], {
+    Uint8Array: {},
+    fetch: async () => { throw new TypeError('Refused to connect by CSP connect-src'); },
+    createImageBitmap: async source => {
+      imgSources.push(source.src);
+      return { close() {} };
+    },
+    Image: class {
+      set src(v) { this._src = v; this.onload(); }
+      get src() { return this._src; }
+    }
+  });
+  const art = cels.register('rex', { src: dataUrl }, {});
+  await art.load();
+  assert.equal(art.ready, true);
+  assert.deepEqual(imgSources, [dataUrl]);
+
+  // 2. fetch succeeds but createImageBitmap(blob) rejects -> still falls back to Image
+  const fallbackSources = [];
+  const fakeBlob = { kind: 'webp-blob' };
+  const second = runtime(['cels'], {
+    Uint8Array: {},
+    fetch: async () => ({ blob: async () => fakeBlob }),
+    createImageBitmap: async source => {
+      if (source === fakeBlob) throw new Error('blob decode unsupported');
+      fallbackSources.push(source.src);
+      return { close() {} };
+    },
+    Image: class {
+      set src(v) { this._src = v; this.onload(); }
+      get src() { return this._src; }
+    }
+  });
+  const secondArt = second.cels.register('rex', { src: dataUrl }, {});
+  await secondArt.load();
+  assert.equal(secondArt.ready, true);
+  assert.deepEqual(fallbackSources, [dataUrl]);
+});
+
+test('wrappedPose suppresses Orig-5 smear on the stop 1 -> 0 unfreeze tick to match wrappedAdvance', () => {
+  const FFo5 = runtime(['sim', 'cels']);
+  const frames = { density: 1, jab: [[0, 0, 10, 10, 5, 10], [10, 0, 10, 10, 5, 10]] };
+  const art = FFo5.cels.register('rex', frames, {
+    pose: () => FFo5.cels.cel('jab', 1),
+    advance(actor) {
+      actor.pose = FFo5.cels.cel('jab', 1);
+      if (!actor.motion) actor.motion = {};
+    }
+  });
+  FFo5.rexMeta = {
+    moves: {
+      jab: {
+        clip: 'jab',
+        poses: [{ id: 'j_smear', cel: 2, smear: true }],
+        timeline: [{ tick: 4, duration: 1, pose: 'j_smear', cel: 2, phase: 'smear' }]
+      }
+    }
+  };
+
+  const actor = { ch: 0 };
+  const fighter = { st: 'atk', mv: 'jab', t: 4, x: 400, y: 612, f: 1 };
+
+  // Hitstop tick (stop = 1): smear suppressed.
+  const stopState = { round: 1, frame: 10, stop: 1, sf: -1 };
+  art.advance(actor, fighter, stopState);
+  assert.equal(actor.pose.number, 1);
+  assert.equal(actor.smear, false);
+
+  // Stop 1 -> 0 unfreeze tick with unchanged round/state/move/tick:
+  // wrappedAdvance, wrappedActionHint, and wrappedPose must all stay unfrozen-suppressed.
+  const unfreezeState = { round: 1, frame: 11, stop: 0, sf: -1 };
+  art.advance(actor, fighter, unfreezeState);
+  assert.equal(actor.pose.number, 1);
+  assert.equal(actor.smear, false);
+  assert.equal(art.actionHint(actor.motion)?.hitstopFreeze, true);
+  assert.deepEqual(art.pose(fighter, unfreezeState, actor.motion), actor.pose);
+
+  // Explicit motion.hitstopFreeze also suppresses smear.
+  assert.equal(art.pose(fighter, unfreezeState, { hitstopFreeze: true }).number, 1);
+
+  // Next normal stop = 0 tick clears _o5HitstopFreeze and allows the smear cel.
+  const normalState = { round: 1, frame: 12, stop: 0, sf: -1 };
+  art.advance(actor, fighter, normalState);
+  assert.equal(actor.pose.number, 2);
+  assert.equal(actor.smear, true);
+  assert.deepEqual(art.pose(fighter, normalState, actor.motion), actor.pose);
+});

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "rex",
+  "archetype": "standard",
+  "scale": 1.44,
+  "density": 0.951,
+  "strideLength": 87,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "jump": [
+      7,
+      8
+    ]
+  }
+}

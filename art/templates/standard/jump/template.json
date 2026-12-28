@@ -1,0 +1,1087 @@
+{
+  "schemaVersion": 1,
+  "archetype": "standard",
+  "move": "jump",
+  "canvas": {
+    "width": 512,
+    "height": 512,
+    "rootX": 256,
+    "groundY": 448,
+    "pixelsPerUnit": 1,
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "GY": 612
+  },
+  "strideLength": 0,
+  "cycleTicks": 50,
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        128
+      ]
+    ],
+    "hit": []
+  },
+  "poses": [
+    {
+      "id": "jump_01",
+      "file": "jump_01.png",
+      "celNumber": 1,
+      "phase": "anticipation",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -64.6,
+        "anchorY": 0,
+        "rearX": -64.6,
+        "leadX": 64.6
+      },
+      "anchors": {
+        "head": [
+          22.5,
+          226
+        ],
+        "hip": [
+          0,
+          104
+        ],
+        "butt": [
+          -20.16,
+          100
+        ],
+        "vent": [
+          -24.16,
+          100,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          22.5,
+          248
+        ],
+        "head": [
+          22.5,
+          226
+        ],
+        "neck": [
+          17.5,
+          204
+        ],
+        "chest": [
+          14,
+          194
+        ],
+        "hip": [
+          0,
+          104
+        ],
+        "butt": [
+          -20.16,
+          100
+        ],
+        "leadShoulder": [
+          35.32,
+          192
+        ],
+        "leadElbow": [
+          1.72,
+          157.73
+        ],
+        "leadWrist": [
+          38,
+          186
+        ],
+        "leadHand": [
+          45.89,
+          192.15
+        ],
+        "rearShoulder": [
+          -7.32,
+          196
+        ],
+        "rearElbow": [
+          22.49,
+          158.38
+        ],
+        "rearWrist": [
+          -20,
+          176
+        ],
+        "rearHand": [
+          -12,
+          178
+        ],
+        "leadHip": [
+          15.68,
+          102
+        ],
+        "leadKnee": [
+          91.97,
+          85.76
+        ],
+        "leadAnkle": [
+          57.56,
+          18
+        ],
+        "leadHeel": [
+          48.6,
+          0
+        ],
+        "leadToe": [
+          80.6,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          106
+        ],
+        "rearKnee": [
+          3.64,
+          30.43
+        ],
+        "rearAnkle": [
+          -71.64,
+          20
+        ],
+        "rearHeel": [
+          -80.6,
+          2
+        ],
+        "rearToe": [
+          -48.6,
+          2
+        ]
+      },
+      "expectedHeightRatio": 0.902,
+      "centerOffsetX": 5.69
+    },
+    {
+      "id": "jump_02",
+      "file": "jump_02.png",
+      "celNumber": 2,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 8,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "none",
+        "anchorX": null,
+        "anchorY": null,
+        "rearX": null,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          10,
+          264
+        ],
+        "hip": [
+          0,
+          142
+        ],
+        "butt": [
+          -20.16,
+          138
+        ],
+        "vent": [
+          -24.16,
+          138,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          10,
+          286
+        ],
+        "head": [
+          10,
+          264
+        ],
+        "neck": [
+          5,
+          242
+        ],
+        "chest": [
+          4,
+          232
+        ],
+        "hip": [
+          0,
+          142
+        ],
+        "butt": [
+          -20.16,
+          138
+        ],
+        "leadShoulder": [
+          25.32,
+          230
+        ],
+        "leadElbow": [
+          72.86,
+          223.39
+        ],
+        "leadWrist": [
+          34,
+          248
+        ],
+        "leadHand": [
+          25.55,
+          253.35
+        ],
+        "rearShoulder": [
+          -17.32,
+          234
+        ],
+        "rearElbow": [
+          -65,
+          228.45
+        ],
+        "rearWrist": [
+          -20,
+          238
+        ],
+        "rearHand": [
+          -12,
+          240
+        ],
+        "leadHip": [
+          15.68,
+          140
+        ],
+        "leadKnee": [
+          75.76,
+          90.26
+        ],
+        "leadAnkle": [
+          26.96,
+          32
+        ],
+        "leadHeel": [
+          18,
+          14
+        ],
+        "leadToe": [
+          50,
+          14
+        ],
+        "rearHip": [
+          -15.68,
+          144
+        ],
+        "rearKnee": [
+          16.67,
+          73.02
+        ],
+        "rearAnkle": [
+          -43.04,
+          26
+        ],
+        "rearHeel": [
+          -52,
+          8
+        ],
+        "rearToe": [
+          -20,
+          8
+        ]
+      },
+      "expectedHeightRatio": 1.007,
+      "centerOffsetX": 5.38
+    },
+    {
+      "id": "jump_03",
+      "file": "jump_03.png",
+      "celNumber": 3,
+      "phase": "follow_through",
+      "smear": false,
+      "lift": 18,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "none",
+        "anchorX": null,
+        "anchorY": null,
+        "rearX": null,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          15,
+          264
+        ],
+        "hip": [
+          0,
+          142
+        ],
+        "butt": [
+          -20.16,
+          138
+        ],
+        "vent": [
+          -24.16,
+          138,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          15,
+          286
+        ],
+        "head": [
+          15,
+          264
+        ],
+        "neck": [
+          10,
+          242
+        ],
+        "chest": [
+          8,
+          232
+        ],
+        "hip": [
+          0,
+          142
+        ],
+        "butt": [
+          -20.16,
+          138
+        ],
+        "leadShoulder": [
+          29.32,
+          230
+        ],
+        "leadElbow": [
+          77.03,
+          224.71
+        ],
+        "leadWrist": [
+          40,
+          252
+        ],
+        "leadHand": [
+          31.95,
+          257.93
+        ],
+        "rearShoulder": [
+          -13.32,
+          234
+        ],
+        "rearElbow": [
+          -57.63,
+          215.54
+        ],
+        "rearWrist": [
+          -20,
+          242
+        ],
+        "rearHand": [
+          -12,
+          244
+        ],
+        "leadHip": [
+          15.68,
+          140
+        ],
+        "leadKnee": [
+          90.03,
+          116.41
+        ],
+        "leadAnkle": [
+          36.96,
+          62
+        ],
+        "leadHeel": [
+          28,
+          44
+        ],
+        "leadToe": [
+          60,
+          44
+        ],
+        "rearHip": [
+          -15.68,
+          144
+        ],
+        "rearKnee": [
+          20.48,
+          74.89
+        ],
+        "rearAnkle": [
+          -47.04,
+          40
+        ],
+        "rearHeel": [
+          -56,
+          22
+        ],
+        "rearToe": [
+          -24,
+          22
+        ]
+      },
+      "expectedHeightRatio": 0.958,
+      "centerOffsetX": 16.2
+    },
+    {
+      "id": "jump_04",
+      "file": "jump_04.png",
+      "celNumber": 4,
+      "phase": "apex",
+      "smear": false,
+      "lift": 32,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "none",
+        "anchorX": null,
+        "anchorY": null,
+        "rearX": null,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          17.5,
+          270
+        ],
+        "hip": [
+          0,
+          148
+        ],
+        "butt": [
+          -20.16,
+          144
+        ],
+        "vent": [
+          -24.16,
+          144,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          17.5,
+          292
+        ],
+        "head": [
+          17.5,
+          270
+        ],
+        "neck": [
+          12.5,
+          248
+        ],
+        "chest": [
+          10,
+          238
+        ],
+        "hip": [
+          0,
+          148
+        ],
+        "butt": [
+          -20.16,
+          144
+        ],
+        "leadShoulder": [
+          31.32,
+          236
+        ],
+        "leadElbow": [
+          76.37,
+          219.42
+        ],
+        "leadWrist": [
+          42,
+          250
+        ],
+        "leadHand": [
+          34.53,
+          256.65
+        ],
+        "rearShoulder": [
+          -11.32,
+          240
+        ],
+        "rearElbow": [
+          -26.49,
+          194.46
+        ],
+        "rearWrist": [
+          -20,
+          240
+        ],
+        "rearHand": [
+          -12,
+          242
+        ],
+        "leadHip": [
+          15.68,
+          146
+        ],
+        "leadKnee": [
+          92.42,
+          132.02
+        ],
+        "leadAnkle": [
+          38.96,
+          78
+        ],
+        "leadHeel": [
+          30,
+          60
+        ],
+        "leadToe": [
+          62,
+          60
+        ],
+        "rearHip": [
+          -15.68,
+          150
+        ],
+        "rearKnee": [
+          28.38,
+          85.64
+        ],
+        "rearAnkle": [
+          -45.04,
+          66
+        ],
+        "rearHeel": [
+          -54,
+          48
+        ],
+        "rearToe": [
+          -22,
+          48
+        ]
+      },
+      "expectedHeightRatio": 0.888,
+      "centerOffsetX": 19.21
+    },
+    {
+      "id": "jump_05",
+      "file": "jump_05.png",
+      "celNumber": 5,
+      "phase": "follow_through",
+      "smear": false,
+      "lift": 16,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "none",
+        "anchorX": null,
+        "anchorY": null,
+        "rearX": null,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          12.5,
+          260
+        ],
+        "hip": [
+          0,
+          138
+        ],
+        "butt": [
+          -20.16,
+          134
+        ],
+        "vent": [
+          -24.16,
+          134,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          12.5,
+          282
+        ],
+        "head": [
+          12.5,
+          260
+        ],
+        "neck": [
+          7.5,
+          238
+        ],
+        "chest": [
+          6,
+          228
+        ],
+        "hip": [
+          0,
+          138
+        ],
+        "butt": [
+          -20.16,
+          134
+        ],
+        "leadShoulder": [
+          27.32,
+          226
+        ],
+        "leadElbow": [
+          46.68,
+          182.08
+        ],
+        "leadWrist": [
+          44,
+          228
+        ],
+        "leadHand": [
+          43.42,
+          237.98
+        ],
+        "rearShoulder": [
+          -15.32,
+          230
+        ],
+        "rearElbow": [
+          22.54,
+          200.49
+        ],
+        "rearWrist": [
+          -20,
+          218
+        ],
+        "rearHand": [
+          -12,
+          220
+        ],
+        "leadHip": [
+          15.68,
+          136
+        ],
+        "leadKnee": [
+          87.02,
+          104.45
+        ],
+        "leadAnkle": [
+          40.96,
+          44
+        ],
+        "leadHeel": [
+          32,
+          26
+        ],
+        "leadToe": [
+          64,
+          26
+        ],
+        "rearHip": [
+          -15.68,
+          140
+        ],
+        "rearKnee": [
+          14.72,
+          68.17
+        ],
+        "rearAnkle": [
+          -55.04,
+          38
+        ],
+        "rearHeel": [
+          -64,
+          20
+        ],
+        "rearToe": [
+          -32,
+          20
+        ]
+      },
+      "expectedHeightRatio": 0.951,
+      "centerOffsetX": 11.51
+    },
+    {
+      "id": "jump_06",
+      "file": "jump_06.png",
+      "celNumber": 6,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 4,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "none",
+        "anchorX": null,
+        "anchorY": null,
+        "rearX": null,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          15,
+          254
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -20.16,
+          128
+        ],
+        "vent": [
+          -24.16,
+          128,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          15,
+          276
+        ],
+        "head": [
+          15,
+          254
+        ],
+        "neck": [
+          10,
+          232
+        ],
+        "chest": [
+          8,
+          222
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -20.16,
+          128
+        ],
+        "leadShoulder": [
+          29.32,
+          220
+        ],
+        "leadElbow": [
+          8.04,
+          176.98
+        ],
+        "leadWrist": [
+          42,
+          208
+        ],
+        "leadHand": [
+          49.38,
+          214.74
+        ],
+        "rearShoulder": [
+          -13.32,
+          224
+        ],
+        "rearElbow": [
+          25.97,
+          196.43
+        ],
+        "rearWrist": [
+          -20,
+          198
+        ],
+        "rearHand": [
+          -12,
+          200
+        ],
+        "leadHip": [
+          15.68,
+          130
+        ],
+        "leadKnee": [
+          85,
+          94.23
+        ],
+        "leadAnkle": [
+          61.36,
+          22
+        ],
+        "leadHeel": [
+          52.4,
+          4
+        ],
+        "leadToe": [
+          84.4,
+          4
+        ],
+        "rearHip": [
+          -15.68,
+          134
+        ],
+        "rearKnee": [
+          -6.75,
+          56.51
+        ],
+        "rearAnkle": [
+          -75.44,
+          24
+        ],
+        "rearHeel": [
+          -84.4,
+          6
+        ],
+        "rearToe": [
+          -52.4,
+          6
+        ]
+      },
+      "expectedHeightRatio": 0.986,
+      "centerOffsetX": 0.3
+    },
+    {
+      "id": "jump_07",
+      "file": "jump_07.png",
+      "celNumber": 7,
+      "phase": "recovery",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -69.92,
+        "anchorY": 0,
+        "rearX": -69.92,
+        "leadX": 69.92
+      },
+      "anchors": {
+        "head": [
+          20,
+          230
+        ],
+        "hip": [
+          0,
+          108
+        ],
+        "butt": [
+          -20.16,
+          104
+        ],
+        "vent": [
+          -24.16,
+          104,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          20,
+          252
+        ],
+        "head": [
+          20,
+          230
+        ],
+        "neck": [
+          15,
+          208
+        ],
+        "chest": [
+          12,
+          198
+        ],
+        "hip": [
+          0,
+          108
+        ],
+        "butt": [
+          -20.16,
+          104
+        ],
+        "leadShoulder": [
+          33.32,
+          196
+        ],
+        "leadElbow": [
+          23.76,
+          148.96
+        ],
+        "leadWrist": [
+          40,
+          192
+        ],
+        "leadHand": [
+          43.53,
+          201.36
+        ],
+        "rearShoulder": [
+          -9.32,
+          200
+        ],
+        "rearElbow": [
+          22.27,
+          163.86
+        ],
+        "rearWrist": [
+          -20,
+          182
+        ],
+        "rearHand": [
+          -12,
+          184
+        ],
+        "leadHip": [
+          15.68,
+          106
+        ],
+        "leadKnee": [
+          91.65,
+          88.34
+        ],
+        "leadAnkle": [
+          62.88,
+          18
+        ],
+        "leadHeel": [
+          53.92,
+          0
+        ],
+        "leadToe": [
+          85.92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          110
+        ],
+        "rearKnee": [
+          -2.11,
+          33.19
+        ],
+        "rearAnkle": [
+          -76.96,
+          20
+        ],
+        "rearHeel": [
+          -85.92,
+          2
+        ],
+        "rearToe": [
+          -53.92,
+          2
+        ]
+      },
+      "expectedHeightRatio": 0.916,
+      "centerOffsetX": 2.87
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 1,
+      "pose": "jump_01",
+      "phase": "anticipation",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "squashStretch": {
+        "sx": 0.93,
+        "sy": 1.07
+      }
+    },
+    {
+      "tick": 1,
+      "duration": 1,
+      "pose": "jump_02",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": true,
+      "squashStretch": {
+        "sx": 0.93,
+        "sy": 1.07
+      }
+    },
+    {
+      "tick": 2,
+      "duration": 10,
+      "pose": "jump_03",
+      "phase": "follow_through",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 12,
+      "duration": 19,
+      "pose": "jump_04",
+      "phase": "apex",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 31,
+      "duration": 15,
+      "pose": "jump_05",
+      "phase": "follow_through",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 46,
+      "duration": 2,
+      "pose": "jump_06",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 48,
+      "duration": 2,
+      "pose": "jump_07",
+      "phase": "recovery",
+      "footPlantTick": true,
+      "brakeTick": false,
+      "dust": true,
+      "squashStretch": {
+        "sx": 1.07,
+        "sy": 0.93
+      }
+    }
+  ]
+}

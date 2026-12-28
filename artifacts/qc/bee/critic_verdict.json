@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "bee",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "cd9b7e74d0deeb5bdea08a1a22d03d5c723608a10821b65a711acfd0795d100b",
+  "notes": "Reviewed the current Bee/Viper 1x and 0.25x pairs for walk_fwd, walk_back, walk_stop, jab, kick, and specials directly, then inspected current strips and key onion skins. Also reviewed the refreshed guard and jump pairs. The q88 WebP re-encode retains clean alpha edges, line detail, costume color, and readable silhouettes at player size. The guard_04 pose remains sharp across the one-tick transition and seven-tick hold, with both soles planted and no softness pulse. In the specials sequence, the actor-only matte keeps actor placement coherent while the fire, drive, and bee effects remain visibly distinct. Current pose telemetry passes all reported assertions with no flags for walk_fwd, walk_back, walk_stop, jab, and kick. Guard, jump, and specials have no pose-telemetry entries and were assessed visually. For jab, dense 1x and slow samples at ticks 8–11 confirm both facings show chambered jab_03, an elongated jab_04_smear with a forward-directed gold streak, further reach into a solid jab_05 contact, and a brief held contact. The progression from approximately 81 to 92 to 119 reads as increasing forward acceleration and a separate contact at player size. B remains more successful than the earlier reviewed A sequence because the contact advances after the smear while preserving a clear smear silhouette and crisp fist. The rear-boot transfer at walk_fwd and walk_back ticks 8–10 remains continuous in both directions. The step shows alternating grounded support, lift and acceptance of the lead foot, double support, rear-foot gathering, and retreat opening under the game's fighting-step definition. Walk-stop settles into guard. Kick preparation, contact, and recovery are readable and grounded. The special move maintains its custom poses and effects. Bee's crown, wings, honeycomb skirt, limb volume, and boot design remain consistent. No visible defects remain in the reviewed scope."
+}

@@ -1,0 +1,291 @@
+{
+  "schemaVersion": 1,
+  "fighter": "mag",
+  "archetype": "heavy",
+  "move": "walk-stop",
+  "format": "png-frames",
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "clip": "walkStop",
+  "pixelsPerUnit": 1,
+  "strideLength": 37,
+  "cycleTicks": 6,
+  "poses": [
+    {
+      "id": "walk_stop_01",
+      "file": "001.png",
+      "celNumber": 1,
+      "width": 229,
+      "height": 283,
+      "pivot": {
+        "x": 112,
+        "y": 279
+      },
+      "visibleHeight": 275,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "rear",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 79
+      },
+      "anchors": {
+        "head": [
+          11.522,
+          221.118
+        ],
+        "hip": [
+          5.813,
+          125.938
+        ],
+        "butt": [
+          -20.692,
+          122.063
+        ],
+        "vent": [
+          -24.567,
+          122.063,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "walk_stop_02",
+      "file": "002.png",
+      "celNumber": 2,
+      "width": 254,
+      "height": 278,
+      "pivot": {
+        "x": 112,
+        "y": 274
+      },
+      "visibleHeight": 270,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "rear",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 105
+      },
+      "anchors": {
+        "head": [
+          10.797,
+          216.016
+        ],
+        "hip": [
+          12.594,
+          122.063
+        ],
+        "butt": [
+          -13.911,
+          118.188
+        ],
+        "vent": [
+          -17.786,
+          118.188,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "walk_stop_03",
+      "file": "003.png",
+      "celNumber": 3,
+      "width": 203,
+      "height": 280,
+      "pivot": {
+        "x": 69,
+        "y": 276
+      },
+      "visibleHeight": 272,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 82,
+        "anchorY": 0,
+        "rearX": -44,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          41.832,
+          218.314
+        ],
+        "hip": [
+          -12.594,
+          124
+        ],
+        "butt": [
+          -39.099,
+          120.125
+        ],
+        "vent": [
+          -42.974,
+          120.125,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "walk_stop_04",
+      "file": "004.png",
+      "celNumber": 4,
+      "width": 218,
+      "height": 285,
+      "pivot": {
+        "x": 95.5,
+        "y": 281
+      },
+      "visibleHeight": 277,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 82,
+        "anchorY": 0,
+        "rearX": -67.5,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          27.238,
+          222.308
+        ],
+        "hip": [
+          -5.812,
+          127.875
+        ],
+        "butt": [
+          -32.318,
+          124
+        ],
+        "vent": [
+          -36.192,
+          124,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "walk_stop_05",
+      "file": "005.png",
+      "celNumber": 5,
+      "width": 235,
+      "height": 287,
+      "pivot": {
+        "x": 115,
+        "y": 283
+      },
+      "visibleHeight": 279,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 81
+      },
+      "anchors": {
+        "head": [
+          -5.523,
+          223.354
+        ],
+        "hip": [
+          0,
+          129.813
+        ],
+        "butt": [
+          -26.505,
+          125.938
+        ],
+        "vent": [
+          -30.38,
+          125.938,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 1,
+      "pose": "walk_stop_01",
+      "phase": "brake",
+      "footPlantTick": false,
+      "brakeTick": true,
+      "dust": true
+    },
+    {
+      "tick": 1,
+      "duration": 1,
+      "pose": "walk_stop_02",
+      "phase": "brake",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 2,
+      "duration": 1,
+      "pose": "walk_stop_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 3,
+      "duration": 1,
+      "pose": "walk_stop_04",
+      "phase": "follow_through",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 4,
+      "duration": 2,
+      "pose": "walk_stop_05",
+      "phase": "recovery",
+      "footPlantTick": true,
+      "brakeTick": false,
+      "dust": false
+    }
+  ],
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": []
+  }
+}

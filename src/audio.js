@@ -29,7 +29,7 @@
     // them in the moment right after an unlock gesture.
     return ctx.state === 'running' || (performance.now() - lastUnlock < 400);
   }
-  const now = () => ctx.currentTime + 0.003;
+  const now = () => ctx.currentTime + 0.02;
 
   // ---------------------------------------------------------------- graph
   function build() {

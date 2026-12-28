@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "pin",
+  "archetype": "agile",
+  "scale": 1.4,
+  "density": 0.9,
+  "pixelsPerUnit": 1,
+  "strideLength": 40,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "guard": [
+      8,
+      9
+    ]
+  }
+}

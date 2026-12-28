@@ -1,17 +1,17 @@
 // Sir Gaston's fencing steps, empty-handed flourishes and rear-mounted blades.
 (function () {
   const { sim, gasFrames: frames } = FF;
-  const { cel, sheet, sequence, validTick } = FF.cels;
+  const { cel, sourcePose, sheet, sequence, validTick } = FF.cels;
 
   const breath = sheet('idle', [[0,1],[9,2],[15,3],[21,4],[31,5],[37,6]]);
   const flutter = sheet('poise', [[39,1],[42,2],[46,1],[50,3]]);
-  const jab = sheet('jab', [[1,2],[3,3],[4,4],[8,5],[10,6],[12,1]]);
+  const jab = sheet('jab', [[1,2],[2,3],[4,4],[8,5],[10,6],[12,1]]);
   const cross = sequence([
     [1,'crossBridge',1],[2,'cross',2],[3,'cross',3],[4,'crossBridge',2],[5,'crossBridge',3],
     [6,'cross',4],[11,'crossBridge',4],[13,'crossBridge',5],[15,'cross',5],
     [17,'crossBridge',6],[19,'cross',6]
   ]);
-  const kick = sheet('kick', [[1,1],[3,2],[5,3],[7,4],[15,5],[18,2],[20,6]]);
+  const kick = sheet('kick', [[1,1],[3,2],[5,3],[6,4],[15,5],[18,2],[20,6]]);
   const turn = sheet('turn', [[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]]);
   const crescent = sheet('crescent', [[6,1],[8,2],[9,3],[15,4],[19,5],[24,6],[28,1]]);
   const dash = sheet('dash', [[0,1],[2,2],[4,3],[7,4,0,-8],[10,5],[13,6]]);
@@ -126,7 +126,7 @@
     const options = rear ? rearStops : frontStops;
     const [span, clip, key] = options.reduce((best, p) =>
       Math.abs(p[0] - gap) < Math.abs(best[0] - gap) ? p : best);
-    return cel(clip, key, (span - gap) * (rear ? .5 : -.5));
+    return sourcePose('walk-stop', cel(clip, key, (span - gap) * (rear ? .5 : -.5)));
   }
 
   function arrival(f, m) {
@@ -200,7 +200,7 @@
     const t = f.t;
     switch (f.st) {
       case 'atk': return attack(f, state, motion);
-      case 'jump': return airborne(t);
+      case 'jump': return sourcePose('jump', airborne(t));
       case 'dash': return dash(t);
       case 'backdash': return backdash(t);
       case 'block': return f.cr ? cover(t) : parry(t);
@@ -222,10 +222,10 @@
         if (state.phase === 'intro' && state.pt < 71) return greet(state.pt);
         if (motion.arrival) return motion.arrival;
         if (motion.stop && motion.blocked + (f.st === 'idle' ? t : 0) < 4) return motion.stop;
-        if (f.st === 'walk' && !motion.blocked) return walk(motion.travel ?? FF.cels.walkDistance(f));
+        if (f.st === 'walk' && !motion.blocked) return sourcePose('walk', walk(motion.travel ?? FF.cels.walkDistance(f)));
         break;
     }
-    return guard(f.t + (motion.blue ? 24 : 0));
+    return sourcePose('guard', guard(f.t + (motion.blue ? 24 : 0)));
   }
 
   function footworkHint(m) {

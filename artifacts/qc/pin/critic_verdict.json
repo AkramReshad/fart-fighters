@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "pin",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "35de32dd526781f560b80b3f2b1a14e0c056298beb6eb7c6a210200f80a244a6",
+  "notes": "Reviewed current 1x and 0.25x samples for forward and retreat footwork, walk-stop, guard, jab, kick, jump, and specials. Dense special checks covered the green jet at capture tick 64, Buckaroo through the jump handoff at ticks 115–122, and the later projectile sequence around tick 281. The green plume is a distinct intended effect at Pinto’s vent. Its composite edges stay separate from the costume. Buckaroo rises progressively into jump:4, and the regular jump settles through its landing pose into guard. Pre-encode comparisons show no perceptible loss of silhouette detail or timing. All 17 atlases retain their prior dimensions and alpha channel. Pinto’s 2520×2990 atlas has matching decoded alpha counts and 0.9892 SSIM versus its pre-encode atlas. Stage-space telemetry remains positive for all five analyzed moves, with current clip and sidecar hashes matching and no flags."
+}

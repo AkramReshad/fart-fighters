@@ -27,7 +27,8 @@ function motionSampler({ sim, anim }) {
 
   function silhouette(actor, face) {
     const p = actor.pose;
-    const key = [actor.ch, face, actor.blue, p.clip, p.number].join('/');
+    const drawing = actor.art.drawing(p);
+    const key = [actor.ch, face, actor.blue, drawing.clip, drawing.number].join('/');
     if (cache.has(key)) return cache.get(key);
     ctx.clearRect(0, 0, width, height);
     anim.drawActor(ctx, actor, { x: cx - face * p.dx, y: floor + p.lift, face, pose: p });
@@ -173,9 +174,21 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
     const keys = rows.filter(r => r.move === move);
     if (keys.length !== duration || rows.at(-1).state !== 'idle')
       throw Error(label + ' expected ' + duration + ' ticks then guard, saw ' + keys.length + ' then ' + rows.at(-1).state);
-    const guard = rows[5], drive = keys[first - 1], hitPose = keys[first], fold = keys[last + 1];
+    const guard = rows[5], hitPose = keys[first], fold = keys[last + 1];
+    const swing = keys[first - 1];
+    const smear = swing.pose.smear ? swing : null;
+    const setup = keys.slice(0, first).filter(row => row !== smear);
+    const drive = setup.at(-1);
+    for (const row of keys) {
+      check(!row.pose.smear || row === smear, swing, row, 'smear outside the single pre-contact tick');
+    }
+    // The smear can overshoot the sharp contact. Check early extension on every
+    // solid setup drawing, and judge recoil against the last bent-limb pose.
+    for (const row of setup) {
+      const extension = hitPose.edge - row.edge;
+      check(extension >= reach * .1, row, hitPose, 'only ' + extension.toFixed(1) + ' units of extension on contact');
+    }
     const delta = hitPose.edge - drive.edge;
-    check(delta >= reach * .1, drive, hitPose, 'only ' + delta.toFixed(1) + ' units of extension on contact');
     check(fold.edge < hitPose.edge - 5, keys[last], fold, 'stuck in extension after the active window');
     if (jab) {
       check(fold.edge >= drive.edge - reach * .16 && outlineChange(fold, guard) > .02,

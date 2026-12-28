@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "sku",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "1b105fb9c47d8c66dd0ad00cd9b1677da84ac13d97fb9e0e669bfb98828885fd",
+  "notes": "Reviewed the current 1x and 0.25x captures for walk_fwd, walk_back, walk_stop, jab, kick and specials, with focused sampling around jab and kick contact, drive and ambush travel, wide poses and facing changes. Compared representative current frames against the pre-encode packets. The new encoding preserves Smudge's full tail and fur silhouette through the wide walk, kick, drive and ambush poses. Pale tail fur, shoulder fur and muzzle tuft remain clean against the dark field without visible holes, edge halos or matte chatter. Drive and ambush sprites remain fully in-panel in both speeds. Current video labels and capture sidecars identify VIP as the reference. Strips and onions show alternating support, readable attack key poses and coherent recovery, while the current telemetry passes all recorded pose and visual assertions. Specials is not included in pose telemetry and has no per-frame PNG source sequence, so its assembled cels and effects were judged directly from both speeds, strip and onions. No defects remain at this encoding quality."
+}

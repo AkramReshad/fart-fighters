@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "mag",
+  "reference": "rex",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "9505bfc1ff74c0ae13b5ab011b47358521ad722f55437785ee9911bee729d1f6",
+  "notes": "Prior approval carries forward for unchanged Magmo actions. The revised Rex jab comparison has a clean right-panel hook backdrop with clear contact and recovery. The current specials footage preserves Magmo's identity and volume through the airborne-to-ground stomp. The actor-only matte keeps the wide ground wave and rear-facing fire plume legible behind the fighter. Current stage-space telemetry passes with no flags. No new player-visible defects found."
+}

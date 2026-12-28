@@ -1,0 +1,1232 @@
+{
+  "schemaVersion": 1,
+  "archetype": "heavy",
+  "move": "walk",
+  "canvas": {
+    "width": 512,
+    "height": 512,
+    "rootX": 256,
+    "groundY": 448,
+    "pixelsPerUnit": 1,
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "GY": 612
+  },
+  "strideLength": 72,
+  "cycleTicks": 20,
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": []
+  },
+  "poses": [
+    {
+      "id": "walk_01",
+      "file": "walk_01.png",
+      "celNumber": 1,
+      "phase": "contact",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          17.25,
+          262.6
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -27.36,
+          128
+        ],
+        "vent": [
+          -31.36,
+          128,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          17.25,
+          285.6
+        ],
+        "head": [
+          17.25,
+          262.6
+        ],
+        "neck": [
+          11.25,
+          240
+        ],
+        "chest": [
+          9,
+          230
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -27.36,
+          128
+        ],
+        "leadShoulder": [
+          38.12,
+          228
+        ],
+        "leadElbow": [
+          9.63,
+          184.5
+        ],
+        "leadWrist": [
+          50,
+          214
+        ],
+        "leadHand": [
+          58.07,
+          219.9
+        ],
+        "rearShoulder": [
+          -20.12,
+          232
+        ],
+        "rearElbow": [
+          29.08,
+          215.17
+        ],
+        "rearWrist": [
+          -20.4,
+          208
+        ],
+        "rearHand": [
+          -12.4,
+          210
+        ],
+        "leadHip": [
+          21.28,
+          130
+        ],
+        "leadKnee": [
+          89.57,
+          92.31
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -21.28,
+          134
+        ],
+        "rearKnee": [
+          -31.23,
+          56.64
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.992,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "walk_02",
+      "file": "walk_02.png",
+      "celNumber": 2,
+      "phase": "anticipation",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "rear",
+        "anchorX": -100.8,
+        "anchorY": 0,
+        "rearX": -100.8,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          13.25,
+          259
+        ],
+        "hip": [
+          -4,
+          129
+        ],
+        "butt": [
+          -31.36,
+          125
+        ],
+        "vent": [
+          -35.36,
+          125,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          13.25,
+          282
+        ],
+        "head": [
+          13.25,
+          259
+        ],
+        "neck": [
+          7.25,
+          237
+        ],
+        "chest": [
+          5,
+          227
+        ],
+        "hip": [
+          -4,
+          129
+        ],
+        "butt": [
+          -31.36,
+          125
+        ],
+        "leadShoulder": [
+          34.12,
+          225
+        ],
+        "leadElbow": [
+          26.62,
+          173.54
+        ],
+        "leadWrist": [
+          56,
+          214
+        ],
+        "leadHand": [
+          61.88,
+          222.09
+        ],
+        "rearShoulder": [
+          -24.12,
+          229
+        ],
+        "rearElbow": [
+          24.7,
+          211.1
+        ],
+        "rearWrist": [
+          -25.2,
+          208
+        ],
+        "rearHand": [
+          -17.2,
+          210
+        ],
+        "leadHip": [
+          17.28,
+          127
+        ],
+        "leadKnee": [
+          92.83,
+          107.61
+        ],
+        "leadAnkle": [
+          79.99,
+          32.7
+        ],
+        "leadHeel": [
+          69.35,
+          10
+        ],
+        "leadToe": [
+          106.17,
+          14.7
+        ],
+        "rearHip": [
+          -25.28,
+          131
+        ],
+        "rearKnee": [
+          -40.99,
+          54.6
+        ],
+        "rearAnkle": [
+          -109.16,
+          21
+        ],
+        "rearHeel": [
+          -119.8,
+          3
+        ],
+        "rearToe": [
+          -81.8,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.97,
+      "centerOffsetX": -6.81
+    },
+    {
+      "id": "walk_03",
+      "file": "walk_03.png",
+      "celNumber": 3,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "rear",
+        "anchorX": -111.6,
+        "anchorY": 0,
+        "rearX": -111.6,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          11.25,
+          260.2
+        ],
+        "hip": [
+          -6,
+          130
+        ],
+        "butt": [
+          -33.36,
+          126
+        ],
+        "vent": [
+          -37.36,
+          126,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          11.25,
+          283.2
+        ],
+        "head": [
+          11.25,
+          260.2
+        ],
+        "neck": [
+          5.25,
+          238
+        ],
+        "chest": [
+          3,
+          228
+        ],
+        "hip": [
+          -6,
+          130
+        ],
+        "butt": [
+          -33.36,
+          126
+        ],
+        "leadShoulder": [
+          32.12,
+          226
+        ],
+        "leadElbow": [
+          -11,
+          196.93
+        ],
+        "leadWrist": [
+          36,
+          214
+        ],
+        "leadHand": [
+          45.4,
+          217.41
+        ],
+        "rearShoulder": [
+          -26.12,
+          230
+        ],
+        "rearElbow": [
+          -54.22,
+          186.25
+        ],
+        "rearWrist": [
+          -9.2,
+          208
+        ],
+        "rearHand": [
+          -1.2,
+          210
+        ],
+        "leadHip": [
+          15.28,
+          128
+        ],
+        "leadKnee": [
+          93.07,
+          122.27
+        ],
+        "leadAnkle": [
+          92.5,
+          46.27
+        ],
+        "leadHeel": [
+          81.86,
+          26
+        ],
+        "leadToe": [
+          119.58,
+          28.27
+        ],
+        "rearHip": [
+          -27.28,
+          132
+        ],
+        "rearKnee": [
+          -53.98,
+          58.71
+        ],
+        "rearAnkle": [
+          -119.96,
+          21
+        ],
+        "rearHeel": [
+          -130.6,
+          3
+        ],
+        "rearToe": [
+          -92.6,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.974,
+      "centerOffsetX": -5.51
+    },
+    {
+      "id": "walk_04",
+      "file": "walk_04.png",
+      "celNumber": 4,
+      "phase": "apex",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "rear",
+        "anchorX": -115.2,
+        "anchorY": 0,
+        "rearX": -115.2,
+        "leadX": null
+      },
+      "anchors": {
+        "head": [
+          13.25,
+          273.64
+        ],
+        "hip": [
+          -4,
+          141.2
+        ],
+        "butt": [
+          -31.36,
+          137.2
+        ],
+        "vent": [
+          -35.36,
+          137.2,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          13.25,
+          296.64
+        ],
+        "head": [
+          13.25,
+          273.64
+        ],
+        "neck": [
+          7.25,
+          249.2
+        ],
+        "chest": [
+          5,
+          239.2
+        ],
+        "hip": [
+          -4,
+          141.2
+        ],
+        "butt": [
+          -31.36,
+          137.2
+        ],
+        "leadShoulder": [
+          34.12,
+          237.2
+        ],
+        "leadElbow": [
+          75.25,
+          205.39
+        ],
+        "leadWrist": [
+          26,
+          214
+        ],
+        "leadHand": [
+          16.15,
+          215.72
+        ],
+        "rearShoulder": [
+          -24.12,
+          241.2
+        ],
+        "rearElbow": [
+          -49.72,
+          195.94
+        ],
+        "rearWrist": [
+          -1.2,
+          208
+        ],
+        "rearHand": [
+          6.8,
+          210
+        ],
+        "leadHip": [
+          17.28,
+          139.2
+        ],
+        "leadKnee": [
+          91.28,
+          114.53
+        ],
+        "leadAnkle": [
+          102.75,
+          39.4
+        ],
+        "leadHeel": [
+          92.11,
+          21.4
+        ],
+        "leadToe": [
+          129.49,
+          18
+        ],
+        "rearHip": [
+          -25.28,
+          143.2
+        ],
+        "rearKnee": [
+          -69.18,
+          78.73
+        ],
+        "rearAnkle": [
+          -123.56,
+          21
+        ],
+        "rearHeel": [
+          -134.2,
+          3
+        ],
+        "rearToe": [
+          -96.2,
+          3
+        ]
+      },
+      "expectedHeightRatio": 1.019,
+      "centerOffsetX": -2.35
+    },
+    {
+      "id": "walk_05",
+      "file": "walk_05.png",
+      "celNumber": 5,
+      "phase": "contact",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 118,
+        "anchorY": 0,
+        "rearX": null,
+        "leadX": 118
+      },
+      "anchors": {
+        "head": [
+          35.25,
+          255.4
+        ],
+        "hip": [
+          18,
+          126
+        ],
+        "butt": [
+          -9.36,
+          122
+        ],
+        "vent": [
+          -13.36,
+          122,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          35.25,
+          278.4
+        ],
+        "head": [
+          35.25,
+          255.4
+        ],
+        "neck": [
+          29.25,
+          234
+        ],
+        "chest": [
+          27,
+          224
+        ],
+        "hip": [
+          18,
+          126
+        ],
+        "butt": [
+          -9.36,
+          122
+        ],
+        "leadShoulder": [
+          56.12,
+          222
+        ],
+        "leadElbow": [
+          48.71,
+          170.53
+        ],
+        "leadWrist": [
+          24,
+          214
+        ],
+        "leadHand": [
+          19.06,
+          222.69
+        ],
+        "rearShoulder": [
+          -2.12,
+          226
+        ],
+        "rearElbow": [
+          -49.48,
+          204.53
+        ],
+        "rearWrist": [
+          0.4,
+          208
+        ],
+        "rearHand": [
+          8.4,
+          210
+        ],
+        "leadHip": [
+          39.28,
+          124
+        ],
+        "leadKnee": [
+          111.27,
+          93.98
+        ],
+        "leadAnkle": [
+          109.64,
+          18
+        ],
+        "leadHeel": [
+          99,
+          0
+        ],
+        "leadToe": [
+          137,
+          0
+        ],
+        "rearHip": [
+          -3.28,
+          128
+        ],
+        "rearKnee": [
+          -40.57,
+          59.49
+        ],
+        "rearAnkle": [
+          -113.35,
+          37.61
+        ],
+        "rearHeel": [
+          -123.99,
+          19.61
+        ],
+        "rearToe": [
+          -87.69,
+          14
+        ]
+      },
+      "expectedHeightRatio": 0.968,
+      "centerOffsetX": 6.5
+    },
+    {
+      "id": "walk_06",
+      "file": "walk_06.png",
+      "celNumber": 6,
+      "phase": "anticipation",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 107.2,
+        "anchorY": 0,
+        "rearX": null,
+        "leadX": 107.2
+      },
+      "anchors": {
+        "head": [
+          29.25,
+          256.6
+        ],
+        "hip": [
+          12,
+          127
+        ],
+        "butt": [
+          -15.36,
+          123
+        ],
+        "vent": [
+          -19.36,
+          123,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          29.25,
+          279.6
+        ],
+        "head": [
+          29.25,
+          256.6
+        ],
+        "neck": [
+          23.25,
+          235
+        ],
+        "chest": [
+          21,
+          225
+        ],
+        "hip": [
+          12,
+          127
+        ],
+        "butt": [
+          -15.36,
+          123
+        ],
+        "leadShoulder": [
+          50.12,
+          223
+        ],
+        "leadElbow": [
+          61.54,
+          172.27
+        ],
+        "leadWrist": [
+          34,
+          214
+        ],
+        "leadHand": [
+          28.49,
+          222.35
+        ],
+        "rearShoulder": [
+          -8.12,
+          227
+        ],
+        "rearElbow": [
+          -57.52,
+          210.77
+        ],
+        "rearWrist": [
+          -7.6,
+          208
+        ],
+        "rearHand": [
+          0.4,
+          210
+        ],
+        "leadHip": [
+          33.28,
+          125
+        ],
+        "leadKnee": [
+          104.75,
+          93.77
+        ],
+        "leadAnkle": [
+          98.84,
+          18
+        ],
+        "leadHeel": [
+          88.2,
+          0
+        ],
+        "leadToe": [
+          126.2,
+          0
+        ],
+        "rearHip": [
+          -9.28,
+          129
+        ],
+        "rearKnee": [
+          -23.91,
+          52.38
+        ],
+        "rearAnkle": [
+          -99.42,
+          43.77
+        ],
+        "rearHeel": [
+          -110.06,
+          25.77
+        ],
+        "rearToe": [
+          -72.82,
+          22
+        ]
+      },
+      "expectedHeightRatio": 0.972,
+      "centerOffsetX": 8.07
+    },
+    {
+      "id": "walk_07",
+      "file": "walk_07.png",
+      "celNumber": 7,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 96.4,
+        "anchorY": 0,
+        "rearX": null,
+        "leadX": 96.4
+      },
+      "anchors": {
+        "head": [
+          23.25,
+          271.72
+        ],
+        "hip": [
+          6,
+          139.6
+        ],
+        "butt": [
+          -21.36,
+          135.6
+        ],
+        "vent": [
+          -25.36,
+          135.6,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          23.25,
+          294.72
+        ],
+        "head": [
+          23.25,
+          271.72
+        ],
+        "neck": [
+          17.25,
+          247.6
+        ],
+        "chest": [
+          15,
+          237.6
+        ],
+        "hip": [
+          6,
+          139.6
+        ],
+        "butt": [
+          -21.36,
+          135.6
+        ],
+        "leadShoulder": [
+          44.12,
+          235.6
+        ],
+        "leadElbow": [
+          0.44,
+          207.39
+        ],
+        "leadWrist": [
+          50,
+          214
+        ],
+        "leadHand": [
+          59.91,
+          215.32
+        ],
+        "rearShoulder": [
+          -14.12,
+          239.6
+        ],
+        "rearElbow": [
+          29.49,
+          211.28
+        ],
+        "rearWrist": [
+          -20.4,
+          208
+        ],
+        "rearHand": [
+          -12.4,
+          210
+        ],
+        "leadHip": [
+          27.28,
+          137.6
+        ],
+        "leadKnee": [
+          91.89,
+          93.9
+        ],
+        "leadAnkle": [
+          88.04,
+          18
+        ],
+        "leadHeel": [
+          77.4,
+          0
+        ],
+        "leadToe": [
+          115.4,
+          0
+        ],
+        "rearHip": [
+          -15.28,
+          141.6
+        ],
+        "rearKnee": [
+          -12.4,
+          63.65
+        ],
+        "rearAnkle": [
+          -86.75,
+          47.9
+        ],
+        "rearHeel": [
+          -97.39,
+          28
+        ],
+        "rearToe": [
+          -59.57,
+          29.9
+        ]
+      },
+      "expectedHeightRatio": 1.023,
+      "centerOffsetX": 9.01
+    },
+    {
+      "id": "walk_08",
+      "file": "walk_08.png",
+      "celNumber": 8,
+      "phase": "recovery",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "lead",
+        "anchorX": 92.8,
+        "anchorY": 0,
+        "rearX": null,
+        "leadX": 92.8
+      },
+      "anchors": {
+        "head": [
+          19.25,
+          263.8
+        ],
+        "hip": [
+          2,
+          133
+        ],
+        "butt": [
+          -25.36,
+          129
+        ],
+        "vent": [
+          -29.36,
+          129,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          19.25,
+          286.8
+        ],
+        "head": [
+          19.25,
+          263.8
+        ],
+        "neck": [
+          13.25,
+          241
+        ],
+        "chest": [
+          11,
+          231
+        ],
+        "hip": [
+          2,
+          133
+        ],
+        "butt": [
+          -25.36,
+          129
+        ],
+        "leadShoulder": [
+          40.12,
+          229
+        ],
+        "leadElbow": [
+          13.95,
+          184.06
+        ],
+        "leadWrist": [
+          54,
+          214
+        ],
+        "leadHand": [
+          62.01,
+          219.99
+        ],
+        "rearShoulder": [
+          -18.12,
+          233
+        ],
+        "rearElbow": [
+          26.36,
+          206.07
+        ],
+        "rearWrist": [
+          -23.6,
+          208
+        ],
+        "rearHand": [
+          -15.6,
+          210
+        ],
+        "leadHip": [
+          23.28,
+          131
+        ],
+        "leadKnee": [
+          91.75,
+          93.65
+        ],
+        "leadAnkle": [
+          84.44,
+          18
+        ],
+        "leadHeel": [
+          73.8,
+          0
+        ],
+        "leadToe": [
+          111.8,
+          0
+        ],
+        "rearHip": [
+          -19.28,
+          135
+        ],
+        "rearKnee": [
+          -22.65,
+          57.07
+        ],
+        "rearAnkle": [
+          -94.02,
+          30.95
+        ],
+        "rearHeel": [
+          -104.66,
+          12
+        ],
+        "rearToe": [
+          -66.7,
+          12.95
+        ]
+      },
+      "expectedHeightRatio": 0.996,
+      "centerOffsetX": 3.57
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 3,
+      "pose": "walk_01",
+      "phase": "contact",
+      "footPlantTick": true,
+      "brakeTick": false,
+      "dust": true,
+      "distance": 0
+    },
+    {
+      "tick": 3,
+      "duration": 3,
+      "pose": "walk_02",
+      "phase": "anticipation",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 10.8
+    },
+    {
+      "tick": 6,
+      "duration": 1,
+      "pose": "walk_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 21.6
+    },
+    {
+      "tick": 7,
+      "duration": 3,
+      "pose": "walk_04",
+      "phase": "apex",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 25.2
+    },
+    {
+      "tick": 10,
+      "duration": 3,
+      "pose": "walk_05",
+      "phase": "contact",
+      "footPlantTick": true,
+      "brakeTick": false,
+      "dust": true,
+      "distance": 36
+    },
+    {
+      "tick": 13,
+      "duration": 3,
+      "pose": "walk_06",
+      "phase": "anticipation",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 46.8
+    },
+    {
+      "tick": 16,
+      "duration": 1,
+      "pose": "walk_07",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 57.6
+    },
+    {
+      "tick": 17,
+      "duration": 3,
+      "pose": "walk_08",
+      "phase": "recovery",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false,
+      "distance": 61.2
+    }
+  ]
+}

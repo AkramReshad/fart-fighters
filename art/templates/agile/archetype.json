@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "archetype": "agile",
+  "GY": 612,
+  "camera": {
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "groundY": 612,
+    "GY": 612,
+    "projection": "orthographic-3quarter-side-on",
+    "farBootElevationRange": [
+      0,
+      5
+    ],
+    "templateCanvas": {
+      "width": 512,
+      "height": 512,
+      "rootX": 256,
+      "groundY": 448,
+      "pixelsPerUnit": 1
+    }
+  },
+  "canonicalScale": 1.36,
+  "baseScale": 1.36,
+  "scaleRange": [
+    1.34,
+    1.4
+  ],
+  "strideLength": 64,
+  "walkSpeedRange": [
+    4.7,
+    5.7
+  ],
+  "retreatFactor": 0.78,
+  "jvRange": [
+    23,
+    24
+  ],
+  "targetHeight": 260,
+  "hipBobRange": [
+    8,
+    12
+  ],
+  "guardSoles": {
+    "G_rear": -64,
+    "G_lead": 64,
+    "farBootOffsetY": 4
+  },
+  "proportions": {
+    "headHeight": 42,
+    "headWidth": 34,
+    "neckLen": 10,
+    "torsoLen": 78,
+    "shoulderWidth": 66,
+    "pelvisWidth": 46,
+    "hipHeight": 132,
+    "upperArm": 42,
+    "forearm": 40,
+    "thigh": 68,
+    "shin": 66,
+    "footLen": 28
+  },
+  "references": [
+    "vip",
+    "kir"
+  ],
+  "fighters": [
+    "bee",
+    "pin",
+    "sku"
+  ],
+  "moves": [
+    "walk",
+    "walk-stop",
+    "guard",
+    "jump",
+    "jab",
+    "kick"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "mag",
+  "archetype": "heavy",
+  "scale": 1.58,
+  "density": 0.88,
+  "pixelsPerUnit": 1,
+  "strideLength": 37,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "guard": [
+      9
+    ]
+  }
+}

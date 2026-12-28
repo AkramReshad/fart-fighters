@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "vip",
+  "archetype": "agile",
+  "scale": 1.36,
+  "density": 1,
+  "strideLength": 64,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick",
+    "whip"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "jump": [
+      6
+    ],
+    "whip": [
+      2
+    ]
+  }
+}

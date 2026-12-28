@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "bri",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 5,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "40c35d9b7c82bd3ca399b468adbbf8aee450d11ec57df679e7f75a676363168f",
+  "notes": "Directly reviewed current q88/m5/sns100 1x and 0.25x side-by-side captures for walk_fwd, walk_back, walk_stop, jab, kick, and specials against Viper, plus jump and guard. Foot plants remain aligned to the numbered ruler, the heavy gait alternates cleanly, and strike contact and recovery remain readable. Chef identity and proportions stay stable through the sampled actions. The current five pose reports all pass with no flagged ticks. The specials drive sequence remains fully framed. Dense samples around ticks 99–118, including tick 108, show a grounded wide drive crouch settling to guard and entering the next drive without clipping, scale changes, or anatomical breaks."
+}

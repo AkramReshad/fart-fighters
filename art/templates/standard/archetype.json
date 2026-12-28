@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "archetype": "standard",
+  "GY": 612,
+  "camera": {
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "groundY": 612,
+    "GY": 612,
+    "projection": "orthographic-3quarter-side-on",
+    "farBootElevationRange": [
+      0,
+      5
+    ],
+    "templateCanvas": {
+      "width": 512,
+      "height": 512,
+      "rootX": 256,
+      "groundY": 448,
+      "pixelsPerUnit": 1
+    }
+  },
+  "canonicalScale": 1.47,
+  "baseScale": 1.47,
+  "scaleRange": [
+    1.44,
+    1.5
+  ],
+  "strideLength": 84,
+  "walkSpeedRange": [
+    4.1,
+    4.6
+  ],
+  "retreatFactor": 0.78,
+  "jvRange": [
+    22.5,
+    23
+  ],
+  "targetHeight": 292,
+  "hipBobRange": [
+    11,
+    15
+  ],
+  "guardSoles": {
+    "G_rear": -76,
+    "G_lead": 76,
+    "farBootOffsetY": 2
+  },
+  "proportions": {
+    "headHeight": 44,
+    "headWidth": 36,
+    "neckLen": 10,
+    "torsoLen": 90,
+    "shoulderWidth": 82,
+    "pelvisWidth": 56,
+    "hipHeight": 146,
+    "upperArm": 48,
+    "forearm": 46,
+    "thigh": 78,
+    "shin": 76,
+    "footLen": 32
+  },
+  "references": [
+    "rex",
+    "gas",
+    "kir"
+  ],
+  "fighters": [
+    "pep"
+  ],
+  "moves": [
+    "walk",
+    "walk-stop",
+    "guard",
+    "jump",
+    "jab",
+    "kick"
+  ]
+}

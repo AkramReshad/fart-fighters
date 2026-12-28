@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "sku",
+  "archetype": "agile",
+  "scale": 1.35,
+  "density": 0.88,
+  "pixelsPerUnit": 1,
+  "strideLength": 49,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "guard": [
+      9
+    ]
+  }
+}

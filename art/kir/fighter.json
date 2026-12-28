@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "kir",
+  "archetype": "standard",
+  "scale": 1.39,
+  "density": 1,
+  "strideLength": 53,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "jump": [
+      6
+    ]
+  }
+}

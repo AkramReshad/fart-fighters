@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "bot",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "dd2b145d2cdc43f6b090130dc69697010ae784c8fd82acd586c46b2a6252fa39",
+  "notes": "Rechecked the current encoded comparison footage at 1x and 0.25x across walk forward, walk back, walk-stop, jab, kick, specials, guard and jump, along with the current strips, representative onion skins and pose telemetry. Walk contacts and braking remain stable, leg phases alternate, and jump and guard retain readable balance and volume. The kick boot smear at tick 13 remains distinct; the extended contact and recovery into guard are clear without arm overlap. The wide drive poses around specials tick 73 remain fully visible with readable limbs and jet effect in both current camera views. Head scale, cyan visor and armor volume remain stable. Current pose telemetry passes all assertions with no flagged ticks."
+}

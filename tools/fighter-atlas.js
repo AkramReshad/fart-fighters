@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 function generation(image, source) {
   return createHash('sha256').update(image).update(source.replace(/\r\n/g, '\n')).digest('hex');
@@ -40,7 +41,80 @@ function publish(dir, id, image, source) {
   }
 }
 
-function embed(dir, id, output) {
+function verifyLineupCoverage(srcDir) {
+  const ctx = vm.createContext({ console, Math, Number, Array, Object, Set, Map, JSON });
+  ctx.window = ctx;
+  ctx.FF = {};
+
+  const load = (file) => {
+    const filePath = path.join(srcDir, file);
+    if (!fs.existsSync(filePath)) {
+      throw Error('Missing ' + filePath + ' required to verify lineup coverage');
+    }
+    vm.runInContext(fs.readFileSync(filePath, 'utf8'), ctx, { filename: filePath });
+  };
+
+  for (const core of ['sim.js', 'cels.js', 'emissions.js', 'stance.js', 'lineup-frames.js']) {
+    load(core);
+  }
+
+  const lineupFrames = ctx.FF.lineupFrames || {};
+  const missing = [];
+  let checkedSlots = 0;
+
+  for (const [ch, { id }] of ctx.FF.sim.CH.entries()) {
+    const framesPath = path.join(srcDir, id + '-frames.js');
+    const fighterPath = path.join(srcDir, id + '.js');
+    if (!fs.existsSync(framesPath) || !fs.existsSync(fighterPath)) {
+      missing.push({ id, clip: null, slot: null, reason: 'missing fighter runtime scripts' });
+      continue;
+    }
+    load(id + '-frames.js');
+    const metaPath = path.join(srcDir, id + '-meta.js');
+    if (fs.existsSync(metaPath)) load(id + '-meta.js');
+    load(id + '.js');
+
+    const artist = ctx.FF.cels.get(id);
+    if (!artist) {
+      missing.push({ id, clip: null, slot: null, reason: 'did not register with FF.cels' });
+      continue;
+    }
+    const used = new Map();
+    for (let t = 0; t < 360; t++) {
+      const pose = artist.pose({ ch, st: 'idle', t }, { frame: t });
+      const { clip, number } = artist.drawing(pose);
+      if (!used.has(clip)) used.set(clip, new Set());
+      used.get(clip).add(Math.abs(number) - 1);
+    }
+    for (const [clip, slots] of used) {
+      const key = id + '_' + clip;
+      const rects = lineupFrames[key];
+      for (const slot of [...slots].sort((a, b) => a - b)) {
+        checkedSlots++;
+        if (!Array.isArray(rects) || !rects[slot]) {
+          missing.push({ id, clip, slot });
+        }
+      }
+    }
+  }
+
+  if (missing.length) {
+    const summary = missing
+      .slice(0, 8)
+      .map(m => (m.clip ? m.id + '_' + m.clip + '[' + m.slot + ']' : m.id + ' (' + m.reason + ')'))
+      .join(', ');
+    const more = missing.length > 8 ? ' (+' + (missing.length - 8) + ' more)' : '';
+    const err = Error(
+      'Stale lineup atlas: missing ' + missing.length + ' idle cel(s) (' + summary + more + '). Run node tools/pack-lineup.js'
+    );
+    err.missing = missing;
+    throw err;
+  }
+
+  return { checkedFighters: ctx.FF.sim.CH.length, checkedSlots };
+}
+
+function embed(dir, id, output, opts = {}) {
   const image = fs.readFileSync(path.join(dir, id + '.webp'));
   const script = fs.readFileSync(path.join(dir, id + '-frames.js'), 'utf8');
   const line = script.indexOf('\n');
@@ -48,6 +122,14 @@ function embed(dir, id, output) {
   if (line < 0 || script.slice(0, line).trim() !== '// Generation ' + hash) {
     const command = id === 'lineup' ? 'pack-lineup.js' : 'pack-fighter.js ' + id;
     throw Error('Mismatched atlas and rectangles. Run node tools/' + command);
+  }
+  if (id === 'lineup' && fs.existsSync(path.join(dir, 'sim.js'))) {
+    try {
+      verifyLineupCoverage(dir);
+    } catch (error) {
+      if (opts.strictLineup) throw error;
+      console.warn('! ' + error.message);
+    }
   }
   // A hosted texture can be cached across deploys only if both halves match.
   const url = output ? id + '-' + hash.slice(0, 16) + '.webp' : 'data:image/webp;base64,' + image.toString('base64');
@@ -87,4 +169,4 @@ function publishHosted(dir, ids, render) {
   }
 }
 
-module.exports = { publish, embed, publishHosted };
+module.exports = { generation, publish, embed, publishHosted, verifyLineupCoverage };

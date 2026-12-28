@@ -1,7 +1,7 @@
 // Titan's hand-drawn performance samples the combat clock and street position.
 (function () {
   const { sim, titFrames: frames } = FF;
-  const { cel, sheet, sequence, validTick } = FF.cels;
+  const { cel, sourcePose, sheet, sequence, validTick } = FF.cels;
 
   const breath = sheet('idle', [[0, 1], [9, 2], [15, 3], [22, 4], [37, 5], [43, 6]]);
   const trailingCape = cel('idleDrag', 5);
@@ -9,7 +9,7 @@
     // Hold the lifted crest for a beat after the shoulders begin to fall.
     return t >= 32 && t < 37 ? trailingCape : breath(t);
   }
-  const jab = sheet('jab', [[1, 2], [3, 3], [4, 4], [8, 5], [10, 2]]);
+  const jab = sheet('jab', [[1, 2], [2, 3], [4, 4], [8, 5], [10, 2]]);
   const cross = sheet('cross', [[0, 1], [3, 2], [6, 3], [9, 4], [11, 5], [15, 6]]);
   const lowPunch = sheet('lowPunch', [[0, 1], [2, 2], [3, 3], [4, 4], [8, 5], [11, 6]]);
   const sweep = sequence([
@@ -19,7 +19,7 @@
   const airKick = sheet('airKick', [[0, 1], [6, 2], [15, 3], [25, 4]]);
   const airPunch = sheet('airPunch', [[0, 1], [5, 2], [14, 3], [23, 4]]);
   const kick = sequence([
-    [1, 'kickToe', 1], [3, 'kick', 2], [5, 'kick', 3], [7, 'kickPass', 1],
+    [1, 'kickToe', 1], [3, 'kick', 2], [5, 'kick', 3], [6, 'kickPass', 1],
     [8, 'kickContact', 1], [14, 'kickPass', 2], [16, 'kick', 5], [18, 'kick', 2],
     [20, 'kickToe', 2], [21, 'kickLand', 1], [23, 'kickLand', 2], [25, 'kickLand', 3]
   ]);
@@ -112,7 +112,8 @@
   }
 
   function rest(motion) {
-    return motion.stalled < 6 ? settleWalk(motion.stalled, motion.travel) : idle((motion.stalled - 6) % 52);
+    return motion.stalled < 6 ? sourcePose('walk-stop', settleWalk(motion.stalled, motion.travel))
+      : sourcePose('guard', idle((motion.stalled - 6) % 52));
   }
 
   // World-unit landmarks measured from the registered root, positive up.
@@ -253,7 +254,7 @@
     }
     switch (f.st) {
       case 'idle':
-        if (state.phase === 'intro') return state.pt < 61 ? entrance(state.pt) : idle((state.pt - 61) % 52);
+        if (state.phase === 'intro') return state.pt < 61 ? entrance(state.pt) : sourcePose('guard', idle((state.pt - 61) % 52));
         if (motion.pivot < 6) return pivot(motion.pivot);
         if (motion.landing && f.t < 8) return land(f.t);
         if (motion.stalled) return rest(motion);
@@ -263,12 +264,12 @@
       case 'walk':
         if (motion.pivot < 6) return pivot(motion.pivot);
         if (motion.rise) return f.t === 1 ? motion.rise : cel('crouch', 2);
-        if (!motion.stalled) return walk(motion.travel ?? FF.cels.walkDistance(f));
+        if (!motion.stalled) return sourcePose('walk', walk(motion.travel ?? FF.cels.walkDistance(f)));
         return rest(motion);
       case 'crouch':
         return crouch(f.t < 6 && !motion.fromLow ? f.t : 6 + (f.t % 44));
       case 'jump':
-        return f.t === 0 && motion.fromLow ? cel('crouch', 4) : leap(f.t);
+        return f.t === 0 && motion.fromLow ? cel('crouch', 4) : sourcePose('jump', leap(f.t));
       case 'grabbed': return state.grab?.dir ? carried(f.t) : cel('grabDud', state.grab?.until - state.frame > 4 ? 1 : 2);
       case 'hit': {
         const reaction = FF.cels.hitReaction(f, 179);
@@ -292,7 +293,7 @@
         return cel(p.clip, p.number, dx, p.lift);
       }
     }
-    return idle(f.t % 52);
+    return sourcePose('guard', idle(f.t % 52));
   }
 
   function footworkHint(m) {
@@ -318,8 +319,8 @@
       motion.plant = null;
       if (enteringAttack && fromStride && motion.stalled < 6) {
         // A walking strike has two ticks to transfer the weight.
-        motion.entry = settleWalk(Math.max(2, motion.stalled), motion.travel);
-        motion.plant = cel('settle', 4, settleWalk(4, motion.travel).dx);
+        motion.entry = sourcePose('walk-stop', settleWalk(Math.max(2, motion.stalled), motion.travel));
+        motion.plant = sourcePose('walk-stop', cel('settle', 4, settleWalk(4, motion.travel).dx));
       } else if (enteringAttack && motion.move === 'jab' && actor.pose?.clip === 'jab') {
         motion.entry = cel('jab', 5);
       } else if (enteringAttack && motion.move === 'kick' && actor.pose?.clip === 'kickContact') {

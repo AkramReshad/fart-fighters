@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "archetype": "heavy",
+  "GY": 612,
+  "camera": {
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "groundY": 612,
+    "GY": 612,
+    "projection": "orthographic-3quarter-side-on",
+    "farBootElevationRange": [
+      0,
+      5
+    ],
+    "templateCanvas": {
+      "width": 512,
+      "height": 512,
+      "rootX": 256,
+      "groundY": 448,
+      "pixelsPerUnit": 1
+    }
+  },
+  "canonicalScale": 1.58,
+  "baseScale": 1.58,
+  "scaleRange": [
+    1.54,
+    1.7
+  ],
+  "strideLength": 72,
+  "walkSpeedRange": [
+    3.4,
+    3.7
+  ],
+  "retreatFactor": 0.78,
+  "jvRange": [
+    20,
+    21
+  ],
+  "targetHeight": 304,
+  "hipBobRange": [
+    14,
+    18
+  ],
+  "guardSoles": {
+    "G_rear": -90,
+    "G_lead": 82,
+    "farBootOffsetY": 3
+  },
+  "proportions": {
+    "headHeight": 46,
+    "headWidth": 40,
+    "neckLen": 10,
+    "torsoLen": 98,
+    "shoulderWidth": 112,
+    "pelvisWidth": 76,
+    "hipHeight": 148,
+    "upperArm": 52,
+    "forearm": 50,
+    "thigh": 78,
+    "shin": 76,
+    "footLen": 38
+  },
+  "references": [
+    "tit"
+  ],
+  "fighters": [
+    "hip",
+    "mag"
+  ],
+  "moves": [
+    "walk",
+    "walk-stop",
+    "guard",
+    "jump",
+    "jab",
+    "kick"
+  ]
+}

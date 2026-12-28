@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "archetype": "quirky",
+  "GY": 612,
+  "camera": {
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "groundY": 612,
+    "GY": 612,
+    "projection": "orthographic-3quarter-side-on",
+    "farBootElevationRange": [
+      0,
+      5
+    ],
+    "templateCanvas": {
+      "width": 512,
+      "height": 512,
+      "rootX": 256,
+      "groundY": 448,
+      "pixelsPerUnit": 1
+    }
+  },
+  "canonicalScale": 1.44,
+  "baseScale": 1.44,
+  "scaleRange": [
+    1.39,
+    1.47
+  ],
+  "strideLength": 64,
+  "walkSpeedRange": [
+    4,
+    4.6
+  ],
+  "retreatFactor": 0.78,
+  "jvRange": [
+    21.5,
+    24
+  ],
+  "targetHeight": 280,
+  "hipBobRange": [
+    12,
+    17
+  ],
+  "guardSoles": {
+    "G_rear": -78,
+    "G_lead": 80,
+    "farBootOffsetY": 2
+  },
+  "proportions": {
+    "headHeight": 44,
+    "headWidth": 36,
+    "neckLen": 10,
+    "torsoLen": 86,
+    "shoulderWidth": 72,
+    "pelvisWidth": 54,
+    "hipHeight": 142,
+    "upperArm": 46,
+    "forearm": 44,
+    "thigh": 74,
+    "shin": 72,
+    "footLen": 34
+  },
+  "references": [
+    "gas",
+    "vip"
+  ],
+  "fighters": [
+    "bot",
+    "bri",
+    "hon",
+    "wiz"
+  ],
+  "moves": [
+    "walk",
+    "walk-stop",
+    "guard",
+    "jump",
+    "jab",
+    "kick"
+  ]
+}

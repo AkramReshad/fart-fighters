@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "bot",
+  "archetype": "quirky",
+  "scale": 1.47,
+  "density": 0.88,
+  "pixelsPerUnit": 1,
+  "strideLength": 43,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jab",
+    "kick",
+    "jump"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "guard": [
+      9
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 (function () {
   const { sim, cels, kirFrames: frames } = FF;
-  const { cel, sheet, sequence, walkCycle, walkDistance, hitReaction } = cels;
+  const { cel, sourcePose, sheet, sequence, walkCycle, walkDistance, hitReaction } = cels;
   const guard = cel('jab', 1);
   const carried = sequence([
     [0, 'release', 1], [4, 'release', 2], [7, 'fall', -1, 0, 12], [10, 'fall', -3, 0, 25],
@@ -19,7 +19,7 @@
   const checkCuff = sheet('idle', [
     [0, 6], [8, 4], [12, 5], [19, 4], [22, 6], [28, 4], [32, 5], [42, 4], [46, 6]
   ]);
-  const jab = sheet('jab', [[0, 1], [1, 2], [3, 3], [4, 4], [8, 5], [11, 6], [14, 1]]);
+  const jab = sheet('jab', [[0, 1], [1, 2], [2, 3], [4, 4], [8, 5], [11, 6], [14, 1]]);
   const cross = sequence([
     [0, 'jab', 5], [1, 'cross', 1], [2, 'cross', 2], [4, 'crossReach', 1],
     [6, 'crossReach', 2], [8, 'crossReach', 3], [11, 'crossReach', 4],
@@ -321,7 +321,7 @@
     const [, clip, number, at] = steps[index];
     const rest = Math.max(0, elapsed - Math.abs(end - start));
     const dx = at - phase;
-    return cel(clip, number, dx - Math.sign(dx) * Math.min(Math.abs(dx), 3 * rest));
+    return sourcePose('walk-stop', cel(clip, number, dx - Math.sign(dx) * Math.min(Math.abs(dx), 3 * rest)));
   }
 
   function pose(f, S = {}, motion = {}) {
@@ -335,15 +335,15 @@
         if (motion.fromLow && (f.in & sim.B.D)) return crouch(10);
         if (motion.fromLow && f.t < 5) return rise(f.t);
         if (motion.stalled > 0 && motion.stalled < 15) return settle(motion);
-        return idle(f);
+        return sourcePose('guard', idle(f));
       case 'walk':
         if (motion.turn < 7) return turn(motion.turn);
         if (motion.fromLow && f.t < 4) return rise(f.t + 1);
-        return motion.stalled ? settle(motion) : walking.walk(motion.travel ?? walkDistance(f));
+        return motion.stalled ? settle(motion) : sourcePose('walk', walking.walk(motion.travel ?? walkDistance(f)));
       case 'crouch': return crouch(motion.fromLow ? f.t + 5 : f.t);
       case 'dash': return dash(f.t);
       case 'backdash': return backdash(f.t);
-      case 'jump': return leap(f, motion.rocket);
+      case 'jump': return sourcePose('jump', leap(f, motion.rocket));
       case 'block': return (f.cr ? lowBlock : block)(f.t);
       case 'hit': {
         const where = hitReaction(f, 161);

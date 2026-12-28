@@ -8,12 +8,13 @@
 <script src="motion-check.js"></script>
 <script src="voices.js"></script>
 <script>
-// Guard contacts are [center from root, height above street]. The far boot
-// sits a little higher for a fighter standing at an angle to the camera.
+// Guard contacts are [center from root, height above street]. The newer
+// centers come from the registered opening guard, and both footprints stay
+// fixed across the loop. The far boot can sit higher in the stage perspective.
 const guardSoles = {
   rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], kir: [[-36], [76]], tit: [[-114], [83]],
-  wiz: [[-75], [81]], hip: [[-88], [80, 4]], bee: [[-74], [71]], bot: [[-80], [77, 2]], pep: [[-81], [85, 2]],
-  pin: [[-68], [80, 4]], bri: [[-84], [79]], sku: [[-82], [76]], hon: [[-80], [79, 2]], mag: [[-88], [82, 2]]
+  wiz: [[-77], [98, 5]], hip: [[-90], [61, 4]], bee: [[-64], [74, 5]], bot: [[-78], [93, 4]], pep: [[-76], [88, 5]],
+  pin: [[-64], [96, 2]], bri: [[-78], [100, 2]], sku: [[-64], [68, 4]], hon: [[-80], [120, 5]], mag: [[-90], [81, 2]]
 };
 const drawn = Object.keys(guardSoles);
 const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'], kir: ['kir_ss'] };

@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 1,
+  "fighter": "hip",
+  "archetype": "heavy",
+  "move": "jab",
+  "format": "png-frames",
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "clip": "jab",
+  "pixelsPerUnit": 1,
+  "strideLength": 0,
+  "cycleTicks": 15,
+  "poses": [
+    {
+      "id": "jab_01",
+      "file": "001.png",
+      "celNumber": 1,
+      "width": 208,
+      "height": 293,
+      "pivot": {
+        "x": 113.5,
+        "y": 289
+      },
+      "visibleHeight": 285,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 61
+      },
+      "anchors": {
+        "head": [
+          2.442,
+          228.231
+        ],
+        "hip": [
+          0,
+          132.604
+        ],
+        "butt": [
+          -27.075,
+          128.646
+        ],
+        "vent": [
+          -31.033,
+          128.646,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jab_02",
+      "file": "002.png",
+      "celNumber": 2,
+      "width": 206,
+      "height": 288,
+      "pivot": {
+        "x": 113,
+        "y": 284
+      },
+      "visibleHeight": 280,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 59.5
+      },
+      "anchors": {
+        "head": [
+          1.472,
+          223.982
+        ],
+        "hip": [
+          -3.958,
+          128.646
+        ],
+        "butt": [
+          -31.033,
+          124.688
+        ],
+        "vent": [
+          -34.992,
+          124.688,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jab_03",
+      "file": "003.png",
+      "width": 243,
+      "height": 286,
+      "pivot": {
+        "x": 114.5,
+        "y": 282
+      },
+      "visibleHeight": 278,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 62.5
+      },
+      "anchors": {
+        "head": [
+          10.451,
+          221.302
+        ],
+        "hip": [
+          7.917,
+          126.667
+        ],
+        "butt": [
+          -19.158,
+          122.708
+        ],
+        "vent": [
+          -23.117,
+          122.708,
+          -1,
+          0
+        ]
+      },
+      "smear": false,
+      "celNumber": 3
+    },
+    {
+      "id": "jab_04_smear",
+      "file": "004_smear.png",
+      "celNumber": 4,
+      "width": 257,
+      "height": 286,
+      "pivot": {
+        "x": 113,
+        "y": 282
+      },
+      "visibleHeight": 278,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 57
+      },
+      "anchors": {
+        "head": [
+          18.489,
+          220.312
+        ],
+        "hip": [
+          13.854,
+          126.667
+        ],
+        "butt": [
+          -13.221,
+          122.708
+        ],
+        "vent": [
+          -17.179,
+          122.708,
+          -1,
+          0
+        ]
+      },
+      "smear": true
+    },
+    {
+      "id": "jab_05",
+      "file": "005.png",
+      "celNumber": 5,
+      "width": 275,
+      "height": 286,
+      "pivot": {
+        "x": 113,
+        "y": 282
+      },
+      "visibleHeight": 278,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 58
+      },
+      "anchors": {
+        "head": [
+          25.13,
+          219.942
+        ],
+        "hip": [
+          13.854,
+          126.667
+        ],
+        "butt": [
+          -13.221,
+          122.708
+        ],
+        "vent": [
+          -17.179,
+          122.708,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jab_06",
+      "file": "006.png",
+      "celNumber": 6,
+      "width": 243,
+      "height": 288,
+      "pivot": {
+        "x": 113.5,
+        "y": 284
+      },
+      "visibleHeight": 280,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 65.5
+      },
+      "anchors": {
+        "head": [
+          16.554,
+          222.465
+        ],
+        "hip": [
+          7.917,
+          128.646
+        ],
+        "butt": [
+          -19.158,
+          124.688
+        ],
+        "vent": [
+          -23.117,
+          124.688,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jab_07",
+      "file": "007.png",
+      "celNumber": 7,
+      "width": 233,
+      "height": 291,
+      "pivot": {
+        "x": 113.5,
+        "y": 287
+      },
+      "visibleHeight": 283,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 62
+      },
+      "anchors": {
+        "head": [
+          -2.81,
+          227.445
+        ],
+        "hip": [
+          3.958,
+          130.625
+        ],
+        "butt": [
+          -23.117,
+          126.667
+        ],
+        "vent": [
+          -27.075,
+          126.667,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jab_08",
+      "file": "008.png",
+      "celNumber": 8,
+      "width": 207,
+      "height": 292,
+      "pivot": {
+        "x": 113.5,
+        "y": 288
+      },
+      "visibleHeight": 284,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 60
+      },
+      "anchors": {
+        "head": [
+          1.806,
+          227.238
+        ],
+        "hip": [
+          1.979,
+          131.615
+        ],
+        "butt": [
+          -25.096,
+          127.656
+        ],
+        "vent": [
+          -29.054,
+          127.656,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 1,
+      "pose": "jab_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 1,
+      "duration": 1,
+      "pose": "jab_02",
+      "phase": "anticipation",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 2,
+      "duration": 1,
+      "pose": "jab_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 3,
+      "duration": 1,
+      "pose": "jab_04_smear",
+      "phase": "smear",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 4,
+      "duration": 4,
+      "pose": "jab_05",
+      "phase": "contact",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 8,
+      "duration": 3,
+      "pose": "jab_06",
+      "phase": "follow_through",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 11,
+      "duration": 2,
+      "pose": "jab_07",
+      "phase": "recovery",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 13,
+      "duration": 1,
+      "pose": "jab_08",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 14,
+      "duration": 1,
+      "pose": "jab_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    }
+  ],
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": [
+      {
+        "startTick": 4,
+        "endTick": 7,
+        "box": [
+          14,
+          112,
+          72,
+          32
+        ]
+      }
+    ]
+  }
+}

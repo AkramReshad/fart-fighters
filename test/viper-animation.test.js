@@ -293,10 +293,13 @@ for (const [outcome, gap, impact] of [['hit', 155, 0], ['block', 106, 1], ['whif
       assert.equal(frozen, outcome === 'hit' ? 4 : outcome === 'block' ? 2 : 0);
       assert.deepEqual(drawings.get(0), guard);
       assert.notDeepEqual(drawings.get(1), guard, 'missing anticipation');
-      assert.notDeepEqual(drawings.get(3), drawings.get(4), 'contact shown before the active tick');
-      assert.notDeepEqual(drawings.get(4), guard, 'missing contact');
-      for (const tick of [5, 6, 7]) assert.deepEqual(drawings.get(tick), drawings.get(4));
-      assert.notDeepEqual(drawings.get(8), drawings.get(4), 'missing retraction');
+      const contact = drawings.get(4);
+      assert.deepEqual([...drawings].filter(([, pose]) => pose.smear).map(([tick]) => tick), [3],
+        'jab must show a single smear before the active tick');
+      assert.notDeepEqual(drawings.get(3), contact, 'smear must differ from held contact drawing');
+      assert.notDeepEqual(contact, guard, 'missing contact');
+      for (const tick of [5, 6, 7]) assert.deepEqual(drawings.get(tick), contact);
+      assert.notDeepEqual(drawings.get(8), contact, 'missing retraction');
       assert.notDeepEqual(drawings.get(8), guard, 'snapped directly back to guard');
       assert.notDeepEqual(drawings.get(9), drawings.get(8), 'missing the second retraction drawing');
       assert.deepEqual(drawings.get(13), guard);
@@ -555,7 +558,7 @@ test('pressure changes the idle performance at each threshold and leaves the act
   for (let i = 0; i < 4; i++) {
     sim.step(state, 0, 0);
     anim.advance(actor, f, state);
-    assert.equal(actor.pose.clip, 'jab');
+    assert.equal(actor.pose.clip, actor.pose.smear ? actor.art.meta.moves.jab.clip : 'jab');
   }
   assert.equal(other.cmb, 1);
 });
@@ -613,7 +616,7 @@ test('Viper’s moving kick pins the support through the contact interval and on
     other.x = f.x + gap * face;
     f.f = face;
     other.f = -face;
-    const origin = f.x, impacts = [];
+    const origin = f.x, impacts = [], smears = [];
     for (let tick = 0; tick <= 35; tick++) {
       const stop = state.stop, previous = actor.pose;
       state.ev.length = 0;
@@ -621,14 +624,17 @@ test('Viper’s moving kick pins the support through the contact interval and on
       anim.advance(actor, f, state);
       for (const event of state.ev) if (event.k === 'hit') impacts.push(f.t);
       if (stop) assert.deepEqual(actor.pose, previous);
-      if (f.mv !== 'kick' || f.t < 8 || f.t > 13) continue;
-      assert.equal(actor.pose.clip, 'kickContact');
+      if (actor.pose.smear) smears.push(f.t);
+      if (f.mv !== 'kick' || f.t < 7 || f.t > 13) continue;
+      assert.equal(actor.pose.clip, f.t === 7 ? actor.art.meta.moves.kick.clip : 'kickContact');
       assert.equal(f.x + f.f * actor.pose.dx, origin);
+      const postHitstopUnfreeze = stop > 0 && state.stop === 0;
       const rejoin = anim.makeActor(viper);
-      anim.advance(rejoin, f, state);
+      anim.advance(rejoin, f, state, postHitstopUnfreeze ? anim.footworkHint(actor) : undefined);
       assert.equal(rejoin.pose.clip, actor.pose.clip);
       assert.ok(Math.abs(rejoin.pose.dx - actor.pose.dx) < .001, 'rejoining moved the support');
     }
+    assert.deepEqual(smears, [7], 'kick must show a single smear before the active window');
     assert.deepEqual(impacts, contact === null ? [] : [contact]);
     assert.equal(actor.pose.clip, 'idle');
   }

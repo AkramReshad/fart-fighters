@@ -1,0 +1,971 @@
+{
+  "schemaVersion": 1,
+  "archetype": "standard",
+  "move": "guard",
+  "canvas": {
+    "width": 512,
+    "height": 512,
+    "rootX": 256,
+    "groundY": 448,
+    "pixelsPerUnit": 1,
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "GY": 612
+  },
+  "strideLength": 0,
+  "cycleTicks": 48,
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": []
+  },
+  "poses": [
+    {
+      "id": "guard_01",
+      "file": "guard_01.png",
+      "celNumber": 1,
+      "phase": "guard",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          12.5,
+          254
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -20.16,
+          128
+        ],
+        "vent": [
+          -24.16,
+          128,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          12.5,
+          276
+        ],
+        "head": [
+          12.5,
+          254
+        ],
+        "neck": [
+          7.5,
+          232
+        ],
+        "chest": [
+          6,
+          222
+        ],
+        "hip": [
+          0,
+          132
+        ],
+        "butt": [
+          -20.16,
+          128
+        ],
+        "leadShoulder": [
+          27.32,
+          220
+        ],
+        "leadElbow": [
+          21.58,
+          172.34
+        ],
+        "leadWrist": [
+          48,
+          210
+        ],
+        "leadHand": [
+          53.74,
+          218.19
+        ],
+        "rearShoulder": [
+          -15.32,
+          224
+        ],
+        "rearElbow": [
+          -59.45,
+          205.11
+        ],
+        "rearWrist": [
+          -14,
+          198
+        ],
+        "rearHand": [
+          -6,
+          200
+        ],
+        "leadHip": [
+          15.68,
+          130
+        ],
+        "leadKnee": [
+          84.07,
+          92.48
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          134
+        ],
+        "rearKnee": [
+          -16.11,
+          56
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 1,
+      "centerOffsetX": 0
+    },
+    {
+      "id": "guard_02",
+      "file": "guard_02.png",
+      "celNumber": 2,
+      "phase": "guard",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          13.75,
+          248.54
+        ],
+        "hip": [
+          0,
+          127.45
+        ],
+        "butt": [
+          -20.16,
+          123.45
+        ],
+        "vent": [
+          -24.16,
+          123.45,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          13.75,
+          270.54
+        ],
+        "head": [
+          13.75,
+          248.54
+        ],
+        "neck": [
+          8.75,
+          227.45
+        ],
+        "chest": [
+          7,
+          217.45
+        ],
+        "hip": [
+          0,
+          127.45
+        ],
+        "butt": [
+          -20.16,
+          123.45
+        ],
+        "leadShoulder": [
+          28.32,
+          215.45
+        ],
+        "leadElbow": [
+          26.45,
+          167.49
+        ],
+        "leadWrist": [
+          50,
+          207
+        ],
+        "leadHand": [
+          55.12,
+          215.59
+        ],
+        "rearShoulder": [
+          -14.32,
+          219.45
+        ],
+        "rearElbow": [
+          -58.61,
+          200.95
+        ],
+        "rearWrist": [
+          -13,
+          195
+        ],
+        "rearHand": [
+          -5,
+          197
+        ],
+        "leadHip": [
+          15.68,
+          125.45
+        ],
+        "leadKnee": [
+          86.16,
+          92.03
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          129.45
+        ],
+        "rearKnee": [
+          -13.86,
+          51.47
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 0.981,
+      "centerOffsetX": 0
+    },
+    {
+      "id": "guard_03",
+      "file": "guard_03.png",
+      "celNumber": 3,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          15,
+          245.42
+        ],
+        "hip": [
+          0,
+          124.85
+        ],
+        "butt": [
+          -20.16,
+          120.85
+        ],
+        "vent": [
+          -24.16,
+          120.85,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          15,
+          267.42
+        ],
+        "head": [
+          15,
+          245.42
+        ],
+        "neck": [
+          10,
+          224.85
+        ],
+        "chest": [
+          8,
+          214.85
+        ],
+        "hip": [
+          0,
+          124.85
+        ],
+        "butt": [
+          -20.16,
+          120.85
+        ],
+        "leadShoulder": [
+          29.32,
+          212.85
+        ],
+        "leadElbow": [
+          29.55,
+          164.85
+        ],
+        "leadWrist": [
+          52,
+          205
+        ],
+        "leadHand": [
+          56.88,
+          213.73
+        ],
+        "rearShoulder": [
+          -13.32,
+          216.85
+        ],
+        "rearElbow": [
+          -57.67,
+          198.49
+        ],
+        "rearWrist": [
+          -12,
+          193
+        ],
+        "rearHand": [
+          -4,
+          195
+        ],
+        "leadHip": [
+          15.68,
+          122.85
+        ],
+        "leadKnee": [
+          87.22,
+          91.77
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          126.85
+        ],
+        "rearKnee": [
+          -12.75,
+          48.91
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 0.97,
+      "centerOffsetX": 0
+    },
+    {
+      "id": "guard_04",
+      "file": "guard_04.png",
+      "celNumber": 4,
+      "phase": "guard",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          11.25,
+          259.46
+        ],
+        "hip": [
+          0,
+          136.55
+        ],
+        "butt": [
+          -20.16,
+          132.55
+        ],
+        "vent": [
+          -24.16,
+          132.55,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          11.25,
+          281.46
+        ],
+        "head": [
+          11.25,
+          259.46
+        ],
+        "neck": [
+          6.25,
+          236.55
+        ],
+        "chest": [
+          5,
+          226.55
+        ],
+        "hip": [
+          0,
+          136.55
+        ],
+        "butt": [
+          -20.16,
+          132.55
+        ],
+        "leadShoulder": [
+          26.32,
+          224.55
+        ],
+        "leadElbow": [
+          18.39,
+          177.21
+        ],
+        "leadWrist": [
+          46,
+          214
+        ],
+        "leadHand": [
+          52,
+          222
+        ],
+        "rearShoulder": [
+          -16.32,
+          228.55
+        ],
+        "rearElbow": [
+          -60.38,
+          209.51
+        ],
+        "rearWrist": [
+          -15,
+          202
+        ],
+        "rearHand": [
+          -7,
+          204
+        ],
+        "leadHip": [
+          15.68,
+          134.55
+        ],
+        "leadKnee": [
+          81.65,
+          92.93
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          138.55
+        ],
+        "rearKnee": [
+          -18.8,
+          60.61
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 1.019,
+      "centerOffsetX": 0
+    },
+    {
+      "id": "guard_05",
+      "file": "guard_05.png",
+      "celNumber": 5,
+      "phase": "guard",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          12.5,
+          257.12
+        ],
+        "hip": [
+          0,
+          134.6
+        ],
+        "butt": [
+          -20.16,
+          130.6
+        ],
+        "vent": [
+          -24.16,
+          130.6,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          12.5,
+          279.12
+        ],
+        "head": [
+          12.5,
+          257.12
+        ],
+        "neck": [
+          7.5,
+          234.6
+        ],
+        "chest": [
+          6,
+          224.6
+        ],
+        "hip": [
+          0,
+          134.6
+        ],
+        "butt": [
+          -20.16,
+          130.6
+        ],
+        "leadShoulder": [
+          27.32,
+          222.6
+        ],
+        "leadElbow": [
+          24.07,
+          174.71
+        ],
+        "leadWrist": [
+          51,
+          212
+        ],
+        "leadHand": [
+          56.85,
+          220.11
+        ],
+        "rearShoulder": [
+          -15.32,
+          226.6
+        ],
+        "rearElbow": [
+          -58.22,
+          205.07
+        ],
+        "rearWrist": [
+          -12.5,
+          200
+        ],
+        "rearHand": [
+          -4.5,
+          202
+        ],
+        "leadHip": [
+          15.68,
+          132.6
+        ],
+        "leadKnee": [
+          82.73,
+          92.74
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          136.6
+        ],
+        "rearKnee": [
+          -17.59,
+          58.62
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 1.011,
+      "centerOffsetX": 0
+    },
+    {
+      "id": "guard_06",
+      "file": "guard_06.png",
+      "celNumber": 6,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -76,
+        "anchorY": 0,
+        "rearX": -76,
+        "leadX": 76
+      },
+      "anchors": {
+        "head": [
+          13.75,
+          250.88
+        ],
+        "hip": [
+          0,
+          129.4
+        ],
+        "butt": [
+          -20.16,
+          125.4
+        ],
+        "vent": [
+          -24.16,
+          125.4,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          13.75,
+          272.88
+        ],
+        "head": [
+          13.75,
+          250.88
+        ],
+        "neck": [
+          8.75,
+          229.4
+        ],
+        "chest": [
+          7,
+          219.4
+        ],
+        "hip": [
+          0,
+          129.4
+        ],
+        "butt": [
+          -20.16,
+          125.4
+        ],
+        "leadShoulder": [
+          28.32,
+          217.4
+        ],
+        "leadElbow": [
+          23.63,
+          169.63
+        ],
+        "leadWrist": [
+          49,
+          208
+        ],
+        "leadHand": [
+          54.52,
+          216.34
+        ],
+        "rearShoulder": [
+          -14.32,
+          221.4
+        ],
+        "rearElbow": [
+          -58.88,
+          203.55
+        ],
+        "rearWrist": [
+          -13.5,
+          196
+        ],
+        "rearHand": [
+          -5.5,
+          198
+        ],
+        "leadHip": [
+          15.68,
+          127.4
+        ],
+        "leadKnee": [
+          85.3,
+          92.22
+        ],
+        "leadAnkle": [
+          68.96,
+          18
+        ],
+        "leadHeel": [
+          60,
+          0
+        ],
+        "leadToe": [
+          92,
+          0
+        ],
+        "rearHip": [
+          -15.68,
+          131.4
+        ],
+        "rearKnee": [
+          -14.78,
+          53.41
+        ],
+        "rearAnkle": [
+          -83.04,
+          20
+        ],
+        "rearHeel": [
+          -92,
+          2
+        ],
+        "rearToe": [
+          -60,
+          2
+        ]
+      },
+      "expectedHeightRatio": 0.989,
+      "centerOffsetX": 0
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 8,
+      "pose": "guard_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 8,
+      "duration": 5,
+      "pose": "guard_02",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 13,
+      "duration": 3,
+      "pose": "guard_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 16,
+      "duration": 2,
+      "pose": "guard_06",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 18,
+      "duration": 6,
+      "pose": "guard_04",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 24,
+      "duration": 4,
+      "pose": "guard_05",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 28,
+      "duration": 7,
+      "pose": "guard_04",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 35,
+      "duration": 4,
+      "pose": "guard_02",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 39,
+      "duration": 2,
+      "pose": "guard_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 41,
+      "duration": 3,
+      "pose": "guard_05",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 44,
+      "duration": 4,
+      "pose": "guard_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    }
+  ]
+}

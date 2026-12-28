@@ -1,0 +1,370 @@
+{
+  "schemaVersion": 1,
+  "fighter": "wiz",
+  "archetype": "quirky",
+  "move": "guard",
+  "format": "png-frames",
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "clip": "guard",
+  "pixelsPerUnit": 1,
+  "strideLength": 0,
+  "cycleTicks": 48,
+  "poses": [
+    {
+      "id": "guard_01",
+      "file": "001.png",
+      "celNumber": 1,
+      "width": 260,
+      "height": 319,
+      "pivot": {
+        "x": 131,
+        "y": 315
+      },
+      "visibleHeight": 311,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -77.5,
+        "anchorY": 0,
+        "rearX": -77.5,
+        "leadX": 98
+      },
+      "anchors": {
+        "head": [
+          -0.651,
+          251.955
+        ],
+        "hip": [
+          0,
+          148.537
+        ],
+        "butt": [
+          -22.559,
+          143.896
+        ],
+        "vent": [
+          -27.201,
+          143.896,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "guard_02",
+      "file": "002.png",
+      "celNumber": 2,
+      "width": 255,
+      "height": 312,
+      "pivot": {
+        "x": 130,
+        "y": 308
+      },
+      "visibleHeight": 304,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -78,
+        "anchorY": 0,
+        "rearX": -78,
+        "leadX": 93.5
+      },
+      "anchors": {
+        "head": [
+          -2.893,
+          246.137
+        ],
+        "hip": [
+          0,
+          142.654
+        ],
+        "butt": [
+          -22.559,
+          138.012
+        ],
+        "vent": [
+          -27.201,
+          138.012,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "guard_03",
+      "file": "003.png",
+      "celNumber": 3,
+      "width": 257,
+      "height": 308,
+      "pivot": {
+        "x": 130.5,
+        "y": 304
+      },
+      "visibleHeight": 300,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -78,
+        "anchorY": 0,
+        "rearX": -78,
+        "leadX": 94.5
+      },
+      "anchors": {
+        "head": [
+          -2.278,
+          242.793
+        ],
+        "hip": [
+          0,
+          139.289
+        ],
+        "butt": [
+          -22.559,
+          134.647
+        ],
+        "vent": [
+          -27.201,
+          134.647,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "guard_04",
+      "file": "004.png",
+      "celNumber": 4,
+      "width": 262,
+      "height": 326,
+      "pivot": {
+        "x": 131,
+        "y": 322
+      },
+      "visibleHeight": 318,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -78,
+        "anchorY": 0,
+        "rearX": -78,
+        "leadX": 98.5
+      },
+      "anchors": {
+        "head": [
+          -0.045,
+          257.877
+        ],
+        "hip": [
+          0,
+          154.421
+        ],
+        "butt": [
+          -22.559,
+          149.779
+        ],
+        "vent": [
+          -27.201,
+          149.779,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "guard_05",
+      "file": "005.png",
+      "celNumber": 5,
+      "width": 265,
+      "height": 323,
+      "pivot": {
+        "x": 131.5,
+        "y": 319
+      },
+      "visibleHeight": 315,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -78,
+        "anchorY": 0,
+        "rearX": -78,
+        "leadX": 101
+      },
+      "anchors": {
+        "head": [
+          1.008,
+          255.387
+        ],
+        "hip": [
+          0,
+          151.903
+        ],
+        "butt": [
+          -22.559,
+          147.261
+        ],
+        "vent": [
+          -27.201,
+          147.261,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "guard_06",
+      "file": "006.png",
+      "celNumber": 6,
+      "width": 255,
+      "height": 315,
+      "pivot": {
+        "x": 129.5,
+        "y": 311
+      },
+      "visibleHeight": 307,
+      "scale": 1,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -78,
+        "anchorY": 0,
+        "rearX": -78,
+        "leadX": 93.5
+      },
+      "anchors": {
+        "head": [
+          -1.791,
+          248.574
+        ],
+        "hip": [
+          0,
+          145.172
+        ],
+        "butt": [
+          -22.559,
+          140.53
+        ],
+        "vent": [
+          -27.201,
+          140.53,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 6,
+      "pose": "guard_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 6,
+      "duration": 6,
+      "pose": "guard_02",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 12,
+      "duration": 2,
+      "pose": "guard_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 14,
+      "duration": 6,
+      "pose": "guard_02",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 20,
+      "duration": 2,
+      "pose": "guard_06",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 22,
+      "duration": 8,
+      "pose": "guard_04",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 30,
+      "duration": 6,
+      "pose": "guard_05",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 36,
+      "duration": 6,
+      "pose": "guard_06",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 42,
+      "duration": 6,
+      "pose": "guard_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    }
+  ],
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": []
+  }
+}

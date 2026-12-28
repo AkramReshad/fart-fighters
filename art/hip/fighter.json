@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "hip",
+  "archetype": "heavy",
+  "scale": 1.54,
+  "density": 0.88,
+  "pixelsPerUnit": 1,
+  "strideLength": 53,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "walk-stop",
+    "jump",
+    "jab",
+    "kick"
+  ],
+  "legacySheets": "layout.json",
+  "preserveLegacySlots": {
+    "guard": [
+      8,
+      9
+    ]
+  }
+}

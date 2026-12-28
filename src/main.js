@@ -182,6 +182,9 @@
   // ---------- global state ----------
   let tick = 0, screen = 'title', mode = 'cpu', cpuLevel = 1;
   let S = null, actors = [null, null], ghosts = [null, null], stage = 0, paused = false, pauseSel = 0;
+  const makeDustStats = () => ({ emitted: 0, total: 0 });
+  const makeTelemetry = () => ({ frame: 0, sx: 1, sy: 1, shudderX: 0, shudder: 0, smear: false, hitstop: false, takeoffT: null, landT: null, dustEmitted: 0, dustTotal: 0, pose: null });
+  let dustStats = [makeDustStats(), makeDustStats()], renderTelemetry = [makeTelemetry(), makeTelemetry()];
   let cpuInput;
   let net = { conn: null, ls: null, local: 0, state: 'menu', code: '', err: '', typed: '', remotePick: -1, rematch: [false, false], rtt: 0, delay: 3 };
   let toastMsg = null;
@@ -267,6 +270,8 @@
     actors = [anim.makeActor(c0), anim.makeActor(c1)];
     ghosts = [anim.makeActor(c0), anim.makeActor(c1)];
     if (c0 === c1) actors[1].blue = ghosts[1].blue = true;
+    dustStats = [makeDustStats(), makeDustStats()];
+    renderTelemetry = [makeTelemetry(), makeTelemetry()];
   }
   function startFight(c0, c1, st) {
     stage = st % stages().length;
@@ -280,9 +285,18 @@
         onSync(state, steps) {
           // A snapshot can jump in either direction. Recover any matching
           // stride before discarding the old poses.
+          // One marker covers both fighters when an older host only tags the attacker.
+          const hitstopFreeze = steps?.[0]?.hitstopFreeze === true || steps?.[1]?.hitstopFreeze === true;
+          // Hosts that send no marker can still describe the frozen tick both actors just observed.
+          const localFreeze = !hitstopFreeze && actors.every((actor, i) => anim.canRestoreHitstop(actor, state.f[i], state));
           const hints = actors.map((actor, i) => {
             const step = steps?.[i];
-            return actor.art?.restoreStep?.(actor, state.f[i], state, step) ?? step;
+            const restore = actor.art?.restoreStep?.(actor, state.f[i], state, step) ?? step;
+            if (hitstopFreeze || localFreeze) return {
+              ...step, ...restore, hitstopFreeze: true,
+              ...(localFreeze && actor.armorHit && { armorHit: true })
+            };
+            return restore !== step ? { ...step, ...restore } : step;
           });
           resetActors();
           drain(true, hints);
@@ -298,7 +312,23 @@
   }
   function drain(silent, steps) {
     const ev = S.ev;
-    for (let i = 0; i < 2; i++) anim.advance(actors[i], S.f[i], S, steps?.[i]);
+    for (let i = 0; i < 2; i++) {
+      const f = S.f[i], actor = actors[i], dust = dustStats[i];
+      dust.emitted = 0;
+      anim.advance(actor, f, S, steps?.[i]);
+      if (!silent && !actor.wasFrozen) {
+        const cue = actor.dustCue;
+        if (cue && !actor.hitstop) {
+          const dustX = Number.isFinite(cue.x) ? cue.x : f.x;
+          fx.onEvent({ k: cue.kind === 'brake' ? 'brakeDust' : 'footDust', i, x: dustX, y: GY }, S, actors);
+          dust.emitted++;
+        }
+        if (actor.takeoffTick === 0 || actor.landTick === 0) dust.emitted++;
+      }
+      actor.dustCue = null;
+      dust.total += dust.emitted;
+      sampleFighter(i);
+    }
     if (!silent) for (let i = 0; i < ev.length; i++) fx.onEvent(ev[i], S, actors);
     ev.length = 0;
   }
@@ -320,7 +350,8 @@
           }
         }
       }
-      sim.step(S, a, b); drain(false);
+      sim.step(S, a, b);
+      drain(false);
       if (training && S.phase === 'ko' && S.pt >= 215) { resetTraining(); return; }
     }
     if (!paused || online()) fx.update(S, actors);
@@ -360,10 +391,8 @@
   function previewActor(A, x, y, sc, face, an) {
     const pose = A.art.pose({ ch: A.ch, st: an || 'idle', t: screen === 'result' ? result.t : tick }, { frame: tick });
     const opts = { x, y, face, pose, scale: sc * CH[A.ch].sc / 1.2 };
-    if (screen === 'select' || screen === 'title') {
-      opts.pose = { ...pose, clip: CH[A.ch].id + '_' + pose.clip };
-      FF.cels.get('lineup').draw(ctx, A, opts);
-    } else anim.drawActor(ctx, A, opts);
+    if (screen === 'select' || screen === 'title') FF.cels.get('lineup').draw(ctx, A, opts);
+    else anim.drawActor(ctx, A, opts);
   }
   function shadow(x, y, w) { mainCtx.fillStyle = 'rgba(0,0,0,0.45)'; mainCtx.beginPath(); mainCtx.ellipse(snap(x), snap(y), w, w * 0.2, 0, 0, 7); mainCtx.fill(); }
   const touching = () => !!(FF.touch && FF.touch.on); // on-screen pad showing: don't talk about keys
@@ -706,22 +735,35 @@
   }
   // An ambush can show a fighter beside the target while the simulation
   // keeps the real position for collisions, pushback and recovery.
-  function drawBody(c, actor, f, pose, shake = 0) {
+  function drawBody(c, actor, f, pose, shake = 0, sx = 1, sy = 1) {
     const at = actor.presentation;
     if (at?.hidden || (f.mv === 'sku_sb' && f.t >= 8 && f.t <= 14)) return;
     // Keep the last get-up drawing connected to guard during wake-up immunity.
     const waking = f.inv > 0 && f.st === 'idle';
     const fade = 1 - Math.min(f.inv, 5) * .07;
     anim.drawActor(c, actor, {
-      x: (at?.x ?? f.x) + shake, y: at?.y ?? f.y, face: at?.face ?? f.f, pose,
+      x: (at?.x ?? f.x) + shake, y: at?.y ?? f.y, face: at?.face ?? f.f, pose, sx, sy,
       alpha: waking ? fade : undefined
     });
     actor.art.foreground?.(c, actor, f);
   }
+  function sampleFighter(i) {
+    const f = S.f[i], actor = actors[i], dust = dustStats[i];
+    const pose = actor.pose || anim.targetPose(f, S);
+    const { sx, sy, hitstop, shudderX } = anim.effects(actor, f, S.frame, paused);
+    renderTelemetry[i] = {
+      frame: S.frame, sx, sy, shudderX, shudder: shudderX,
+      smear: !!pose?.smear, hitstop,
+      takeoffT: actor.takeoffTick, landT: actor.landTick,
+      dustEmitted: dust.emitted, dustTotal: dust.total,
+      pose: pose ? { clip: pose.clip, number: pose.number, dx: pose.dx, lift: pose.lift, smear: !!pose.smear } : null
+    };
+    return pose;
+  }
   function drawFighter(i) {
-    const f = S.f[i], actor = actors[i];
-    const shudder = S.stop > 0 && S.sf < 0 && (f.st === 'hit' || f.st === 'airhit' || f.st === 'block');
-    drawBody(ctx, actor, f, actor.pose || anim.targetPose(f, S), shudder ? (tick % 2 ? 3 : -3) : 0);
+    const pose = sampleFighter(i);
+    const { sx, sy, shudderX } = renderTelemetry[i];
+    drawBody(ctx, actors[i], S.f[i], pose, shudderX, sx, sy);
   }
   // Leave room for a fallen body at either wall. At very long range on a
   // phone, fit the combat plane between the pads. Keep the HUD at full size.
@@ -1175,6 +1217,6 @@
   }
   // test hooks
   FF.game = { get S() { return S; }, get screen() { return screen; }, get net() { return net; }, get paused() { return paused; }, startFight: function (a, b, st, m) { mode = m || 'test'; startFight(a, b, st || 0); }, skipVs: function () { if (vs) vs.t = 200; },
-    setScreen: go, keys: keys, get view() { return view; }, debugSheet: debugSheet, get actors() { return actors; } };
+    setScreen: go, keys: keys, get view() { return view; }, debugSheet: debugSheet, get actors() { return actors; }, get renderTelemetry() { return renderTelemetry; } };
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot();
 })();

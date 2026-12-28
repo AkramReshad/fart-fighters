@@ -1,263 +1,443 @@
 // Build-time only. Needs dwebp and cwebp from libwebp. See docs/fighter-animation.md.
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const { publish } = require('./fighter-atlas.js');
+const { publish, verifyLineupCoverage } = require('./fighter-atlas.js');
+const { readPng: pngReadPng } = require('./png.js');
+const { ALPHA_CUTOFF, readSheet, readLegacySheet, split, footprint, trimPng } = require('./webp-sheet.js');
+const {
+  limit, DEFAULT_CACHE_DIR, poseToSpec, assembleLayout, createAtlas,
+  writeAtlasManifest, tileCacheKey, getCachedTile, createSheetSlotAdder
+} = require('./atlas-packer.js');
+const { compileFighterMeta } = require('./compile-meta.js');
+const { withFighterSourceRead } = require('./fighter-registration.js');
+const { validateFighter, validatePng, loadValidatedMoves } = require('./validate-source.js');
 
 const root = path.resolve(__dirname, '..');
-const limit = 4096, pad = 2, alphaCutoff = 64;
 
-function readSheet(file) {
-  const pam = execFileSync('dwebp', ['-quiet', file, '-pam', '-o', '-'], { maxBuffer: 128 * 1024 * 1024 });
-  const start = pam.indexOf('ENDHDR\n') + 7;
-  const header = pam.toString('ascii', 0, start);
-  const w = Number(header.match(/WIDTH (\d+)/)?.[1]), h = Number(header.match(/HEIGHT (\d+)/)?.[1]);
-  if (!w || !h || !header.includes('DEPTH 4') || pam.length - start !== w * h * 4) {
-    throw Error(file + ' needs an RGBA image with real transparency');
-  }
-  const pixels = pam.subarray(start);
-  // Some exports include an alpha channel but leave a wash across the sheet.
-  // Diagnose it before we look for gutters, including on single-pose sheets.
-  let minAlpha = 255;
-  for (let i = 3; i < pixels.length && minAlpha >= alphaCutoff; i += 4) {
-    minAlpha = Math.min(minAlpha, pixels[i]);
-  }
-  if (minAlpha >= alphaCutoff) {
-    throw Error(file + ' has no clear background (minimum alpha ' + minAlpha + '). Export a transparent cutout.');
-  }
-  return { w, h, pixels, visible: (x, y) => pixels[(y * w + x) * 4 + 3] >= alphaCutoff };
+function readPng(filePath, options = {}) {
+  const opts = typeof options === 'number' ? { alphaCutoff: options } : options;
+  return pngReadPng(filePath, {
+    alphaCutoff: ALPHA_CUTOFF, requireTransparency: true, requireRgba: true, requireVisibleInk: true, ...opts
+  });
 }
 
-// A sheet can drift from the requested grid. Prefer an empty gutter near the
-// nominal boundary. Cutting through a drawing is a production error.
-function gutter(position, cellSize, empty) {
-  const center = Math.round(position);
-  for (let offset = 0; offset <= cellSize * .28; offset++) {
-    if (empty(center - offset)) return center - offset;
-    if (offset && empty(center + offset)) return center + offset;
-  }
-  throw Error('No transparent gutter near ' + center + '. Separate the drawings or specify a seam.');
+function loadFighterSource(dir, options = {}) {
+  return withFighterSourceRead(dir, () => loadSource(dir, options));
 }
 
-function split(image, columns, rows, seams = []) {
-  const { w, h, visible } = image;
-  if (columns > w || rows > h || rows < 1) throw Error('Invalid sheet dimensions');
-  for (const { row, column, at, above, below } of seams) {
-    if (![row, column, at, above, below].every(Number.isInteger) ||
-        row < 0 || row >= rows || column < 1 || column >= columns ||
-        at < 1 || at >= h || Math.min(above, below) < 1 || Math.max(above, below) >= w) {
-      throw Error('Invalid seam at row ' + row + ', boundary ' + column);
-    }
-  }
-  const cells = [];
-  let top = 0;
-  for (let r = 0; r < rows; r++) {
-    const end = r === rows - 1 ? h : gutter((r + 1) * h / rows, h / rows, y => {
-      for (let x = 0; x < w; x++) if (visible(x, y)) return false;
-      return true;
+function loadSource(dir, options) {
+  const fighterPath = path.join(dir, 'fighter.json');
+  const framesDir = path.join(dir, 'frames');
+  const hasFighter = fs.existsSync(fighterPath);
+  const hasFrames = fs.existsSync(framesDir);
+
+  let fighterMeta = null;
+  if (hasFighter) {
+    fighterMeta = validateFighter(JSON.parse(fs.readFileSync(fighterPath, 'utf8')), {
+      dir, filePath: fighterPath, allowPartial: options.allowPartial ?? true, expectedId: options.expectedId
     });
-    let left = () => 0;
-    for (let col = 1; col <= columns; col++) {
-      const seam = seams.find(s => s.row === r && s.column === col);
-      if (seam) {
-        if (seam.at <= top || seam.at >= end) throw Error('Seam step outside row ' + r);
-        const from = Math.min(seam.above, seam.below), to = Math.max(seam.above, seam.below);
-        for (let x = from; x < to; x++) {
-          if (visible(x, seam.at - 1) && visible(x, seam.at)) throw Error('Seam crosses ink on row ' + r);
+  }
+
+  const layoutFile = fighterMeta?.legacySheets === null ? null : path.join(dir, fighterMeta?.legacySheets || 'layout.json');
+  const layout = layoutFile && fs.existsSync(layoutFile) ? JSON.parse(fs.readFileSync(layoutFile, 'utf8')) : null;
+  if (!hasFighter && !hasFrames && !layout) throw Error('Missing fighter.json, frames/, and layout.json in ' + dir);
+
+  const { moves, clipToMove } = loadValidatedMoves(dir, {
+    fighterMeta, checkPng: options.checkPng ?? false, pngCache: options.pngCache || null,
+    computeHash: !!options.computeHash, requireMoveJson: false
+  });
+
+  const controllerClips = new Set();
+  const occupiedClips = new Set([
+    ...clipToMove.keys(), ...Object.keys(layout?.sheets ?? {}), ...Object.values(fighterMeta?.legacyAlias ?? {})
+  ]);
+  for (const [moveName, entry] of moves) {
+    if (!entry.moveMeta.poses.some(pose => pose.controllerCel)) continue;
+    const sourceClip = 'source_' + entry.clip;
+    if (occupiedClips.has(sourceClip)) throw Error('Controller-bound move "' + moveName + '" conflicts with clip "' + sourceClip + '"');
+    controllerClips.add(entry.clip);
+    occupiedClips.add(sourceClip);
+    clipToMove.delete(entry.clip);
+    clipToMove.set(sourceClip, moveName);
+    entry.clip = sourceClip;
+  }
+
+  return { fighterMeta, layout, moves, clipToMove, controllerClips, hasPngSource: hasFighter || moves.size > 0 };
+}
+
+function resolveClipTiles(dir, clip, selectedSlots = null) {
+  return withFighterSourceRead(dir, () => loadClipTiles(dir, clip, selectedSlots));
+}
+
+function loadClipTiles(dir, clip, selectedSlots) {
+  const source = loadSource(dir, { allowPartial: true, checkPng: false });
+  const slotFilter = selectedSlots instanceof Set ? selectedSlots : null;
+  const moveName = source.clipToMove.get(clip);
+
+  if (moveName) {
+    const { moveMeta, moveDir } = source.moves.get(moveName);
+    const tiles = [];
+    moveMeta.poses.forEach((pose, idx) => {
+      const cel = pose.celNumber ?? (idx + 1);
+      if (slotFilter && !slotFilter.has(cel - 1)) return;
+      const pngPath = path.join(moveDir, pose.file);
+      const image = readPng(pngPath);
+      const cell = trimPng(image, pngPath);
+      tiles[cel - 1] = { image, cell, spec: poseToSpec(cell, pose, moveMeta, source.fighterMeta), effect: false, pose };
+    });
+    const preserveSlots = source.fighterMeta?.preserveLegacySlots?.[clip];
+    const legacySheet = source.layout?.sheets?.[clip];
+    if (preserveSlots && legacySheet) {
+      const neededLegacy = preserveSlots.filter(s => !tiles[s - 1] && (!slotFilter || slotFilter.has(s - 1)));
+      if (neededLegacy.length > 0) {
+        const legacyImg = readLegacySheet(path.join(dir, clip + '.webp'), legacySheet);
+        const legacyCells = split(legacyImg, legacySheet.columns, legacySheet.cels.length / legacySheet.columns, legacySheet.seams);
+        for (const s of neededLegacy) {
+          if (legacySheet.cels[s - 1] && legacyCells[s - 1]) {
+            tiles[s - 1] = { image: legacyImg, cell: legacyCells[s - 1], spec: legacySheet.cels[s - 1], effect: !!legacySheet.effect };
+          }
         }
       }
-      const cut = col === columns ? w : seam ? null : gutter(col * w / columns, w / columns, x => {
-        for (let y = top; y < end; y++) if (visible(x, y)) return false;
-        return true;
-      });
-      const right = seam ? y => y < seam.at ? seam.above : seam.below : () => cut;
-      let x0 = w, y0 = h, x1 = 0, y1 = 0;
-      for (let y = top; y < end; y++) {
-        const min = left(y), max = right(y);
-        if (min < 0 || max > w || min >= max || (seam && visible(max, y))) throw Error('Invalid seam on row ' + r);
-        for (let x = min; x < max; x++) if (visible(x, y)) {
-          x0 = Math.min(x0, x); y0 = Math.min(y0, y);
-          x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1);
-        }
-      }
-      cells.push(x1 <= x0 ? null : { top, end, left, right, x0, y0, width: x1 - x0, height: y1 - y0 });
-      left = right;
     }
-    top = end;
+    return { source: 'png', tiles };
   }
-  return cells;
-}
 
-// Report ink close to the floor before resizing. A lifted toe, a cape or a
-// palm may be present too, so the artist chooses the actual support point.
-function footprint(image, cell) {
-  const { x0, y0, width, height } = cell;
-  const end = y0 + height, top = end - Math.ceil(height * .04);
-  const spans = [];
-  for (let x = 0; x < width; x++) {
-    for (let y = top; y < end; y++) {
-      if (x0 + x < cell.left(y) || x0 + x >= cell.right(y) || !image.visible(x0 + x, y)) continue;
-      const run = spans.at(-1);
-      if (run && x <= run[1] + 2) run[1] = x;
-      else spans.push([x, x]);
-      break;
+  let sheetName = clip;
+  let sheetDef = source.layout?.sheets?.[sheetName];
+  if (!sheetDef && source.fighterMeta?.legacyAlias) {
+    const aliased = Object.entries(source.fighterMeta.legacyAlias).find(([, target]) => target === clip)?.[0];
+    if (aliased && source.layout?.sheets?.[aliased]) {
+      sheetName = aliased;
+      sheetDef = source.layout.sheets[sheetName];
     }
   }
-  return spans.map(pair => pair.join('–')).join(', ');
+  if (!sheetDef) throw Error('Clip "' + clip + '" not found in ' + dir);
+  const original = readLegacySheet(path.join(dir, sheetName + '.webp'), sheetDef);
+  const cuts = split(original, sheetDef.columns, sheetDef.cels.length / sheetDef.columns, sheetDef.seams);
+  const tiles = sheetDef.cels.map((spec, i) => (
+    spec === null || !cuts[i] || (slotFilter && !slotFilter.has(i))
+      ? null : { image: original, cell: cuts[i], spec, effect: !!sheetDef.effect }
+  ));
+  return { source: 'webp', tiles };
 }
 
-// Downsample uniformly in premultiplied RGBA. Discard faint alpha noise in
-// clear space, retain antialiasing at the silhouette and leave a filter margin.
-function rasterize(image, cell, scale, w, h) {
-  const { pixels } = image;
-  const data = Buffer.alloc(w * h * 4);
-  for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
-    const x0 = cell.x0 + (u - pad) / scale, x1 = x0 + 1 / scale;
-    const y0 = cell.y0 + (v - pad) / scale, y1 = y0 + 1 / scale;
-    let r = 0, g = 0, b = 0, a = 0;
-    for (let y = Math.max(cell.top, Math.floor(y0)); y < Math.min(cell.end, y1); y++) {
-      const dy = Math.min(y + 1, y1) - Math.max(y, y0);
-      for (let x = Math.max(cell.left(y), Math.floor(x0)); x < Math.min(cell.right(y), x1); x++) {
-        const i = (y * image.w + x) * 4;
-        const weight = (Math.min(x + 1, x1) - Math.max(x, x0)) * dy * pixels[i + 3];
-        a += weight;
-        r += weight * pixels[i]; g += weight * pixels[i+1]; b += weight * pixels[i+2];
-      }
-    }
-    const alpha = Math.round((a * scale * scale - 17) * 255 / 222);
-    if (alpha <= 0) continue;
-    const j = (v * w + u) * 4;
-    data[j] = Math.round(r / a); data[j+1] = Math.round(g / a); data[j+2] = Math.round(b / a);
-    data[j+3] = Math.min(alpha, 255);
-  }
-  return data;
-}
-
-function prepare(cell, spec, density, effect) {
-  if (!Array.isArray(spec) || ![2,3].includes(spec.length) || !spec.every(Number.isFinite) || spec[0] <= 0) {
-    throw Error('Expected [size, x, optional y] with a positive size');
-  }
-  const [size, x, y = 0] = spec;
-  const scale = size / (effect ? cell.width : cell.height);
-  const w = Math.round(cell.width * scale * density) + pad * 2;
-  const h = Math.round(cell.height * scale * density) + pad * 2;
-  if (w > limit || h > limit) throw Error('Cel exceeds ' + limit + ' pixels');
-  const pivot = n => Math.round((n + pad / density) * 10) / 10;
-  const px = pivot(effect ? x * scale : x), py = pivot(effect ? y * scale : size + y);
-  return { w, h, rect: [0, 0, w, h, px, py], scale: scale * density };
-}
-
-// Largest first, then fill the shortest shelf that still has room.
-function place(frames, width) {
-  let height = 0;
-  const shelves = [];
-  for (const { w, h, rect } of frames) {
-    let shelf;
-    for (const row of shelves) if (row.x + w <= width && (!shelf || row.h < shelf.h)) shelf = row;
-    if (!shelf) {
-      shelf = { x: 0, y: height, h };
-      shelves.push(shelf);
-      height += h + 2;
-    }
-    rect[0] = shelf.x; rect[1] = shelf.y;
-    shelf.x += w + 2;
-  }
-  return height + height % 2;
-}
-
-function assemble(frames) {
-  if (!frames.length) throw Error('No drawings to pack. Add a sheet to layout.json.');
-  frames.sort((a,b) => b.h - a.h || b.w - a.w);
-  let width = limit, height = place(frames, limit);
-  const widest = Math.max(...frames.map(f => f.w));
-  for (let w = limit - 8; w >= widest; w -= 8) {
-    const h = place(frames, w);
-    if (h <= limit && w * h < width * height) { width = w; height = h; }
-  }
-  if (height > limit) throw Error('Atlas exceeds 4096 × 4096. Trim unused drawings or reduce density.');
-  place(frames, width);
-  const out = Buffer.alloc(width * height * 4);
-  for (const { rect: [x, y, w, h], data } of frames) {
-    for (let row = 0; row < h; row++) {
-      data.copy(out, ((row + y) * width + x) * 4, row * w * 4, (row + 1) * w * 4);
-    }
-  }
-  const header = Buffer.from('P7\nWIDTH ' + width + '\nHEIGHT ' + height + '\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n');
-  const webp = execFileSync('cwebp', ['-quiet','-sharp_yuv','-q','90','-m','5','-alpha_q','72','-o','-','--','-'],
-    { input: Buffer.concat([header, out]), maxBuffer: 128 * 1024 * 1024 });
-  console.log(frames.length + ' cels, ' + width + ' × ' + height + ', ' + webp.length + ' bytes');
-  return webp;
-}
-
-// Both combat and menu atlases share one decoded pixel budget. Reject an
-// overflowing tile before allocating or scaling its pixels.
-function createAtlas(density) {
-  if (!Number.isFinite(density) || density <= 0) throw Error('Invalid atlas density');
-  const frames = [];
-  let remaining = limit * limit;
-  function add(image, cell, spec, effect = false) {
-    const tile = prepare(cell, spec, density, effect);
-    remaining -= tile.w * tile.h;
-    if (remaining < 0) throw Error('Drawings exceed the atlas pixel budget');
-    tile.data = rasterize(image, cell, tile.scale, tile.w, tile.h);
-    frames.push(tile);
-    return tile.rect;
-  }
-  return { add, encode: () => assemble(frames) };
-}
-
-function pack(id) {
+function pack(id, options = {}) {
   if (!/^[a-z][a-z0-9]*$/.test(id || '')) throw Error('Usage: node tools/pack-fighter.js <fighter-id>');
-  const dir = path.join(root, 'art', id);
-  const { density, sheets } = JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'), 'utf8'));
-  const atlas = createAtlas(density), clips = [];
-  for (const [name, { columns, cels, seams, effect }] of Object.entries(sheets)) {
-    if (!/^[a-z]\w*$/.test(name) || ['density', 'src'].includes(name) ||
-        !Number.isInteger(columns) || columns < 1 || !Array.isArray(cels) || !cels.length || cels.length % columns) {
-      throw Error('Invalid sheet ' + name);
-    }
-    try {
-      const image = readSheet(path.join(dir, name + '.webp'));
-      const cells = split(image, columns, cels.length / columns, seams);
-      const rects = [];
-      cels.forEach((spec, i) => {
-        if (spec === null) {
-          if (effect) throw Error('Effect loops need a drawing in every slot');
-          rects.push(null);
-          return;
-        }
-        if (!cells[i]) throw Error('Empty cel ' + (i + 1));
-        rects.push(atlas.add(image, cells[i], spec, effect));
-      });
-      if (!rects.some(Boolean)) throw Error('No drawings selected');
-      clips.push([name, rects]);
-    } catch (error) {
-      throw Error(name + ': ' + error.message);
-    }
-  }
-  const image = atlas.encode(); // Packing assigns the source coordinates in each rectangle.
-  const code = [
-    '// Generated by tools/pack-fighter.js from art/' + id + '/layout.json.',
-    '// [source x, y, width, height, pivot x, y]. Pivots are in logical game units.',
-    'FF.' + id + 'Frames = {', '  density: ' + density + ',',
-    clips.map(([name, rects]) => '  ' + name + ': ' + JSON.stringify(rects)).join(',\n'), '};', ''
-  ].join('\n');
-  publish(path.join(root, 'src'), id, image, code);
+  const rootDir = options.rootDir || root;
+  const dir = options.artDir || path.join(rootDir, 'art', id);
+  const publishPacked = withFighterSourceRead(dir, () => preparePack(id, dir, rootDir, options));
+  return publishPacked();
 }
 
-if (require.main !== module) {
-  module.exports = { readSheet, split, createAtlas };
-} else if (process.argv[2] === '--measure') {
-  const [, , , file, cols, rows] = process.argv;
-  if (![cols, rows].every(n => Number.isInteger(+n) && +n > 0)) throw Error('Expected <sheet.webp> <columns> <rows>');
-  const image = readSheet(file);
-  const layout = path.join(path.dirname(file), 'layout.json');
-  const name = path.basename(file, '.webp');
-  const seams = fs.existsSync(layout) ? JSON.parse(fs.readFileSync(layout, 'utf8')).sheets?.[name]?.seams : undefined;
-  const cells = split(image, +cols, +rows, seams);
-  console.table(cells.map((cell, i) => {
-    if (!cell) return { cel: i + 1, base: 'empty' };
-    const { x0, y0, width, height } = cell;
-    return { cel: i + 1, x0, y0, width, height, base: footprint(image, cell) };
-  }));
-} else pack(process.argv[2]);
+function preparePack(id, dir, rootDir, options) {
+  const outDir = options.outDir || path.join(rootDir, 'src');
+  const useCache = !options.noCache;
+  const cacheDir = options.cacheDir || DEFAULT_CACHE_DIR;
+  const blockAlign = options.blockAlign ?? 1;
+  const ownsPngCache = !options.pngCache;
+  const pngCache = options.pngCache || new Map();
+
+  const source = loadSource(dir, {
+    allowPartial: options.allowPartial ?? true, expectedId: id, checkPng: !useCache, pngCache, computeHash: false
+  });
+  const { fighterMeta, layout, moves, controllerClips, hasPngSource } = source;
+  const density = fighterMeta?.density ?? layout?.density;
+  if (!Number.isFinite(density) || density <= 0) throw Error('Missing valid density in fighter.json or layout.json for ' + id);
+
+  const atlas = createAtlas(density, { dedupe: hasPngSource });
+  const clips = [], clipSources = new Map(), overriddenClips = new Set(), pngClipMap = new Map();
+  const counters = { cacheHits: 0, cacheMisses: 0 };
+
+  // Step A: Pack PNG+JSON covered moves, consulting disk tile cache before decoding PNGs.
+  const rawHashCache = new Map();
+  for (const [moveName, { moveMeta, moveDir, clip }] of moves.entries()) {
+    const rects = [], tileEntries = [];
+    const pixelsPerUnit = moveMeta.pixelsPerUnit ?? fighterMeta?.pixelsPerUnit ?? 1;
+    moveMeta.poses.forEach((pose, idx) => {
+      const pngPath = path.join(moveDir, pose.file);
+      const cel = pose.celNumber ?? (idx + 1);
+      let rect, sourceRect, originalSize;
+      if (useCache) {
+        if (!fs.existsSync(pngPath)) {
+          validatePng(pngPath, pose.width, pose.height, {
+            fighter: fighterMeta?.id || id, move: moveName, pose: pose.id
+          });
+        }
+        let rawHash = rawHashCache.get(pngPath);
+        if (!rawHash) {
+          rawHash = createHash('sha256').update(fs.readFileSync(pngPath)).digest('hex');
+          rawHashCache.set(pngPath, rawHash);
+        }
+        const key = tileCacheKey({
+          sourceFileHash: rawHash,
+          pose: {
+            width: pose.width,
+            height: pose.height,
+            pivotX: pose.pivot.x,
+            pivotY: pose.pivot.y,
+            scale: Number.isFinite(pose.scale) ? pose.scale : null,
+            visibleHeight: Number.isFinite(pose.visibleHeight) ? pose.visibleHeight : null,
+            lift: pose.lift ?? 0,
+            pixelsPerUnit
+          },
+          density,
+          effect: false,
+          seams: null,
+          alphaCutoff: ALPHA_CUTOFF,
+          dedupe: hasPngSource
+        });
+        const cached = getCachedTile(key, cacheDir, { dedupe: hasPngSource, requireOriginalSize: true });
+        if (cached && cached.originalSize[0] === pose.width && cached.originalSize[1] === pose.height) {
+          rect = atlas.addCached(cached);
+          sourceRect = [cached.cell.x0, cached.cell.y0, cached.cell.width, cached.cell.height];
+          originalSize = cached.originalSize;
+          counters.cacheHits++;
+        } else {
+          const image = validatePng(pngPath, pose.width, pose.height, {
+            cache: pngCache, fighter: fighterMeta?.id || id, move: moveName, pose: pose.id
+          });
+          const cell = trimPng(image, pngPath);
+          const spec = poseToSpec(cell, pose, moveMeta, fighterMeta);
+          rect = atlas.add(image, cell, spec, false, { key, cacheDir, originalSize: [image.w, image.h] });
+          sourceRect = [cell.x0, cell.y0, cell.width, cell.height];
+          originalSize = [image.w, image.h];
+          counters.cacheMisses++;
+        }
+      } else {
+        const image = readPng(pngPath, { cache: pngCache });
+        const cell = trimPng(image, pngPath);
+        const spec = poseToSpec(cell, pose, moveMeta, fighterMeta);
+        rect = atlas.add(image, cell, spec, false);
+        sourceRect = [cell.x0, cell.y0, cell.width, cell.height];
+        originalSize = [image.w, image.h];
+        counters.cacheMisses++;
+      }
+      rects[cel - 1] = rect;
+      tileEntries[cel - 1] = {
+        rect, poseId: pose.id,
+        source: {
+          type: 'png-frame', file: path.relative(rootDir, pngPath).replace(/\\/g, '/'),
+          sourceRect, originalSize
+        }
+      };
+    });
+    for (let i = 0; i < rects.length; i++) {
+      if (rects[i] === undefined) rects[i] = null;
+      if (tileEntries[i] === undefined) tileEntries[i] = null;
+    }
+    if (!rects.some(Boolean)) throw Error(moveName + ': No drawings selected');
+    clips.push([clip, rects]);
+    clipSources.set(clip, tileEntries);
+    pngClipMap.set(clip, { rects, tileEntries });
+    overriddenClips.add(clip);
+  }
+  rawHashCache.clear();
+  if (ownsPngCache) pngCache.clear();
+
+  // Step B: Pack legacy layout.json sheets (skipping dwebp/split/rasterize on full tile-cache hits).
+  if (layout && layout.sheets) {
+    for (const [name, sheetDef] of Object.entries(layout.sheets)) {
+      const { columns, cels, seams, effect, matteFloor } = sheetDef;
+      if (!/^[a-z]\w*$/.test(name) || ['density', 'src'].includes(name) ||
+          !Number.isInteger(columns) || columns < 1 || !Array.isArray(cels) || !cels.length || cels.length % columns) {
+        throw Error('Invalid sheet ' + name);
+      }
+      const isOverridden = overriddenClips.has(name);
+      const preserveSlots = isOverridden ? fighterMeta?.preserveLegacySlots?.[name] : null;
+      const aliasClip = isOverridden || controllerClips.has(name) ? fighterMeta?.legacyAlias?.[name] : null;
+      if (isOverridden && !preserveSlots && !aliasClip) continue;
+
+      const webpPath = path.join(dir, name + '.webp');
+      const relWebp = path.relative(rootDir, webpPath).replace(/\\/g, '/');
+      try {
+        if ((!isOverridden || aliasClip) && effect && cels.some(s => s === null)) {
+          throw Error('Effect loops need a drawing in every slot');
+        }
+        const needed = new Set();
+        if (isOverridden && preserveSlots) {
+          const existing = pngClipMap.get(name);
+          for (const slot of preserveSlots) {
+            if (existing.rects[slot - 1] != null) continue;
+            if (cels[slot - 1] === null || cels[slot - 1] === undefined) throw Error('Preserved slot ' + slot + ' is null in layout.json');
+            needed.add(slot - 1);
+          }
+        }
+        if (!isOverridden || aliasClip) cels.forEach((spec, i) => { if (spec !== null) needed.add(i); });
+
+        const addSlot = createSheetSlotAdder({
+          webpPath, columns, cels, seams, effect, matteFloor, density, needed, atlas, useCache, cacheDir, counters, dedupe: hasPngSource
+        });
+
+        if (isOverridden && preserveSlots) {
+          const existing = pngClipMap.get(name);
+          for (const slot of preserveSlots) {
+            const idx = slot - 1;
+            if (existing.rects[idx] != null) continue;
+            const rect = addSlot(idx);
+            existing.rects[idx] = rect;
+            existing.tileEntries[idx] = { rect, poseId: null, source: { type: 'webp-sheet', file: relWebp, sheet: name, celIndex: idx } };
+          }
+          for (let i = 0; i < existing.rects.length; i++) {
+            if (existing.rects[i] === undefined) existing.rects[i] = null;
+            if (existing.tileEntries[i] === undefined) existing.tileEntries[i] = null;
+          }
+        }
+        if (!isOverridden || aliasClip) {
+          const targetClips = isOverridden ? [aliasClip] : aliasClip ? [name, aliasClip] : [name];
+          const rects = [], tileEntries = [];
+          cels.forEach((spec, i) => {
+            if (spec === null) { rects.push(null); tileEntries.push(null); return; }
+            const rect = addSlot(i);
+            rects.push(rect);
+            tileEntries.push({ rect, poseId: null, source: { type: 'webp-sheet', file: relWebp, sheet: name, celIndex: i } });
+          });
+          if (!rects.some(Boolean)) throw Error('No drawings selected');
+          for (const targetClip of targetClips) {
+            if (!/^[a-z]\w*$/.test(targetClip) || ['density', 'src'].includes(targetClip)) throw Error('Invalid clip name ' + targetClip);
+            if (clipSources.has(targetClip)) throw Error('Clip "' + targetClip + '" collides with an existing clip');
+            clips.push([targetClip, rects]);
+            clipSources.set(targetClip, tileEntries);
+          }
+        }
+      } catch (error) {
+        throw Error(name + ': ' + error.message);
+      }
+    }
+  }
+
+  // Step C: Encode WebP atlas, embed FF.<id>Meta when PNG source exists, and publish atomically.
+  const packedLayout = atlas.encodeWithLayout({ blockAlign, encodeWebp: true });
+  const compiledMeta = hasPngSource ? compileFighterMeta(id, fighterMeta, moves, density) : null;
+  const codeLines = [
+    '// Generated by tools/pack-fighter.js from art/' + id + (hasPngSource ? '.' : '/layout.json.'),
+    '// [source x, y, width, height, pivot x, y]. Pivots are in logical game units.',
+    'FF.' + id + 'Frames = {',
+    '  density: ' + density + ',',
+    clips.map(([name, rects]) => '  ' + name + ': ' + JSON.stringify(rects)).join(',\n'),
+    '};'
+  ];
+  if (compiledMeta) codeLines.push('FF.' + id + 'Meta = ' + JSON.stringify(compiledMeta) + ';');
+  codeLines.push('');
+  const code = codeLines.join('\n');
+
+  return () => {
+    fs.mkdirSync(outDir, { recursive: true });
+    publish(outDir, id, packedLayout.webp, code);
+
+    if (!options.quiet) {
+      console.log(
+        packedLayout.frames.length + ' cels, ' + packedLayout.width + ' × ' + packedLayout.height + ', ' +
+        packedLayout.webp.length + ' bytes (utilization ' + (packedLayout.utilization * 100).toFixed(1) +
+        '%, headroom ' + packedLayout.headroomX + '×' + packedLayout.headroomY + 'px)'
+      );
+    }
+    if (Math.min(packedLayout.headroomX, packedLayout.headroomY) < 128) {
+      console.warn('WARNING: ' + id + ' atlas is within 128px of the ' + limit + 'px limit (headroom ' + packedLayout.headroomX + '×' + packedLayout.headroomY + 'px)');
+    }
+
+    const manifest = (options.atlasManifest || options.atlasPng)
+      ? writeAtlasManifest({
+          id, rootDir, outDir, packedLayout, code, density, clipSources,
+          atlasManifest: options.atlasManifest, atlasPng: options.atlasPng, blockAlign
+        })
+      : null;
+
+    return {
+      id, density, clips, meta: compiledMeta, manifest,
+      stats: {
+        cels: packedLayout.frames.length, width: packedLayout.width, height: packedLayout.height,
+        bytes: packedLayout.webp.length, utilization: packedLayout.utilization,
+        headroomX: packedLayout.headroomX, headroomY: packedLayout.headroomY, ...counters
+      }
+    };
+  };
+}
+
+function listPackableFighters(rootDir = root) {
+  const artDir = path.join(rootDir, 'art');
+  return fs.readdirSync(artDir, { withFileTypes: true })
+    .filter(d => d.isDirectory() && /^[a-z][a-z0-9]*$/.test(d.name))
+    .map(d => d.name)
+    .filter(name => fs.existsSync(path.join(artDir, name, 'fighter.json')) || fs.existsSync(path.join(artDir, name, 'layout.json')))
+    .sort();
+}
+
+function maxMtimeMs(dir) {
+  let latest = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) latest = Math.max(latest, maxMtimeMs(p));
+    else if (entry.isFile()) latest = Math.max(latest, fs.statSync(p).mtimeMs);
+  }
+  return latest;
+}
+
+function listChangedFighters(rootDir = root) {
+  const all = listPackableFighters(rootDir);
+  const changed = new Set();
+  try {
+    const status = execFileSync('git', ['status', '--porcelain', 'art/'], { cwd: rootDir, encoding: 'utf8' });
+    for (const line of status.split('\n')) {
+      const m = /^..\s+(?:.*->\s+)?art\/([a-z][a-z0-9]*)\//.exec(line);
+      if (m && all.includes(m[1])) changed.add(m[1]);
+    }
+  } catch { /* non-git workspace */ }
+  for (const id of all) {
+    if (changed.has(id)) continue;
+    const outWebp = path.join(rootDir, 'src', id + '.webp');
+    if (!fs.existsSync(outWebp) || maxMtimeMs(path.join(rootDir, 'art', id)) > fs.statSync(outWebp).mtimeMs) changed.add(id);
+  }
+  return all.filter(id => changed.has(id));
+}
+
+function parseCli(argv) {
+  const args = argv.slice(2);
+  let id = null, all = false, changed = false, withLineup = false, verifyLineup = false;
+  let noCache = false, json = false, atlasManifest = false, atlasPng = false, blockAlign = 1;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--all') all = true;
+    else if (arg === '--changed') changed = true;
+    else if (arg === '--with-lineup') withLineup = true;
+    else if (arg === '--verify-lineup') verifyLineup = true;
+    else if (arg === '--no-cache') noCache = true;
+    else if (arg === '--json') json = true;
+    else if (arg === '--atlas-png') { atlasPng = true; if (!atlasManifest) atlasManifest = true; }
+    else if (arg === '--block-align') {
+      const val = Number(args[++i]);
+      if (!Number.isInteger(val) || val < 1) throw Error('Expected positive integer after --block-align');
+      blockAlign = val;
+    } else if (arg === '--atlas-manifest') {
+      const next = args[i + 1];
+      if (next && !next.startsWith('--') && (id !== null || all || changed || /[\\/]/.test(next) || next.startsWith('.') || (args[i + 2] && !args[i + 2].startsWith('--')))) {
+        atlasManifest = next; i++;
+      } else atlasManifest = true;
+    } else if (arg.startsWith('--')) throw Error('Unknown option ' + arg);
+    else if (id === null) id = arg;
+    else throw Error('Unexpected positional argument: ' + arg);
+  }
+  return { id, all, changed, withLineup, verifyLineup, noCache, json, atlasManifest, atlasPng, blockAlign };
+}
+
+module.exports = { readSheet, split, createAtlas, readPng, trimPng, poseToSpec, resolveClipTiles, loadFighterSource, assembleLayout, pack };
+
+if (require.main === module) {
+  if (process.argv[2] === '--measure') {
+    const [, , , file, cols, rows] = process.argv;
+    if (![cols, rows].every(n => Number.isInteger(+n) && +n > 0)) throw Error('Expected <sheet.webp> <columns> <rows>');
+    const layout = path.join(path.dirname(file), 'layout.json');
+    const sheetDef = fs.existsSync(layout) ? JSON.parse(fs.readFileSync(layout, 'utf8')).sheets?.[path.basename(file, '.webp')] : undefined;
+    const image = readLegacySheet(file, sheetDef);
+    const cells = split(image, +cols, +rows, sheetDef?.seams);
+    console.table(cells.map((cell, i) => (!cell ? { cel: i + 1, base: 'empty' } : { cel: i + 1, x0: cell.x0, y0: cell.y0, width: cell.width, height: cell.height, base: footprint(image, cell) })));
+  } else {
+    const opts = parseCli(process.argv);
+    const targets = opts.all ? listPackableFighters(root) : opts.changed ? listChangedFighters(root) : opts.id !== null ? [opts.id] : (opts.withLineup || opts.verifyLineup) ? [] : [null];
+    const packed = targets.map(target => { const res = pack(target, { ...opts, quiet: opts.json }); return { id: res.id, density: res.density, ...res.stats }; });
+    const lineup = opts.withLineup ? require('./pack-lineup.js').packLineup({ rootDir: root, quiet: opts.json }) : null;
+    const lineupVerification = opts.verifyLineup ? verifyLineupCoverage(path.join(root, 'src')) : null;
+    if (opts.json) console.log(JSON.stringify({ packed, lineup, lineupVerification }, null, 2));
+  }
+}

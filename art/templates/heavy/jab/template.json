@@ -1,0 +1,1258 @@
+{
+  "schemaVersion": 1,
+  "archetype": "heavy",
+  "move": "jab",
+  "canvas": {
+    "width": 512,
+    "height": 512,
+    "rootX": 256,
+    "groundY": 448,
+    "pixelsPerUnit": 1,
+    "stageWidth": 1280,
+    "stageHeight": 720,
+    "GY": 612
+  },
+  "strideLength": 0,
+  "cycleTicks": 15,
+  "boxes": {
+    "hurt": [
+      [
+        -27,
+        0,
+        54,
+        178
+      ]
+    ],
+    "hit": [
+      {
+        "startTick": 4,
+        "endTick": 7,
+        "box": [
+          14,
+          112,
+          72,
+          32
+        ]
+      }
+    ]
+  },
+  "poses": [
+    {
+      "id": "jab_01",
+      "file": "jab_01.png",
+      "celNumber": 1,
+      "phase": "guard",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          12.5,
+          265
+        ],
+        "hip": [
+          0,
+          134
+        ],
+        "butt": [
+          -27.36,
+          130
+        ],
+        "vent": [
+          -31.36,
+          130,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          12.5,
+          288
+        ],
+        "head": [
+          12.5,
+          265
+        ],
+        "neck": [
+          7.5,
+          242
+        ],
+        "chest": [
+          6,
+          232
+        ],
+        "hip": [
+          0,
+          134
+        ],
+        "butt": [
+          -27.36,
+          130
+        ],
+        "leadShoulder": [
+          35.12,
+          230
+        ],
+        "leadElbow": [
+          15.86,
+          181.7
+        ],
+        "leadWrist": [
+          48,
+          220
+        ],
+        "leadHand": [
+          54.43,
+          227.66
+        ],
+        "rearShoulder": [
+          -23.12,
+          234
+        ],
+        "rearElbow": [
+          -69.98,
+          211.46
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          21.28,
+          132
+        ],
+        "leadKnee": [
+          88.55,
+          92.52
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -21.28,
+          136
+        ],
+        "rearKnee": [
+          -32.43,
+          58.8
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 1,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "jab_02",
+      "file": "jab_02.png",
+      "celNumber": 2,
+      "phase": "anticipation",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          3.5,
+          260.2
+        ],
+        "hip": [
+          -4,
+          130
+        ],
+        "butt": [
+          -31.36,
+          126
+        ],
+        "vent": [
+          -35.36,
+          126,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          3.5,
+          283.2
+        ],
+        "head": [
+          3.5,
+          260.2
+        ],
+        "neck": [
+          -1.5,
+          238
+        ],
+        "chest": [
+          -2,
+          228
+        ],
+        "hip": [
+          -4,
+          130
+        ],
+        "butt": [
+          -31.36,
+          126
+        ],
+        "leadShoulder": [
+          27.12,
+          226
+        ],
+        "leadElbow": [
+          74.78,
+          205.21
+        ],
+        "leadWrist": [
+          26,
+          194.24
+        ],
+        "leadHand": [
+          16.24,
+          192.05
+        ],
+        "rearShoulder": [
+          -31.12,
+          230
+        ],
+        "rearElbow": [
+          -66.67,
+          192.05
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          17.28,
+          128
+        ],
+        "leadKnee": [
+          86.9,
+          92.83
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -25.28,
+          132
+        ],
+        "rearKnee": [
+          -29.97,
+          54.14
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.984,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "jab_03",
+      "file": "jab_03.png",
+      "celNumber": 3,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          30.5,
+          257.8
+        ],
+        "hip": [
+          8,
+          128
+        ],
+        "butt": [
+          -19.36,
+          124
+        ],
+        "vent": [
+          -23.36,
+          124,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          30.5,
+          280.8
+        ],
+        "head": [
+          30.5,
+          257.8
+        ],
+        "neck": [
+          25.5,
+          236
+        ],
+        "chest": [
+          22,
+          226
+        ],
+        "hip": [
+          8,
+          128
+        ],
+        "butt": [
+          -19.36,
+          124
+        ],
+        "leadShoulder": [
+          51.12,
+          224
+        ],
+        "leadElbow": [
+          50,
+          172.01
+        ],
+        "leadWrist": [
+          89.83,
+          202.24
+        ],
+        "leadHand": [
+          97.8,
+          208.29
+        ],
+        "rearShoulder": [
+          -7.12,
+          228
+        ],
+        "rearElbow": [
+          24.08,
+          186.4
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          29.28,
+          126
+        ],
+        "leadKnee": [
+          98.4,
+          89.85
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -13.28,
+          130
+        ],
+        "rearKnee": [
+          -29.79,
+          53.77
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.976,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "jab_04_smear",
+      "file": "jab_04_smear.png",
+      "celNumber": 4,
+      "phase": "smear",
+      "smear": true,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          44,
+          257.8
+        ],
+        "hip": [
+          14,
+          128
+        ],
+        "butt": [
+          -13.36,
+          124
+        ],
+        "vent": [
+          -17.36,
+          124,
+          -1,
+          0
+        ]
+      },
+      "smearArc": {
+        "from": [
+          97.83,
+          202.24
+        ],
+        "ctrl": [
+          119.57,
+          214.24
+        ],
+        "to": [
+          137.24,
+          202.24
+        ],
+        "width": 22
+      },
+      "joints": {
+        "headTop": [
+          44,
+          280.8
+        ],
+        "head": [
+          44,
+          257.8
+        ],
+        "neck": [
+          39,
+          236
+        ],
+        "chest": [
+          34,
+          226
+        ],
+        "hip": [
+          14,
+          128
+        ],
+        "butt": [
+          -13.36,
+          124
+        ],
+        "leadShoulder": [
+          63.12,
+          224
+        ],
+        "leadElbow": [
+          95.18,
+          210.12
+        ],
+        "leadWrist": [
+          127.24,
+          202.24
+        ],
+        "leadHand": [
+          137.24,
+          202.24
+        ],
+        "rearShoulder": [
+          4.88,
+          228
+        ],
+        "rearElbow": [
+          18.2,
+          177.73
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          35.28,
+          126
+        ],
+        "leadKnee": [
+          103.37,
+          87.95
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -7.28,
+          130
+        ],
+        "rearKnee": [
+          -30.69,
+          55.6
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.976,
+      "centerOffsetX": 14.12
+    },
+    {
+      "id": "jab_05",
+      "file": "jab_05.png",
+      "celNumber": 5,
+      "phase": "contact",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          44,
+          257.8
+        ],
+        "hip": [
+          14,
+          128
+        ],
+        "butt": [
+          -13.36,
+          124
+        ],
+        "vent": [
+          -17.36,
+          124,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          44,
+          280.8
+        ],
+        "head": [
+          44,
+          257.8
+        ],
+        "neck": [
+          39,
+          236
+        ],
+        "chest": [
+          34,
+          226
+        ],
+        "hip": [
+          14,
+          128
+        ],
+        "butt": [
+          -13.36,
+          124
+        ],
+        "leadShoulder": [
+          63.12,
+          224
+        ],
+        "leadElbow": [
+          81.61,
+          175.4
+        ],
+        "leadWrist": [
+          123.8,
+          202.24
+        ],
+        "leadHand": [
+          132.24,
+          207.61
+        ],
+        "rearShoulder": [
+          4.88,
+          228
+        ],
+        "rearElbow": [
+          18.2,
+          177.73
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          35.28,
+          126
+        ],
+        "leadKnee": [
+          103.37,
+          87.95
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -7.28,
+          130
+        ],
+        "rearKnee": [
+          -30.69,
+          55.6
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.976,
+      "centerOffsetX": 11.62
+    },
+    {
+      "id": "jab_06",
+      "file": "jab_06.png",
+      "celNumber": 6,
+      "phase": "follow_through",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          28,
+          260.2
+        ],
+        "hip": [
+          8,
+          130
+        ],
+        "butt": [
+          -19.36,
+          126
+        ],
+        "vent": [
+          -23.36,
+          126,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          28,
+          283.2
+        ],
+        "head": [
+          28,
+          260.2
+        ],
+        "neck": [
+          23,
+          238
+        ],
+        "chest": [
+          20,
+          228
+        ],
+        "hip": [
+          8,
+          130
+        ],
+        "butt": [
+          -19.36,
+          126
+        ],
+        "leadShoulder": [
+          49.12,
+          226
+        ],
+        "leadElbow": [
+          29.81,
+          177.72
+        ],
+        "leadWrist": [
+          76.25,
+          196.24
+        ],
+        "leadHand": [
+          85.54,
+          199.94
+        ],
+        "rearShoulder": [
+          -9.12,
+          230
+        ],
+        "rearElbow": [
+          26.8,
+          192.4
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          29.28,
+          128
+        ],
+        "leadKnee": [
+          97.49,
+          90.16
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -13.28,
+          132
+        ],
+        "rearKnee": [
+          -30.91,
+          56.02
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.984,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "jab_07",
+      "file": "jab_07.png",
+      "celNumber": 7,
+      "phase": "recovery",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          19,
+          262.6
+        ],
+        "hip": [
+          4,
+          132
+        ],
+        "butt": [
+          -23.36,
+          128
+        ],
+        "vent": [
+          -27.36,
+          128,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          19,
+          285.6
+        ],
+        "head": [
+          19,
+          262.6
+        ],
+        "neck": [
+          14,
+          240
+        ],
+        "chest": [
+          12,
+          230
+        ],
+        "hip": [
+          4,
+          132
+        ],
+        "butt": [
+          -23.36,
+          128
+        ],
+        "leadShoulder": [
+          41.12,
+          228
+        ],
+        "leadElbow": [
+          3.2,
+          192.42
+        ],
+        "leadWrist": [
+          53.15,
+          190.24
+        ],
+        "leadHand": [
+          63.14,
+          189.8
+        ],
+        "rearShoulder": [
+          -17.12,
+          232
+        ],
+        "rearElbow": [
+          30,
+          210.01
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          25.28,
+          130
+        ],
+        "leadKnee": [
+          93.1,
+          91.47
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -17.28,
+          134
+        ],
+        "rearKnee": [
+          -31.6,
+          57.33
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.992,
+      "centerOffsetX": -4
+    },
+    {
+      "id": "jab_08",
+      "file": "jab_08.png",
+      "celNumber": 8,
+      "phase": "transition_snap",
+      "smear": false,
+      "lift": 0,
+      "pivot": {
+        "x": 256,
+        "y": 448
+      },
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -90,
+        "anchorY": 0,
+        "rearX": -90,
+        "leadX": 82
+      },
+      "anchors": {
+        "head": [
+          15.75,
+          263.8
+        ],
+        "hip": [
+          2,
+          133
+        ],
+        "butt": [
+          -25.36,
+          129
+        ],
+        "vent": [
+          -29.36,
+          129,
+          -1,
+          0
+        ]
+      },
+      "smearArc": null,
+      "joints": {
+        "headTop": [
+          15.75,
+          286.8
+        ],
+        "head": [
+          15.75,
+          263.8
+        ],
+        "neck": [
+          10.75,
+          241
+        ],
+        "chest": [
+          9,
+          231
+        ],
+        "hip": [
+          2,
+          133
+        ],
+        "butt": [
+          -25.36,
+          129
+        ],
+        "leadShoulder": [
+          38.12,
+          229
+        ],
+        "leadElbow": [
+          -6.61,
+          202.48
+        ],
+        "leadWrist": [
+          40.92,
+          218
+        ],
+        "leadHand": [
+          50.43,
+          221.1
+        ],
+        "rearShoulder": [
+          -20.12,
+          233
+        ],
+        "rearElbow": [
+          -69.53,
+          216.81
+        ],
+        "rearWrist": [
+          -20,
+          210
+        ],
+        "rearHand": [
+          -12,
+          212
+        ],
+        "leadHip": [
+          23.28,
+          131
+        ],
+        "leadKnee": [
+          90.85,
+          92.03
+        ],
+        "leadAnkle": [
+          73.64,
+          18
+        ],
+        "leadHeel": [
+          63,
+          0
+        ],
+        "leadToe": [
+          101,
+          0
+        ],
+        "rearHip": [
+          -19.28,
+          135
+        ],
+        "rearKnee": [
+          -32,
+          58.04
+        ],
+        "rearAnkle": [
+          -98.36,
+          21
+        ],
+        "rearHeel": [
+          -109,
+          3
+        ],
+        "rearToe": [
+          -71,
+          3
+        ]
+      },
+      "expectedHeightRatio": 0.996,
+      "centerOffsetX": -4
+    }
+  ],
+  "timeline": [
+    {
+      "tick": 0,
+      "duration": 1,
+      "pose": "jab_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 1,
+      "duration": 1,
+      "pose": "jab_02",
+      "phase": "anticipation",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 2,
+      "duration": 1,
+      "pose": "jab_03",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 3,
+      "duration": 1,
+      "pose": "jab_04_smear",
+      "phase": "smear",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 4,
+      "duration": 4,
+      "pose": "jab_05",
+      "phase": "contact",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 8,
+      "duration": 3,
+      "pose": "jab_06",
+      "phase": "follow_through",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 11,
+      "duration": 2,
+      "pose": "jab_07",
+      "phase": "recovery",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 13,
+      "duration": 1,
+      "pose": "jab_08",
+      "phase": "transition_snap",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 14,
+      "duration": 1,
+      "pose": "jab_01",
+      "phase": "guard",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    }
+  ]
+}

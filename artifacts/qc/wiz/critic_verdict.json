@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "noVideoGeneration": true,
+  "fighter": "wiz",
+  "reference": "vip",
+  "threshold": 4,
+  "verdict": "PASS",
+  "scores": {
+    "foot_lock": 4,
+    "leg_alternation": 4,
+    "hip_head_arc": 4,
+    "volume_consistency": 4,
+    "silhouette_readability": 4,
+    "weight_vs_reference": 4
+  },
+  "flaggedTicks": [],
+  "reviewSource": "imported",
+  "reviewEvidence": "1568cca6c4fb1e6bc976ee2f4060cd266730659e0909ce5e026f5295d6541cf9",
+  "notes": "Reviewed the current comparison captures across movement, strikes, guard, jump, and the special, including 1x and 0.25x footage, the paired reference, representative onion skins and strips, and the five passing stage-space telemetry reports. Walk alternation and stop recovery read clearly. Jab and kick have distinct readable accents, while the jump lifts and lands cleanly. The staff stays readable through the special's casting poses and the separated projectile effects do not obscure the body. No visible defect warranted a flag."
+}

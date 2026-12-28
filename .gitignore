@@ -6,4 +6,13 @@ test/shots-*/
 
 /public/
 .vercel/
+
+__pycache__/
+/artifacts/**
+!/artifacts/qc/
+!/artifacts/qc/*/
+!/artifacts/qc/*/pose_telemetry.json
+!/artifacts/qc/*/critic_verdict.json
+
 .env*
+.fighter-registration/
