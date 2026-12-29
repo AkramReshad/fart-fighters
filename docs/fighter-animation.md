@@ -316,25 +316,33 @@ node scripts/browser-use/qc.js pep --capture --moves guard,walk_fwd,walk_back,ja
   --ref rex --out-dir artifacts/qc-diagnostic/pep-rex-focus
 ```
 
-Capture provenance includes both candidate and reference inputs. A Viper controller or atlas change invalidates every packet that captured Viper as candidate or reference. Use focused captures to verify a fix in a separate directory. If capture identity changed, rebuild and recapture the full 13-take packet for each affected identity. Capture's FFmpeg filters and encoder are single-threaded. Pose telemetry sets ONNX Runtime intra-op and inter-op threads to 1 per inference session and disables session spinning. It also disables OpenCV parallel operations and sets the FFmpeg decoder to one thread. These per-process limits do not isolate host CPU. In `repair-loop`, pose telemetry allows 180 seconds for one regular take, 360 seconds for the five-segment specials montage and 900 seconds for all 13 takes.
+Use focused captures to verify a fix in a separate directory. Capture's FFmpeg filters and encoder are single-threaded. Pose telemetry sets ONNX Runtime intra-op and inter-op threads to 1 per inference session and disables session spinning. It also disables OpenCV parallel operations and sets the FFmpeg decoder to one thread. These per-process limits do not isolate host CPU. In `repair-loop`, pose telemetry allows 180 seconds for one regular take, 360 seconds for the five-segment specials montage and 900 seconds for all 13 takes.
 
 ### Capture the comparison
 
-For a fresh built roster capture, use an empty output root outside the tracked release evidence.
+Build and capture the roster into a dedicated output root. Keep that directory and reuse it after each rebuild.
 
 ```sh
+qc_root=artifacts/qc-roster
 node build.js &&
-  qc_root=$(mktemp -d) &&
   node scripts/browser-use/qc.js --roster --capture --jobs 3 --out-dir "$qc_root"
 ```
 
-The roster command captures 15 packets under `$qc_root/<id>/`, each with the 13 default takes and default facing and wall settings. The final JSON lists each fighter, reference, directory, take count and elapsed time. Choose `--jobs` from 1 through 4, bounded by Node's available parallelism. Omitting `--out-dir` writes to `artifacts/qc`. Use single-fighter mode for alternate pairings, facings, walls, draft art or selected moves.
+The roster command captures 15 packets under `$qc_root/<id>/`, each with the 13 default takes and default facing and wall settings. Supply `--jobs` from 1 through 4, bounded by Node's available parallelism. Omitting `--out-dir` writes to `artifacts/qc`. Use single-fighter mode for alternate pairings, facings, walls, draft art or selected moves.
 
 Before capture, the roster command reads each pairing from `artifacts/qc/<id>/pose_telemetry.json`. If a `critic_verdict.json` exists in that tracked fighter directory, its fighter and reference must match the telemetry even when `--out-dir` points elsewhere. If the pairing has drifted, restore the matching evidence for the reviewed pairing. To change the pairing, capture all 13 takes in single-fighter mode with `--ref` and a separate output directory, then generate telemetry and obtain a fresh critic verdict before replacing the tracked evidence.
 
-A job failure or interruption stops scheduling and waits for active workers to clean up. The output root can contain already published takes. After addressing the error, run the capture command again with the same `$qc_root`. Use a fresh root when the build or pairing changes.
+Preflight checks that `dist/fart-fighters.html` matches the current source and packed atlases before reusing evidence. Rebuild if the bundle is missing, stale or modified. The roster command locks the output root and serves a fixed copy of the checked build and capture harness. Preflight and the final recheck use the same headless renderer as capture to draw text on a blank canvas and fingerprint the rendered label pixels. This probe also runs when every take is reused. Exact hits skip fighter and game rendering. The command runs the browser smoke check for fighters needing rendering and rechecks inputs, pairings and published evidence before reporting success.
 
-After a successful capture, generate telemetry and critic verdicts from the new media. With a custom root, point pose telemetry at `--input "$qc_root/<id>"`, the critic at `--qc-dir "$qc_root/<id>"` with that packet's reference, and the roster status check at `--qc-dir "$qc_root"`.
+Incremental capture applies to the roster command. It verifies both videos, the strip, all onion skins, the tick sidecar and the take's aggregate metadata against its saved receipt before reuse. Matching motion inputs and capture environment with intact evidence skip rendering. When fighter or shared motion inputs change within the same capture environment, capture replays the affected takes and refreshes the metadata, strip and onions. It keeps both verified video files only when the ordered lossless rendered frames match exactly. Changed frames, changes to the capture environment, and missing or damaged evidence trigger fresh encoding. Add `--force` to the roster command to rerender and encode every take.
+
+The roster JSON reports total and per-fighter counts. `captured` counts freshly encoded takes, `revalidated` counts replayed takes that retained both videos, and `reused` counts takes that skipped rendering. The per-fighter `capturedMoves` and `revalidatedMoves` identify which takes changed. `elapsedMs` gives each fighter's capture time and the full run time, which includes preflight and cleanup.
+
+Fighter motion inputs include both fighters' packed atlases, controllers and optional metadata. A Viper controller or atlas change triggers replay for every pairing with Viper on either side. Changing a shared motion script such as `sim.js` triggers replay across the roster. The capture environment includes the animation harness, capture code, browser configuration and the Node, Chromium and FFmpeg toolchain. After input changes, run the roster command in the existing directory. Rebuild first when game inputs changed.
+
+A job failure or interruption stops scheduling and waits for active workers to clean up. After addressing the error, rerun the same command in the same output root to recover interrupted publication and reuse verified takes. Preserve the directory for investigation if recovery reports an invalid journal, missing backup or intervening file change.
+
+After a successful capture, generate telemetry and critic verdicts for packets with new or refreshed evidence. With a custom root, point pose telemetry at `--input "$qc_root/<id>"`, the critic at `--qc-dir "$qc_root/<id>"` with that packet's reference, and the roster status check at `--qc-dir "$qc_root"`.
 
 For a single fighter, build first and select the capture scope.
 
@@ -349,9 +357,9 @@ The [QC entry point](../scripts/browser-use/qc.js) needs `browser-use`, Playwrig
 
 `--all-covered` follows the fighter's declared PNG-backed `coveredMoves`, expanding walk into forward and back. It is a scoped diagnostic capture. For `pep` it currently selects seven takes: walk forward, walk back, walk to stop, jab, kick, guard and jump. That scope leaves out specials and supplemental controller normals. Use unscoped `--capture` for release evidence. Explicit `--moves` also supports focused diagnosis. Scoped recaptures preserve an already marked full-packet requirement, and the release critic continues to require all 13 takes.
 
-With unchanged capture provenance, `--moves <csv>` can refresh selected takes and telemetry can merge those results while checking retained hashes. If repacking or changing loaded controllers/shared motion inputs changes the capture identity, a focused recapture cannot repair the old full packet by itself. The repair loop expands its `--moves` scope to retained takes and all 13 default takes for a full packet after repacking. For a manual release recapture, refresh all 13 under the new identity and obtain new telemetry and critic approval. Never mix clips or approvals from different capture identities.
+For single-fighter release evidence, rerun the full capture after rebuilding. With unchanged capture identity, `--moves <csv>` can refresh selected takes, and telemetry can merge those results while checking retained hashes. The repair loop refreshes retained takes and all 13 defaults for a full packet after repacking.
 
-Each take's 1x and 0.25x clips, stride strip and tick sidecar are published together with rollback on publication failure. The sidecar records SHA-256 digests of the clip and strip files and maps video ticks to displayed cels, source move and move tick, action tick, strike-window state, capture scenario and input identities. `reviewMedia.videoSha256`, `reviewMedia.slowSha256` and `reviewMedia.stripSha256` must match the current media. Telemetry's `captureEvidence.sidecarSha256` must match the tick sidecar. A passing release packet requires all 13 takes and those current hashes, plus one matching built generation, facing and wall scenario. It binds both fighters' loaded atlas generation, controller and optional metadata hashes, and the shared simulation and rendering inputs (`sim.js`, `cels.js`, `emissions.js`, `stance.js`, `anim.js`, `fx.js` and `main.js`). Code-only changes to any applicable input invalidate the packet. Rebuild, recapture all 13 takes, rerun telemetry and create a fresh critic packet and verdict. A failed, partial or stale packet remains diagnostic evidence. If capture is interrupted during publication, rerun it with the same candidate, reference and `--out-dir` to recover before reading evidence. Preserve the directory for investigation if recovery reports an invalid journal, missing backup or intervening file change.
+Each take's media and metadata publish together with recovery on interruption. Roster publication includes the receipt. The tick sidecar binds the clip and strip hashes, capture scenario, both fighters' loaded controller, atlas and optional metadata, and shared simulation and rendering inputs. A release packet requires all 13 takes under a consistent current capture identity, including facing and wall settings. The sidecar's `reviewMedia` digests must match the videos and strip. Telemetry's `captureEvidence.sidecarSha256` must match the sidecar. When evidence changes, rerun telemetry and obtain a fresh independent verdict, including when a replay retains both videos.
 
 The `specials` montage preflights each of `sn`, `ss`, `sd`, `sb` and `sx` for both candidate and reference. Capture fails if either side's controller does not start the selected move. Segment duration comes from the actual action and continues through 12 consecutive grounded, idle, non-frozen ticks for both fighters, preserving recovery in the take. Manual QC resets the effects clock at each segment. To check projectile cloud timing, capture the same pairing with `--moves specials` and `--moves jab,specials` into separate directories with the same scenario. The specials clips and tick sidecar should match byte for byte.
 
@@ -451,7 +459,7 @@ node tools/validate-source.js --all --check-sim
 node --test test/source-pack.test.js test/register-frame.test.js test/templates.test.js \
   test/arcade-feel.test.js test/qc-telemetry.test.js test/qc-repair.test.js \
   test/critic-cleanup.test.js test/pose-telemetry.test.js
-node --test test/qc-roster.test.js test/qc-capture.test.js
+node --test test/qc-roster.test.js test/qc-capture.test.js test/qc-incremental.test.js
 node --test test/pose-cache.test.js
 node --test test/cast.test.js test/cels.test.js test/*-animation.test.js \
   test/signatures.test.js test/cpu.test.js test/net/lockstep.test.js

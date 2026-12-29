@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -42,6 +43,7 @@ test('roster capture plans a full release packet per game fighter with its revie
   const { CH } = globalThis.FF.sim;
 
   assert.equal(plan.jobs, jobs);
+  assert.equal(plan.force, false);
   assert.deepEqual(plan.fighters.map(opts => opts.fighter).sort(), CH.map(fighter => fighter.id).sort());
   for (const opts of plan.fighters) {
     const verdictFile = path.join(evidenceRoot, opts.fighter, 'critic_verdict.json');
@@ -56,6 +58,11 @@ test('roster capture plans a full release packet per game fighter with its revie
     assert.equal(opts.wall, null);
   }
   assert.equal(parseRoster('--capture', '--jobs', '1').outDir, evidenceRoot);
+});
+
+test('force refresh is available only for roster capture', () => {
+  assert.equal(parseRoster('--capture', '--jobs', '1', '--force').force, true);
+  assert.throws(() => parseQcCli(['node', 'qc.js', 'rex', '--capture', '--force']), /Unknown option.*--force/);
 });
 
 test('roster capture requires an explicit bounded job count and disallows scoped capture flags', () => {
@@ -105,6 +112,22 @@ test('roster capture rejects a fighter directory that aliases another packet', t
     /Expected a fighter output directory .*rex/
   );
   assert.throws(() => parseRoster('--capture', '--jobs', '1', '--out-dir='), /--out-dir requires/);
+});
+
+test('a roster command rejects a live capture claim at the same output root', t => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-qc-roster-claim-'));
+  t.after(() => fs.rmSync(outDir, { recursive: true, force: true }));
+  const claim = `.qc-roster-${process.pid}-active`;
+  fs.mkdirSync(path.join(outDir, claim));
+  const cli = require.resolve('../scripts/browser-use/qc.js');
+
+  const result = spawnSync(process.execPath, [cli, '--roster', '--capture', '--jobs', '1', '--out-dir', outDir], {
+    encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: outDir }
+  });
+
+  assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+  assert.match(result.stderr, new RegExp(`QC roster output directory is in use by process ${process.pid}:`));
+  assert.deepEqual(fs.readdirSync(outDir), [claim]);
 });
 
 test('roster workers keep the job bound and start the next fighter when any worker is free', async t => {

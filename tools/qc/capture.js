@@ -9,11 +9,14 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const vm = require('node:vm');
 const { withFighterSourceRead } = require('../fighter-registration.js');
 const { listWriteContenders } = require('../write-contenders.js');
 const { renderScriptBlock } = require('../fighter-atlas.js');
-const { REVIEW_MEDIA, digest, validCapturedMotion } = require('./motion-inputs.js');
+const { REVIEW_MEDIA, isDigest, validCapturedMotion } = require('./motion-inputs.js');
+const { receiptName, onionName, onionPattern, hashCaptureFile, buildCaptureReceipt, readReusableTake } = require('./capture-reuse.js');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_MOVES = [
@@ -29,6 +32,7 @@ const SOLE_MASK_MOVES = new Set(['walk_fwd', 'walk_back', 'jump', 'jp', 'jk', 'c
 const SOLE_MASK_BYTES = 640 * 10 / 8;
 const SOLE_MASK_BASE64_LENGTH = Math.ceil(SOLE_MASK_BYTES / 3) * 4;
 const FRAME_BATCH_SIZE = 8;
+const CAPTURE_VIEWPORT = { width: 1280, height: 720 };
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -39,21 +43,98 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8'
 };
 
-function loadPlaywright() {
+function resolvePlaywright() {
   try {
-    return require('playwright');
+    return require.resolve('playwright');
   } catch {}
   if (process.env.NODE_PATH) {
     for (const dir of process.env.NODE_PATH.split(path.delimiter).filter(Boolean)) {
       try {
-        return require(path.join(dir, 'playwright'));
+        return require.resolve(path.join(dir, 'playwright'));
       } catch {}
     }
   }
   const browserRuntimeDir = process.env.BROWSER_RUNTIME_DIR || path.join(os.homedir(), 'src', 'browser-runtime');
   const fallback = path.join(browserRuntimeDir, 'node_modules', 'playwright');
-  if (fs.existsSync(fallback)) return require(fallback);
+  if (fs.existsSync(fallback)) return require.resolve(fallback);
   throw Error('Could not resolve playwright module. Set NODE_PATH or install playwright.');
+}
+
+function loadPlaywright() {
+  return require(resolvePlaywright());
+}
+
+// Share the recorder's Chromium and launch settings with the font probe.
+function launchCaptureBrowser(signal) {
+  const { chromium } = loadPlaywright();
+  return chromium.launch({
+    headless: true,
+    handleSIGINT: !signal,
+    handleSIGTERM: !signal,
+    args: [
+      '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required',
+      '--disable-renderer-backgrounding',
+      '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows'
+    ]
+  });
+}
+
+async function captureLabelFontDigest(signal) {
+  let browser;
+  let closing;
+  const close = () => {
+    if (browser) closing ??= browser.close().catch(() => {});
+    return closing;
+  };
+  signal?.addEventListener('abort', close, { once: true });
+  try {
+    signal?.throwIfAborted();
+    browser = await launchCaptureBrowser(signal);
+    signal?.throwIfAborted();
+    const page = await browser.newPage({ viewport: CAPTURE_VIEWPORT });
+    // The recorder rasterizes these samples on a blank canvas without game
+    // state or network requests affecting the probe.
+    const png = await page.evaluate(() => {
+      document.documentElement.lang = 'en';
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 360;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#28213d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const printable = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index)).join('') + '·';
+      ctx.textBaseline = 'top';
+      let y = 4;
+      // animation.html uses 8px and 9px for rulers and 13px, 14px and 16px for labels.
+      for (const size of [8, 9, 13, 14, 16]) {
+        ctx.font = `bold ${size}px monospace`;
+        ctx.fillStyle = '#e6e0f8';
+        ctx.textAlign = 'left';
+        ctx.fillText(printable.slice(0, 48), 14, y);
+        ctx.fillText(printable.slice(48), 14, y + size + 2);
+        ctx.fillText('CANDIDATE: REX · WALK_FWD · t=19 · guard:2', 14, y + 2 * (size + 2));
+        ctx.fillStyle = '#bbff33';
+        ctx.textAlign = 'center';
+        ctx.fillText('-100', 520, y);
+        ctx.fillText('120', 520, y + size + 2);
+        y += 3 * (size + 2);
+      }
+      if (!ctx.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 0 && value !== 0x28)) {
+        throw Error('The QC canvas font probe rendered no glyphs.');
+      }
+      return canvas.toDataURL('image/png');
+    });
+    signal?.throwIfAborted();
+    return createHash('sha256').update(png).digest('hex');
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', close);
+    await close();
+  }
 }
 
 function loadRoster(rootDir) {
@@ -251,7 +332,7 @@ function makeTempMp4Path(outMp4) {
   return path.join(dir, `.${base}.${suffix}.tmp.mp4`);
 }
 
-function startStaticServer(rootDir = REPO_ROOT) {
+function startStaticServer(rootDir = REPO_ROOT, captureFiles) {
   const realRootDir = fs.realpathSync(rootDir);
   const realRepoRoot = fs.realpathSync(REPO_ROOT);
   let cachedHtml = null;
@@ -293,6 +374,13 @@ function startStaticServer(rootDir = REPO_ROOT) {
       res.writeHead(404);
       res.end('Not found');
       return;
+    }
+
+    if (captureFiles) {
+      const bytes = captureFiles.get(rel);
+      if (bytes === undefined) return res.writeHead(404).end('Not found');
+      const type = MIME_TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream';
+      return res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(bytes);
     }
 
     let filePath = path.join(rootDir, rel);
@@ -576,6 +664,66 @@ async function remuxMp4025x(mp41x, mp4025x, signal) {
   }
 }
 
+async function captureMoveVideos({ captureBatch, stagedDir, prefix, totalTicks, signal, recordFrames = true, previousFramesSha256 }) {
+  const mp41x = path.join(stagedDir, `${prefix}_1x.mp4`);
+  const mp4025x = path.join(stagedDir, `${prefix}_025x.mp4`);
+  const hash = (recordFrames || previousFramesSha256) ? createHash('sha256') : null;
+  const hashFrames = writeFrame => ({
+    writeFrame(frame) {
+      hash?.update(frame);
+      return writeFrame(frame);
+    }
+  });
+  const encode = async writeFrames => {
+    signal?.throwIfAborted();
+    const encoder = startMp41xEncoder(mp41x);
+    const onAbort = () => { void encoder.abort(); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    try {
+      await writeFrames(encoder);
+      signal?.throwIfAborted();
+      await encoder.finish();
+    } catch (error) {
+      await encoder.abort();
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+    }
+  };
+
+  let framesSha256;
+  if (previousFramesSha256) {
+    // Keep the replay off heap so changed frames can be encoded without rendering a second time.
+    const replay = path.join(stagedDir, 'replay.png');
+    const fd = fs.openSync(replay, 'wx');
+    try {
+      try {
+        await writeCaptureFrames(captureBatch, hashFrames(frame => fs.writeFileSync(fd, frame)), totalTicks, signal);
+      } finally {
+        fs.closeSync(fd);
+      }
+      framesSha256 = hash.digest('hex');
+      if (framesSha256 === previousFramesSha256) return { framesSha256, preserveVideos: true };
+      await encode(async encoder => {
+        const replayHash = createHash('sha256');
+        for await (const bytes of fs.createReadStream(replay, { signal: signal || undefined })) {
+          replayHash.update(bytes);
+          await encoder.writeFrame(bytes);
+        }
+        if (replayHash.digest('hex') !== framesSha256) throw Error(`QC replay frames changed while encoding ${prefix}`);
+      });
+    } finally {
+      fs.rmSync(replay, { force: true });
+    }
+  } else {
+    await encode(encoder => writeCaptureFrames(captureBatch, hashFrames(encoder.writeFrame), totalTicks, signal));
+    framesSha256 = hash?.digest('hex');
+  }
+  signal?.throwIfAborted();
+  await remuxMp4025x(mp41x, mp4025x, signal);
+  return { framesSha256, preserveVideos: false };
+}
+
 function validHeadCenter(center) {
   if (!Array.isArray(center) || center.length !== 2) return false;
   const [x, y] = center;
@@ -692,16 +840,25 @@ const ENCODING = /^\.qc-encode-([1-9]\d*)-[a-zA-Z0-9]+$/;
 const JOURNAL = 'transaction.json';
 const FIGHTER_ID = /^[a-z][a-z0-9]*$/;
 
-function readCaptureMetadata(file) {
+function readCaptureMetadata(file, tolerateMalformed = false) {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return null;
   if (!stat.isFile()) throw Error(`Cannot read non-regular capture metadata: ${file}`);
-  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error(`Invalid capture metadata: ${file}`);
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (tolerateMalformed && error instanceof SyntaxError) return null;
+    throw error;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    if (tolerateMalformed) return null;
+    throw Error(`Invalid capture metadata: ${file}`);
+  }
   return data;
 }
 
-function assertCaptureScope(outDir, { fighter, ref } = {}) {
+function assertCaptureScope(outDir, { fighter, ref, tolerateMalformed = false } = {}) {
   if (!fs.existsSync(outDir)) return null;
   const reconcile = (current, label, field, file) => {
     if (label == null) return current;
@@ -715,7 +872,7 @@ function assertCaptureScope(outDir, { fighter, ref } = {}) {
     ref = reconcile(ref, data?.ref, 'reference', file);
   };
   const manifestPath = path.join(outDir, CAPTURE_META);
-  const manifest = readCaptureMetadata(manifestPath);
+  const manifest = readCaptureMetadata(manifestPath, tolerateMalformed);
   check(manifest, manifestPath);
   for (const [move, sidecar] of Object.entries(manifest?.moves || {})) {
     check(sidecar, `${manifestPath} (${move})`);
@@ -725,7 +882,7 @@ function assertCaptureScope(outDir, { fighter, ref } = {}) {
     if (!match || !ALLOWED_MOVES.has(match[2])) continue;
     const file = path.join(outDir, name);
     fighter = reconcile(fighter, match[1], 'fighter', file);
-    if (match[3] === 'meta.json') check(readCaptureMetadata(file), file);
+    if (match[3] === 'meta.json') check(readCaptureMetadata(file, tolerateMalformed), file);
   }
   return manifest;
 }
@@ -775,19 +932,25 @@ function regularFileInode(file) {
 
 function restorePublication(outDir, backupDir) {
   const journalPath = path.join(backupDir, JOURNAL);
-  const { version, fighter, move, entries } = readCaptureMetadata(journalPath);
+  const { version, fighter, move, entries, preserveVideos } = readCaptureMetadata(journalPath);
   const invalid = () => Error(`Invalid QC publication journal: ${journalPath}`);
-  if (version !== 1 || typeof fighter !== 'string' || !FIGHTER_ID.test(fighter)
+  if (![1, 2].includes(version) || (version === 2 && typeof preserveVideos !== 'boolean')
+      || typeof fighter !== 'string' || !FIGHTER_ID.test(fighter)
       || !ALLOWED_MOVES.has(move) || !Array.isArray(entries)) throw invalid();
 
   const stem = `${fighter}_${move}`;
-  const required = new Set([`${stem}_1x.mp4`, `${stem}_025x.mp4`, `${stem}_strip.png`, `${stem}_meta.json`, CAPTURE_META]);
-  const onionPattern = new RegExp(`^${stem}_onion_t\\d+\\.png$`);
+  const required = new Set([`${stem}_strip.png`, `${stem}_meta.json`, CAPTURE_META]);
+  if (version === 1 || !preserveVideos) {
+    required.add(`${stem}_1x.mp4`);
+    required.add(`${stem}_025x.mp4`);
+  }
+  if (version === 2) required.add(receiptName(move));
+  const isOnion = onionPattern(stem);
   const seen = new Set();
   const changes = [];
   for (const entry of entries) {
     const { name, previous, nextInode } = entry || {};
-    if (typeof name !== 'string' || seen.has(name) || (!required.has(name) && !onionPattern.test(name))
+    if (typeof name !== 'string' || seen.has(name) || (!required.has(name) && !isOnion.test(name))
         || typeof previous !== 'boolean' || (nextInode === null ? (!previous || required.has(name))
           : typeof nextInode !== 'string' || !/^\d+$/.test(nextInode))) throw invalid();
     seen.add(name);
@@ -841,22 +1004,44 @@ function withCapturePublication(outDir, publish) {
   }
 }
 
-function publishMoveEvidence(outDir, stagedDir, files, sidecar, requireFullCoverage) {
+function publishMoveEvidence(outDir, stagedDir, files, sidecar, requireFullCoverage, reuse) {
   const { fighter, move, ref } = sidecar;
   withCapturePublication(outDir, backupDir => {
-    const previousMeta = assertCaptureScope(outDir, { fighter, ref });
-    const nextDir = path.join(backupDir, 'next');
-    fs.renameSync(stagedDir, nextDir);
+    const previousMeta = assertCaptureScope(outDir, { fighter, ref, tolerateMalformed: Boolean(reuse) });
+    const previousMoves = reuse
+      ? Object.fromEntries(Object.entries(previousMeta?.moves || {}).filter(([name]) => ALLOWED_MOVES.has(name)))
+      : previousMeta?.moves;
     const metadata = {
       schemaVersion: 1, fighter, ref,
       ...((requireFullCoverage || previousMeta?.requireFullCoverage === true) && { requireFullCoverage: true }),
-      moves: { ...previousMeta?.moves, [move]: sidecar }
+      moves: { ...previousMoves, [move]: sidecar }
     };
+    const preserveVideos = Boolean(reuse?.retained);
+    if (reuse) {
+      let retainedFiles;
+      if (preserveVideos) {
+        const current = readReusableTake(outDir, previousMeta, reuse.scope);
+        if (!isDeepStrictEqual(current?.receipt, reuse.retained)) {
+          throw Error(`QC capture evidence changed while replaying ${fighter} ${move}`);
+        }
+        retainedFiles = Object.fromEntries(['_1x.mp4', '_025x.mp4'].map(suffix => {
+          const name = `${fighter}_${move}${suffix}`;
+          return [name, current.receipt.files[name]];
+        }));
+      }
+      const receipt = buildCaptureReceipt(stagedDir, files, sidecar, metadata.requireFullCoverage,
+        reuse.scope.environment, reuse.framesSha256, retainedFiles);
+      const filename = receiptName(move);
+      fs.writeFileSync(path.join(stagedDir, filename), JSON.stringify(receipt));
+      files = [...files, filename];
+    }
+    const nextDir = path.join(backupDir, 'next');
+    fs.renameSync(stagedDir, nextDir);
     fs.writeFileSync(path.join(nextDir, CAPTURE_META), JSON.stringify(metadata, null, 2) + '\n');
 
-    const onionPattern = new RegExp(`^${fighter}_${move}_onion_t\\d+\\.png$`);
+    const isOnion = onionPattern(`${fighter}_${move}`);
     const staleOnions = fs.readdirSync(outDir, { withFileTypes: true })
-      .filter(entry => entry.isFile() && onionPattern.test(entry.name) && !files.includes(entry.name))
+      .filter(entry => entry.isFile() && isOnion.test(entry.name) && !files.includes(entry.name))
       .map(entry => entry.name);
     const entries = [];
     for (const name of [...files, ...staleOnions, CAPTURE_META]) {
@@ -870,7 +1055,8 @@ function publishMoveEvidence(outDir, stagedDir, files, sidecar, requireFullCover
     }
     const temporaryJournal = path.join(backupDir, 'transaction.tmp');
     const journalPath = path.join(backupDir, JOURNAL);
-    fs.writeFileSync(temporaryJournal, JSON.stringify({ version: 1, fighter, move, entries }));
+    const journal = reuse ? { version: 2, preserveVideos } : { version: 1 };
+    fs.writeFileSync(temporaryJournal, JSON.stringify({ ...journal, fighter, move, entries }));
     syncPath(temporaryJournal);
     fs.renameSync(temporaryJournal, journalPath);
 
@@ -982,7 +1168,8 @@ function selectStripTicks(durOrFrames, opts = {}) {
 async function runCapture(options = {}) {
   const signal = options.signal || null;
   signal?.throwIfAborted?.();
-  checkFfmpeg();
+  const reuse = options.reuse;
+  if (!reuse) checkFfmpeg();
   const rootDir = path.resolve(options.rootDir || REPO_ROOT);
   const roster = loadRoster(rootDir);
   const fighter = options.fighter;
@@ -995,27 +1182,80 @@ async function runCapture(options = {}) {
   }
   const moves = options.moves || DEFAULT_MOVES;
   validateMoves(moves);
+  if (reuse && (options.draft || options.left || options.wall || moves.some(move => !DEFAULT_MOVES.includes(move)))) {
+    throw Error('Incremental QC capture requires built roster takes with default facing and wall settings');
+  }
   const requireFullCoverage = DEFAULT_MOVES.every(move => moves.includes(move));
+  if (reuse && (!isDigest(reuse.environment) || !validCapturedMotion(reuse.motionInputs, fighter, ref))) {
+    throw Error(`Invalid incremental QC inputs for ${fighter} against ${ref}`);
+  }
   const outDir = path.resolve(options.outDir || path.join(rootDir, 'artifacts', 'qc', fighter));
   fs.mkdirSync(outDir, { recursive: true });
   discardAbandonedEncodings(outDir);
-  if (publicationDirs(outDir).length) {
-    withCapturePublication(outDir, () => assertCaptureScope(outDir, { fighter, ref }));
+
+  const requested = moves.map((move, index) => ({ move, index }));
+  const results = new Array(moves.length);
+  const replay = new Map();
+  const captured = [];
+  const revalidated = [];
+  const reused = [];
+  const scope = {
+    fighter, ref, requireFullCoverage,
+    captureMode: options.draft ? 'draft' : 'built',
+    facing: options.left ? 'left' : 'right',
+    wall: options.wall === 'self' ? 'self' : options.wall ? 'rival' : null,
+    environment: reuse?.environment
+  };
+  const readScope = () => assertCaptureScope(outDir, { fighter, ref, tolerateMalformed: Boolean(reuse) });
+  const verifyPublished = () => withCapturePublication(outDir, () => {
+    const meta = readScope();
+    for (const move of moves) {
+      signal?.throwIfAborted();
+      const take = readReusableTake(outDir, meta, { ...scope, move });
+      if (!take || !isDeepStrictEqual(take.receipt.motionInputs, reuse.motionInputs)) {
+        throw Error(`Published QC capture evidence changed for ${fighter} ${move}`);
+      }
+    }
+  });
+  if (reuse) {
+    withCapturePublication(outDir, () => {
+      const meta = readScope();
+      if (reuse.force) return;
+      for (const { move, index } of requested) {
+        signal?.throwIfAborted();
+        const take = readReusableTake(outDir, meta, { ...scope, move });
+        if (!take) continue;
+        if (isDeepStrictEqual(take.receipt.motionInputs, reuse.motionInputs)) {
+          results[index] = take.result;
+          reused.push(move);
+        } else {
+          replay.set(move, take.receipt);
+        }
+      }
+    });
+  } else if (publicationDirs(outDir).length) {
+    withCapturePublication(outDir, readScope);
   } else {
-    assertCaptureScope(outDir, { fighter, ref });
+    readScope();
   }
 
-  const { chromium } = loadPlaywright();
-  const results = [];
-  const captureMetaPath = path.join(outDir, 'capture_meta.json');
+  const summary = () => ({
+    fighter, ref, outDir, captureMetaPath: path.join(outDir, CAPTURE_META), noVideoGeneration: true,
+    moves: results,
+    ...(reuse && { captured, revalidated, reused, verifyPublished })
+  });
+  const remainingMoves = requested.filter(({ index }) => !results[index]);
+  if (!remainingMoves.length) return summary();
+  if (options.verify) await options.verify(remainingMoves.map(({ move }) => move));
+  signal?.throwIfAborted();
+  if (reuse && !options.captureFiles) throw Error('Incremental QC capture requires an input snapshot');
+  if (reuse) checkFfmpeg();
   let server = null;
   let browser = null;
   let context = null;
   let page = null;
-  let activeEncoder = null;
 
   const onAbort = () => {
-    try { activeEncoder?.abort(); } catch {}
     page?.close().catch(() => {});
     browser?.close().catch(() => {});
     server?.close().catch(() => {});
@@ -1024,23 +1264,12 @@ async function runCapture(options = {}) {
 
   try {
     signal?.throwIfAborted?.();
-    server = await startStaticServer(rootDir);
+    server = await startStaticServer(rootDir, options.captureFiles);
     signal?.throwIfAborted?.();
-    browser = await chromium.launch({
-      headless: true,
-      handleSIGINT: !signal,
-      handleSIGTERM: !signal,
-      args: [
-        '--mute-audio',
-        '--autoplay-policy=no-user-gesture-required',
-        '--disable-renderer-backgrounding',
-        '--disable-background-timer-throttling',
-        '--disable-backgrounding-occluded-windows'
-      ]
-    });
+    browser = await launchCaptureBrowser(signal);
     signal?.throwIfAborted?.();
 
-    context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    context = await browser.newContext({ viewport: CAPTURE_VIEWPORT });
     page = await context.newPage();
     const errors = [];
     page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
@@ -1048,9 +1277,9 @@ async function runCapture(options = {}) {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    for (let moveIdx = 0; moveIdx < moves.length; moveIdx++) {
+    for (let moveIdx = 0; moveIdx < remainingMoves.length; moveIdx++) {
       signal?.throwIfAborted?.();
-      const move = moves[moveIdx];
+      const { move, index } = remainingMoves[moveIdx];
       errors.length = 0;
 
       if (moveIdx === 0) {
@@ -1089,44 +1318,47 @@ async function runCapture(options = {}) {
 
       const initialMeta = await page.evaluate(() => window.__ffQc.getMeta());
       const totalTicks = initialMeta.totalTicks;
+      const assertExpectedInputs = meta => {
+        if (reuse && (!isDeepStrictEqual(reuse.motionInputs, meta.motionInputs) ||
+            meta.captureMode !== scope.captureMode || meta.facing !== scope.facing || meta.wall !== scope.wall)) {
+          throw Error(`Rendered QC inputs differ from the capture snapshot for ${fighter} ${move} against ${ref}`);
+        }
+      };
+      assertExpectedInputs(initialMeta);
 
       const stagedDir = fs.mkdtempSync(path.join(outDir, `.qc-encode-${process.pid}-`));
       try {
         const prefix = `${fighter}_${move}`;
         const mp41x = `${prefix}_1x.mp4`;
         const mp4025x = `${prefix}_025x.mp4`;
-        const encoder = startMp41xEncoder(path.join(stagedDir, mp41x));
-        activeEncoder = encoder;
-        try {
-          await writeCaptureFrames((start, count) => page.evaluate(async ({ start, count }) => {
-            const qc = window.__ffQc;
-            if (typeof qc.captureFrameBatch === 'function') return qc.captureFrameBatch(start, count);
+        const prior = replay.get(move);
+        const captureBatch = (start, count) => page.evaluate(async ({ start, count }) => {
+          const qc = window.__ffQc;
+          if (typeof qc.captureFrameBatch === 'function') return qc.captureFrameBatch(start, count);
 
-            // A custom root can supply an older animation harness with the per-tick API.
-            const frames = [];
-            for (let tick = start; tick < start + count; tick++) {
-              frames.push(await qc.stepAndCapturePngBase64(tick > 0));
-            }
-            return frames;
-          }, { start, count }), encoder, totalTicks, signal);
-          signal?.throwIfAborted?.();
-          await encoder.finish();
-        } catch (err) {
-          await encoder.abort();
-          throw err;
-        } finally {
-          activeEncoder = null;
-        }
-        signal?.throwIfAborted?.();
-        await remuxMp4025x(path.join(stagedDir, mp41x), path.join(stagedDir, mp4025x), signal);
+          // A custom root can supply an older animation harness with the per-tick API.
+          const frames = [];
+          for (let tick = start; tick < start + count; tick++) {
+            frames.push(await qc.stepAndCapturePngBase64(tick > 0));
+          }
+          return frames;
+        }, { start, count });
+        const { framesSha256, preserveVideos } = await captureMoveVideos({
+          captureBatch, stagedDir, prefix, totalTicks, signal, recordFrames: Boolean(reuse),
+          previousFramesSha256: prior?.framesSha256
+        });
 
         const finalMeta = await page.evaluate(() => window.__ffQc.getMeta());
+        assertExpectedInputs(finalMeta);
+        if (reuse && (finalMeta.frames?.length !== totalTicks || finalMeta.frames.some((frame, index) => frame.tick !== index))) {
+          throw Error(`Rendered QC tick coverage is incomplete for ${fighter} ${move}`);
+        }
         const onionTicks = selectOnionTicks(finalMeta.frames);
         const onionFiles = [];
         for (const t of onionTicks) {
           signal?.throwIfAborted?.();
           const b64 = await page.evaluate((idx) => window.__ffQc.renderOnionSkinPngBase64(idx), t);
-          const onionFile = `${prefix}_onion_t${String(t).padStart(3, '0')}.png`;
+          const onionFile = onionName(prefix, t);
           fs.writeFileSync(path.join(stagedDir, onionFile), Buffer.from(b64, 'base64'));
           onionFiles.push(onionFile);
         }
@@ -1137,17 +1369,22 @@ async function runCapture(options = {}) {
         const stripFile = `${prefix}_strip.png`;
         fs.writeFileSync(path.join(stagedDir, stripFile), Buffer.from(stripB64, 'base64'));
 
-        const reviewMedia = Object.fromEntries(Object.entries(REVIEW_MEDIA).map(([key, suffix]) => (
-          [key, digest(fs.readFileSync(path.join(stagedDir, prefix + suffix)))]
-        )));
+        const reviewMedia = Object.fromEntries(Object.entries(REVIEW_MEDIA).map(([key, suffix]) => {
+          const name = prefix + suffix;
+          return [key, preserveVideos && name !== stripFile ? prior.files[name] : hashCaptureFile(path.join(stagedDir, name))];
+        }));
         const sidecar = buildMoveSidecar(fighter, move, ref, finalMeta, onionTicks, reviewMedia);
         const metaFile = `${prefix}_meta.json`;
         fs.writeFileSync(path.join(stagedDir, metaFile), JSON.stringify(sidecar, null, 2) + '\n');
 
         if (errors.length) throw Error(`Browser errors during ${move}: ${errors.join('; ')}`);
         signal?.throwIfAborted?.();
-        publishMoveEvidence(outDir, stagedDir, [mp41x, mp4025x, ...onionFiles, stripFile, metaFile], sidecar, requireFullCoverage);
-        results.push({
+        const files = [...(preserveVideos ? [] : [mp41x, mp4025x]), ...onionFiles, stripFile, metaFile];
+        publishMoveEvidence(outDir, stagedDir, files, sidecar, requireFullCoverage, reuse && {
+          scope: { ...scope, move }, framesSha256, retained: preserveVideos ? prior : null
+        });
+        if (reuse) (preserveVideos ? revalidated : captured).push(move);
+        results[index] = {
           move,
           totalTicks: finalMeta.frames.length,
           mp41x: path.join(outDir, mp41x),
@@ -1155,21 +1392,21 @@ async function runCapture(options = {}) {
           onionFiles: onionFiles.map(file => path.join(outDir, file)),
           stripPath: path.join(outDir, stripFile),
           metaPath: path.join(outDir, metaFile)
-        });
+        };
       } finally {
         removeCaptureWorkDir(stagedDir);
       }
     }
   } finally {
     if (signal) signal.removeEventListener('abort', onAbort);
-    await activeEncoder?.abort();
     await page?.close().catch(() => {});
     await context?.close().catch(() => {});
     await browser?.close().catch(() => {});
     await server?.close().catch(() => {});
   }
 
-  return { fighter, ref, outDir, captureMetaPath, noVideoGeneration: true, moves: results };
+  signal?.throwIfAborted();
+  return summary();
 }
 
 if (require.main === module) {
@@ -1200,6 +1437,10 @@ module.exports = {
   assertCapturePublished,
   assertCaptureScope,
   buildMoveSidecar,
+  captureLabelFontDigest,
+  captureMoveVideos,
+  loadPlaywright,
+  resolvePlaywright,
   runCapture,
   parseCli,
   selectOnionTicks,
