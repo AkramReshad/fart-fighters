@@ -299,7 +299,7 @@ With no fighter arguments, status checks all 15. Exit 0 means requested release 
 
 For a printed `videoTick`, seek to that zero-based frame in the 1x clip and inspect adjacent frames with the matching sidecar. A source or simulation tick is a different clock. Review normal-speed 1x clips for timing and motion. Use the slow clip, strip and onion skins as supporting views. Inspect alternate facings from their separate output directories.
 
-Use one coordinator to schedule capture and telemetry jobs. Check available headroom and aggregate process plus child-process CPU before bounding parallel work. Recent rough baselines on this shared 16-core Mac were about 42 seconds for a paired 13-take capture, 335 seconds for full single-worker inference, and 24 seconds for an 80-frame air kick. Treat these as machine-dependent reference points.
+Use one coordinator on the shared Mac. Check available CPU and memory before starting a batch and count Chromium and FFmpeg child processes when measuring its load. Start with three capture jobs when there is room and lower `--jobs` if other work needs the headroom. Schedule pose inference separately so its subprocesses do not compete with the captures.
 
 Before fan-out or a full retake, verify controls for Rex and the chosen reference. For a Viper comparison, run:
 
@@ -320,15 +320,32 @@ Capture provenance includes both candidate and reference inputs. A Viper control
 
 ### Capture the comparison
 
+For a fresh built roster capture, use an empty output root outside the tracked release evidence.
+
 ```sh
-node build.js
+node build.js &&
+  qc_root=$(mktemp -d) &&
+  node scripts/browser-use/qc.js --roster --capture --jobs 3 --out-dir "$qc_root"
+```
+
+The roster command captures 15 packets under `$qc_root/<id>/`, each with the 13 default takes and default facing and wall settings. The final JSON lists each fighter, reference, directory, take count and elapsed time. Choose `--jobs` from 1 through 4, bounded by Node's available parallelism. Omitting `--out-dir` writes to `artifacts/qc`. Use single-fighter mode for alternate pairings, facings, walls, draft art or selected moves.
+
+Before capture, the roster command reads each pairing from `artifacts/qc/<id>/pose_telemetry.json`. If a `critic_verdict.json` exists in that tracked fighter directory, its fighter and reference must match the telemetry even when `--out-dir` points elsewhere. If the pairing has drifted, restore the matching evidence for the reviewed pairing. To change the pairing, capture all 13 takes in single-fighter mode with `--ref` and a separate output directory, then generate telemetry and obtain a fresh critic verdict before replacing the tracked evidence.
+
+A job failure or interruption stops scheduling and waits for active workers to clean up. The output root can contain already published takes. After addressing the error, run the capture command again with the same `$qc_root`. Use a fresh root when the build or pairing changes.
+
+After a successful capture, generate telemetry and critic verdicts from the new media. With a custom root, point pose telemetry at `--input "$qc_root/<id>"`, the critic at `--qc-dir "$qc_root/<id>"` with that packet's reference, and the roster status check at `--qc-dir "$qc_root"`.
+
+For a single fighter, build first and select the capture scope.
+
+```sh
 node scripts/browser-use/qc.js pep --capture --ref rex
 node scripts/browser-use/qc.js pep --capture --left --ref rex --out-dir artifacts/qc/pep-left
 node scripts/browser-use/qc.js pep --capture --draft --ref rex --out-dir artifacts/qc-diagnostic/pep-draft
 node scripts/browser-use/qc.js pep --capture --all-covered --draft --ref rex --out-dir artifacts/qc-diagnostic/pep-covered-draft
 ```
 
-The [QC entry point](../scripts/browser-use/qc.js) verifies rendering and captures the requested moves. It needs `browser-use`, Playwright with Chromium and `ffmpeg`. Build before release capture. An unscoped `--capture` records the 13 full release takes in this order: guard, walk forward, walk back, walk to stop, jump, jab, jab2, kick, close punch (`cp`), sweep, air jab (`jp`), air kick (`jk`) and the special-move montage. The default reference is Rex, except Rex uses Viper. Use a separate `--out-dir` for each candidate/reference/scenario packet. `--left` and `--wall` select other facing and wall scenarios. For player review across both facings, capture the alternate facing to its own output directory. Omit `--draft` for release evidence because release checks require the current built atlas. Draft captures are for diagnosis.
+The [QC entry point](../scripts/browser-use/qc.js) needs `browser-use`, Playwright with Chromium and `ffmpeg`. The 13 default takes are guard, walk forward, walk back, walk to stop, jump, jab, jab2, kick, close punch (`cp`), sweep, air jab (`jp`), air kick (`jk`) and the special-move montage, in that order. In single-fighter mode Rex defaults to Viper as his reference. Every other fighter defaults to Rex. Use a separate `--out-dir` for each candidate, reference and scenario. `--left` and `--wall` select other facing and wall scenarios. Capture the alternate facing for player review and omit `--draft` for release evidence so it uses the current built atlas.
 
 `--all-covered` follows the fighter's declared PNG-backed `coveredMoves`, expanding walk into forward and back. It is a scoped diagnostic capture. For `pep` it currently selects seven takes: walk forward, walk back, walk to stop, jab, kick, guard and jump. That scope leaves out specials and supplemental controller normals. Use unscoped `--capture` for release evidence. Explicit `--moves` also supports focused diagnosis. Scoped recaptures preserve an already marked full-packet requirement, and the release critic continues to require all 13 takes.
 
@@ -336,9 +353,9 @@ With unchanged capture provenance, `--moves <csv>` can refresh selected takes an
 
 Each take's 1x and 0.25x clips, stride strip and tick sidecar are published together with rollback on publication failure. The sidecar records SHA-256 digests of the clip and strip files and maps video ticks to displayed cels, source move and move tick, action tick, strike-window state, capture scenario and input identities. `reviewMedia.videoSha256`, `reviewMedia.slowSha256` and `reviewMedia.stripSha256` must match the current media. Telemetry's `captureEvidence.sidecarSha256` must match the tick sidecar. A passing release packet requires all 13 takes and those current hashes, plus one matching built generation, facing and wall scenario. It binds both fighters' loaded atlas generation, controller and optional metadata hashes, and the shared simulation and rendering inputs (`sim.js`, `cels.js`, `emissions.js`, `stance.js`, `anim.js`, `fx.js` and `main.js`). Code-only changes to any applicable input invalidate the packet. Rebuild, recapture all 13 takes, rerun telemetry and create a fresh critic packet and verdict. A failed, partial or stale packet remains diagnostic evidence. If capture is interrupted during publication, rerun it with the same candidate, reference and `--out-dir` to recover before reading evidence. Preserve the directory for investigation if recovery reports an invalid journal, missing backup or intervening file change.
 
-The `specials` montage preflights each of `sn`, `ss`, `sd`, `sb` and `sx` for both candidate and reference. Capture fails if either side's controller does not start the selected move. Segment duration comes from the actual action and continues through 12 consecutive grounded, idle, non-frozen ticks for both fighters, preserving recovery in the take.
+The `specials` montage preflights each of `sn`, `ss`, `sd`, `sb` and `sx` for both candidate and reference. Capture fails if either side's controller does not start the selected move. Segment duration comes from the actual action and continues through 12 consecutive grounded, idle, non-frozen ticks for both fighters, preserving recovery in the take. Manual QC resets the effects clock at each segment. To check projectile cloud timing, capture the same pairing with `--moves specials` and `--moves jab,specials` into separate directories with the same scenario. The specials clips and tick sidecar should match byte for byte.
 
-In `artifacts/qc/<id>/`, each move has `_1x.mp4`, `_025x.mp4`, `_strip.png` and selected three-frame `_onion_tNNN.png` composites. Candidate and reference share a 20-unit floor grid. The onion skin overlays the previous frame in crimson, the current frame in full color and the next in cyan. Each move's `_meta.json` and the aggregate `capture_meta.json` map video ticks to the displayed cel, source move and action clock. Use these to identify the actual source pose and inspect transitions such as walk to stop or recovery to guard.
+Each move has `_1x.mp4`, `_025x.mp4`, `_strip.png` and selected three-frame `_onion_tNNN.png` composites. Capture transfers rendered pixels losslessly to the encoder and writes one frame per fixed capture tick. The silent 1x and 0.25x clips show the same frames at 60 and 15 fps, respectively. Candidate and reference share a 20-unit floor grid. The onion skin overlays the previous frame in crimson, the current frame in full color and the next in cyan. Each move's `_meta.json` and the aggregate `capture_meta.json` map video ticks to the displayed cel, source move and action clock. Use these to identify the actual source pose and inspect transitions such as walk to stop or recovery to guard.
 
 ### Run pose, coverage and visual checks
 
@@ -434,6 +451,7 @@ node tools/validate-source.js --all --check-sim
 node --test test/source-pack.test.js test/register-frame.test.js test/templates.test.js \
   test/arcade-feel.test.js test/qc-telemetry.test.js test/qc-repair.test.js \
   test/critic-cleanup.test.js test/pose-telemetry.test.js
+node --test test/qc-roster.test.js test/qc-capture.test.js
 node --test test/pose-cache.test.js
 node --test test/cast.test.js test/cels.test.js test/*-animation.test.js \
   test/signatures.test.js test/cpu.test.js test/net/lockstep.test.js
@@ -443,7 +461,7 @@ FF_E2E_PHASE=D node --test --test-name-pattern='T1-51|T1-52' \
   test/e2e/tier1/f10-f12-roster-build.test.js
 ```
 
-The focused release check requires current passing 13-move telemetry for all 15 fighters and passing imported or API critic verdicts for the 10 newer fighters. Run it only after built captures, telemetry and independent verdicts are current.
+The focused release check reads `artifacts/qc`. It requires current passing 13-move telemetry for all 15 fighters and passing imported or API critic verdicts for the 10 newer fighters. Run it only after built captures, telemetry and independent verdicts there are current.
 
 The full E2E suite's silence check validates the existing QC capture set when it is present. In a clean checkout without recordings, it creates the required silent comparison set in a temporary directory and removes it after the check.
 

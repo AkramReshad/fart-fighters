@@ -459,6 +459,8 @@
     function initSegment(segIndex) {
       activeSegIdx = segIndex;
       game.startFight(ch, opponent, stage);
+      // Both capture panels animate projectiles on the shared FX clock.
+      if (manual && compareId) fx.tick = 0;
       game.setScreen('fight');
       playing = game.S;
       if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
@@ -545,18 +547,16 @@
       return btoa(String.fromCharCode(...bits));
     }
 
-    async function encodeActorMatte(canvas) {
+    async function encodeActorMatte(final) {
       const { width, height } = matteFormat;
       const bits = new Uint8Array(width * height / 8);
-      const c = canvas.getContext('2d');
       for (const { x, panelWidth, before, after } of matteSamples) {
-        const final = readMattePixels(c, x, panelWidth);
         for (let row = 0; row < height; row++) {
           const offset = row * width + x;
           for (let column = 0; column < panelWidth; column++) {
             const sample = row * panelWidth + column;
-            if (before[sample] !== after[sample] && after[sample] === final[sample]) {
-              const pixel = offset + column;
+            const pixel = offset + column;
+            if (before[sample] !== after[sample] && after[sample] === final[pixel]) {
               bits[pixel >> 3] |= 1 << (7 - (pixel & 7));
             }
           }
@@ -570,6 +570,14 @@
     }
 
     let renderedForPlaying = false;
+    const scene = manual && compareId && showRuler ? stages[stage] : null;
+    const drawStage = scene?.draw;
+    if (scene) {
+      // The comparison renderer covers the full backing canvas with opaque panels.
+      scene.draw = function (...args) {
+        if (game.screen !== 'fight' || game.S !== playing) drawStage.apply(this, args);
+      };
+    }
     const origDrawSuperFront = fx.drawSuperFront;
     fx.drawSuperFront = (c, state) => {
       origDrawSuperFront(c, state);
@@ -802,6 +810,7 @@
       cancelAnimationFrame(updateId);
       sim.step = step;
       fx.drawSuperFront = origDrawSuperFront;
+      if (scene) scene.draw = drawStage;
       frame.contentWindow.removeEventListener('blur', onBlur);
       game.keys.clear();
       qcHistory.length = 0;
@@ -897,6 +906,17 @@
         srcCtx.putImageData(img, 0, 0);
       }
 
+      async function capturePngFrame() {
+        const canvas = frame.contentDocument.getElementById('game');
+        const png = canvas.toDataURL('image/png').split(',')[1];
+        if (matteFormat) {
+          const entry = qcHistory[qcHistory.length - 1];
+          const pixels = readMattePixels(canvas.getContext('2d'), 0, matteFormat.width);
+          entry.actorMatte = await encodeActorMatte(pixels);
+        }
+        return png;
+      }
+
       window.__ffQc = {
         ready: true,
         renderedFirstFrame() {
@@ -984,9 +1004,24 @@
         },
         async stepAndCapturePngBase64(doStep = true) {
           if (doStep) advanceOneTick();
-          const canvas = frame.contentDocument.getElementById('game');
-          if (matteFormat) qcHistory[qcHistory.length - 1].actorMatte = await encodeActorMatte(canvas);
-          return canvas.toDataURL('image/png').split(',')[1];
+          return capturePngFrame();
+        },
+        async captureFrameBatch(start, count) {
+          if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || start < 0 || count < 1 ||
+              start + count > duration || qcHistory.length !== Math.max(1, start)) {
+            throw Error(`Unexpected QC frame batch ${start}+${count} at tick ${qcHistory.length - 1}`);
+          }
+          const frames = [];
+          try {
+            for (let tick = start; tick < start + count; tick++) {
+              if (tick > 0) advanceOneTick();
+              frames.push(capturePngFrame());
+            }
+          } catch (err) {
+            await Promise.allSettled(frames);
+            throw err;
+          }
+          return Promise.all(frames);
         },
         renderOnionSkinPngBase64(t) {
           const idx = Math.max(0, Math.min(qcHistory.length - 1, t | 0));

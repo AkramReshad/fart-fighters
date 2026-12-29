@@ -2434,7 +2434,7 @@ test('comparison capture keeps Smudge’s wide drive and ambush inside both pane
   }
 });
 
-test('specials matte preserves Pep’s sprite coverage while excluding green gas beneath translucent edges', (t) => {
+test('Pep’s specials capture preserves its sprite matte and projectile phase across move orders', (t) => {
   const dir = makeTempDir(t, 'ff-qc-special-matte-');
   const result = runNode(CAPTURE_JS, ['pep', '--ref', 'vip', '--moves', 'specials', '--draft', '--out-dir', dir]);
   assert.equal(result.status, 0, result.stderr);
@@ -2468,4 +2468,16 @@ test('specials matte preserves Pep’s sprite coverage while excluding green gas
     assert.ok(actorPixels > 20000, `Pep’s sprite matte is too sparse at tick ${tick}`);
     assert.ok(actorGreen <= 16, `Green gas leaked into the sprite matte at tick ${tick}: ${actorGreen} pixels`);
   }
+
+  const reorderedDir = path.join(dir, 'after-jab');
+  const reordered = runNode(CAPTURE_JS, ['pep', '--ref', 'vip', '--moves', 'jab,specials', '--draft', '--out-dir', reorderedDir]);
+  assert.equal(reordered.status, 0, reordered.stderr);
+  const reorderedCapture = JSON.parse(reordered.stdout).moves.find(({ move }) => move === 'specials');
+  const reorderedSidecar = JSON.parse(fs.readFileSync(reorderedCapture.metaPath, 'utf8'));
+  assert.equal(reorderedSidecar.ticks.length, sidecar.ticks.length);
+  for (const [tick, { actorMatte }] of reorderedSidecar.ticks.entries()) {
+    assert.ok(actorMatte === sidecar.ticks[tick].actorMatte, `Pep’s sprite matte changed after jab at tick ${tick}`);
+  }
+  assert.equal(sha256File(reorderedCapture.mp41x), sha256File(capture.mp41x), 'Pep’s 1x clip changed after jab');
+  assert.equal(sha256File(reorderedCapture.mp4025x), sha256File(capture.mp4025x), 'Pep’s 0.25x clip changed after jab');
 });

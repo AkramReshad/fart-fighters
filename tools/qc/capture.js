@@ -28,6 +28,7 @@ const SOLE_MASK_FORMAT = 'alpha160-640x10-msb-v1';
 const SOLE_MASK_MOVES = new Set(['walk_fwd', 'walk_back', 'jump', 'jp', 'jk', 'cp', 'sweep']);
 const SOLE_MASK_BYTES = 640 * 10 / 8;
 const SOLE_MASK_BASE64_LENGTH = Math.ceil(SOLE_MASK_BYTES / 3) * 4;
+const FRAME_BATCH_SIZE = 8;
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -512,6 +513,36 @@ function startMp41xEncoder(outMp4, opts = {}) {
       return done.finally(cleanupTmp).catch(() => {});
     }
   };
+}
+
+async function writeCaptureFrames(captureBatch, encoder, totalTicks, signal) {
+  if (!Number.isSafeInteger(totalTicks) || totalTicks < 1) throw Error(`Invalid QC tick count: ${totalTicks}`);
+
+  function request(start) {
+    signal?.throwIfAborted();
+    const count = Math.min(FRAME_BATCH_SIZE, totalTicks - start);
+    const pending = captureBatch(start, count);
+    // Encoding can fail while the next batch is still rendering.
+    pending.catch(() => {});
+    return pending;
+  }
+
+  let pending = request(0);
+  for (let start = 0; start < totalTicks; start += FRAME_BATCH_SIZE) {
+    const frames = await pending;
+    signal?.throwIfAborted();
+    const end = Math.min(start + FRAME_BATCH_SIZE, totalTicks);
+    if (!Array.isArray(frames) || frames.length !== end - start ||
+        frames.some(frame => typeof frame !== 'string' || !frame.length)) {
+      throw Error(`Invalid QC frame batch at tick ${start}: expected ${end - start} PNGs`);
+    }
+
+    if (end < totalTicks) pending = request(end);
+    for (const frame of frames) {
+      signal?.throwIfAborted();
+      await encoder.writeFrame(Buffer.from(frame, 'base64'));
+    }
+  }
 }
 
 async function remuxMp4025x(mp41x, mp4025x, signal) {
@@ -1067,12 +1098,18 @@ async function runCapture(options = {}) {
         const encoder = startMp41xEncoder(path.join(stagedDir, mp41x));
         activeEncoder = encoder;
         try {
-          for (let t = 0; t < totalTicks; t++) {
-            signal?.throwIfAborted?.();
-            const b64 = await page.evaluate((doStep) => window.__ffQc.stepAndCapturePngBase64(doStep), t > 0);
-            signal?.throwIfAborted?.();
-            await encoder.writeFrame(Buffer.from(b64, 'base64'));
-          }
+          await writeCaptureFrames((start, count) => page.evaluate(async ({ start, count }) => {
+            const qc = window.__ffQc;
+            if (typeof qc.captureFrameBatch === 'function') return qc.captureFrameBatch(start, count);
+
+            // A custom root can supply an older animation harness with the per-tick API.
+            const frames = [];
+            for (let tick = start; tick < start + count; tick++) {
+              frames.push(await qc.stepAndCapturePngBase64(tick > 0));
+            }
+            return frames;
+          }, { start, count }), encoder, totalTicks, signal);
+          signal?.throwIfAborted?.();
           await encoder.finish();
         } catch (err) {
           await encoder.abort();
@@ -1169,5 +1206,6 @@ module.exports = {
   selectStripTicks,
   remuxMp4025x,
   startStaticServer,
-  startMp41xEncoder
+  startMp41xEncoder,
+  writeCaptureFrames
 };

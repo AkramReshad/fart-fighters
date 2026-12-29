@@ -1,22 +1,82 @@
 #!/usr/bin/env node
 // node scripts/browser-use/qc.js <id> [--ref <id>] [--moves <csv>] [--out-dir <dir>] [--draft] [--left] [--wall [self]] [--screenshot] [--capture]
+// node scripts/browser-use/qc.js --roster --capture --jobs <count> [--out-dir <dir>]
 // Verifies side-by-side QC rendering via browser-use (--mute-audio via browser.config.mjs)
 // and optionally delegates full 1x/0.25x MP4, onion-skin, and stride-strip capture to tools/qc/capture.js.
 
-const { copyFileSync, mkdirSync, mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { availableParallelism, tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
-const { promisify } = require('node:util');
+const { performance } = require('node:perf_hooks');
+const { parseArgs, promisify } = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const { runCapture, parseCli: parseCaptureCli, startStaticServer: startServer } = require('../../tools/qc/capture.js');
+const { ROSTER_ALL, ROSTER_NEWER10, ROSTER_ORIG5 } = require('../../tools/qc/roster.js');
 
 const root = join(__dirname, '../..');
+const qcRoot = join(root, 'artifacts', 'qc');
+
+function parseRosterCli(args) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      roster: { type: 'boolean' },
+      capture: { type: 'boolean' },
+      jobs: { type: 'string', multiple: true },
+      'out-dir': { type: 'string', multiple: true }
+    }
+  });
+  if (!values.capture) throw Error('--roster requires --capture');
+  const maxJobs = Math.min(4, availableParallelism());
+  const [jobCount] = values.jobs || [];
+  const jobs = Number(jobCount);
+  if (values.jobs?.length !== 1 || !/^[1-9]\d*$/.test(jobCount) || jobs > maxJobs) {
+    throw Error(`--roster requires one --jobs value from 1 to ${maxJobs}`);
+  }
+  const [directory] = values['out-dir'] || [];
+  if (values['out-dir']?.length > 1 || directory === '') {
+    throw Error('--out-dir requires a single directory');
+  }
+  const outDir = resolve(directory || qcRoot);
+  const fighters = ROSTER_ALL.map(fighter => {
+    const evidenceDir = join(qcRoot, fighter);
+    const evidencePath = join(evidenceDir, 'pose_telemetry.json');
+    const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'));
+    const ref = evidence?.motionInputs?.reference?.id;
+    const allowedRefs = ROSTER_NEWER10.includes(fighter) ? ROSTER_ORIG5 : ROSTER_ALL;
+    if (evidence?.captureMode !== 'built' || evidence.motionInputs?.candidate?.id !== fighter
+        || !allowedRefs.includes(ref) || ref === fighter) {
+      throw Error(`Invalid release capture pairing in ${evidencePath}`);
+    }
+    const verdictPath = join(evidenceDir, 'critic_verdict.json');
+    const verdictStat = lstatSync(verdictPath, { throwIfNoEntry: false });
+    if (verdictStat) {
+      if (!verdictStat.isFile()) throw Error(`Expected a regular critic verdict file at ${verdictPath}`);
+      const verdict = JSON.parse(readFileSync(verdictPath, 'utf8'));
+      if (verdict?.fighter !== fighter || verdict.reference !== ref) {
+        throw Error(`Critic verdict in ${verdictPath} must identify ${fighter} vs ${ref} from built telemetry`);
+      }
+    }
+    const fighterOut = join(outDir, fighter);
+    const stat = lstatSync(fighterOut, { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) throw Error(`Expected a fighter output directory at ${fighterOut}`);
+    return {
+      ...parseCaptureCli(['node', 'qc.js', fighter]),
+      ref,
+      outDir: fighterOut,
+      capture: true
+    };
+  });
+  return { roster: true, rootDir: root, outDir, fighters, jobs };
+}
 
 function parseQcCli(argv) {
+  const args = argv.slice(2);
+  if (args.includes('--roster')) return parseRosterCli(args);
   let screenshot = false;
   let capture = false;
   const forwarded = [];
-  for (const arg of argv.slice(2)) {
+  for (const arg of args) {
     if (arg === '--screenshot') screenshot = true;
     else if (arg === '--capture') capture = true;
     else forwarded.push(arg);
@@ -113,20 +173,64 @@ async function verifyWithBrowserUse(opts, port, signal) {
   }
 }
 
+async function runRosterCapture({ fighters, jobs }, captureFighter, cancel) {
+  const { signal } = cancel;
+  const results = [];
+  let next = 0;
+  async function work() {
+    while (!signal.aborted && next < fighters.length) {
+      const index = next++;
+      const opts = fighters[index];
+      try {
+        results[index] = await captureFighter(opts, signal);
+      } catch (err) {
+        const detail = err?.stdout || err?.message || String(err);
+        cancel.abort(Error(`${opts.fighter}: ${detail}`, { cause: err }));
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: jobs }, work));
+  signal.throwIfAborted();
+  return results;
+}
+
 if (require.main === module) {
   (async () => {
     const cancel = new AbortController();
     const interrupt = signal => {
       if (cancel.signal.aborted) return;
       process.exitCode = signal === 'SIGINT' ? 130 : 143;
-      cancel.abort();
+      cancel.abort(Error(`QC interrupted by ${signal}`));
     };
     process.on('SIGINT', interrupt);
     process.on('SIGTERM', interrupt);
     let server = null;
     try {
       const opts = parseQcCli(process.argv);
+      const started = performance.now();
       server = await startServer(opts.rootDir);
+      if (opts.roster) {
+        const fighters = await runRosterCapture(opts, async (fighterOpts, signal) => {
+          const fighterStarted = performance.now();
+          await verifyWithBrowserUse(fighterOpts, server.port, signal);
+          const { fighter, ref, outDir, moves } = await runCapture({ ...fighterOpts, signal });
+          const elapsedMs = Math.round(performance.now() - fighterStarted);
+          console.error(`${fighter} vs ${ref}: ${moves.length} moves in ${(elapsedMs / 1000).toFixed(1)}s`);
+          return { fighter, ref, outDir, moves: moves.length, elapsedMs };
+        }, cancel);
+        await server.close();
+        server = null;
+        cancel.signal.throwIfAborted();
+        console.log(JSON.stringify({
+          ok: true,
+          noVideoGeneration: true,
+          jobs: opts.jobs,
+          outDir: opts.outDir,
+          elapsedMs: Math.round(performance.now() - started),
+          fighters
+        }, null, 2));
+        return;
+      }
       const browserResult = await verifyWithBrowserUse(opts, server.port, cancel.signal);
       let captureResult = null;
       if (opts.capture) {
@@ -137,7 +241,7 @@ if (require.main === module) {
       }
       console.log(JSON.stringify({ ok: true, noVideoGeneration: true, browserResult, captureResult }, null, 2));
     } catch (err) {
-      if (!cancel.signal.aborted) {
+      if (!process.exitCode) {
         console.error('QC CLI ERROR: ' + (err.stdout || err.message));
         process.exitCode = 1;
       }
@@ -149,4 +253,4 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { startServer, parseQcCli };
+module.exports = { startServer, parseQcCli, runRosterCapture };
