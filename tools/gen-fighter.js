@@ -5,6 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { encodePng } = require('./png.js');
 const { readLegacySheet, split } = require('./webp-sheet.js');
 const { resolveArchetype, resolveRegistrationOutput, registerFrame } = require('./register-frame.js');
@@ -122,9 +123,37 @@ const MODEL_SHEETS = {
   }
 };
 
-function resolveModelSheets(id, rootDir = ROOT) {
+function verifyApprovedModelSheet(id, file, sha256) {
+  if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== sha256) {
+    throw Error(`Approved model sheet changed for "${id}": ${file}`);
+  }
+}
+
+function resolveModelSheets(id, rootDir = ROOT, modelSheet) {
+  if (modelSheet !== undefined) {
+    const { name, landmarks, chroma, chromaName, disambiguate, sheets, sha256 } = modelSheet || {};
+    if (!Array.isArray(sheets) || sheets.length !== 1) {
+      throw Error(`Approved model sheet descriptor for "${id}" requires exactly one PNG`);
+    }
+    const [file] = sheets;
+    if (![name, landmarks, chromaName].every(value => typeof value === 'string' && value.trim()) ||
+      typeof chroma !== 'string' || !/^#[0-9a-f]{6}$/i.test(chroma) ||
+      (disambiguate != null && typeof disambiguate !== 'string') ||
+      typeof file !== 'string' || !path.isAbsolute(file) || path.extname(file).toLowerCase() !== '.png' ||
+      typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
+      throw Error(`Invalid approved model sheet descriptor for "${id}"`);
+    }
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+      throw Error(`Missing locked design sheet for "${id}": ${file}`);
+    }
+    const resolved = fs.realpathSync(file);
+    verifyApprovedModelSheet(id, resolved, sha256);
+    return { name, landmarks, chroma, chromaName, disambiguate, resolvedSheets: [resolved], sha256 };
+  }
+  if (!Object.hasOwn(MODEL_SHEETS, id)) {
+    throw Error(`Fighter "${id}" requires an approved model sheet descriptor`);
+  }
   const entry = MODEL_SHEETS[id];
-  if (!entry) throw Error(`Unsupported fighter "${id}". Expected one of: ${Object.keys(MODEL_SHEETS).join(', ')}`);
   const designDir = path.join(rootDir, 'docs', 'design');
   const resolved = entry.sheets.map(file => {
     const abs = path.join(designDir, file);
@@ -198,7 +227,7 @@ function smearLimbDescription(move) {
 
 function buildPrompt({ fighter, sheetInfo, move, pose, templateBasename, guardAnchorBasename, anchorFrameBasename, turnaroundBasename, posesRefBasename }) {
   const fpDesc = footPlantInstruction(pose.footPlant);
-  const magClause = sheetInfo.disambiguate ? ` ${sheetInfo.disambiguate}` : '';
+  const identityClause = sheetInfo.disambiguate ? ` ${sheetInfo.disambiguate}` : '';
   const posesClause = posesRefBasename ? ` and Reference 2 (${posesRefBasename})` : '';
   const guardClause = guardAnchorBasename
     ? `Reference (${guardAnchorBasename}) locks the standing head scale, torso mass, and silhouette volume.`
@@ -216,7 +245,7 @@ function buildPrompt({ fighter, sheetInfo, move, pose, templateBasename, guardAn
       `Hand-drawn 1980s-90s Modern Arcade cel-shaded 2D ink art (crisp tapered black ink outlines, angular deep-indigo shadows, 3-value cel colors). Completely flat solid ${sheetInfo.chromaName} (${sheetInfo.chroma}) background with ZERO floor shadow, ZERO ground line, ZERO text, ZERO grid, ZERO separate particle clouds, and >=8% margin on all sides.`,
       '',
       '[SOLID ANCHOR BODY + VOLUME LOCK]',
-      `Keep ${sheetInfo.name}'s head, torso, hips, trailing arm, and planted support leg completely ON-MODEL, crisp, and solid — matching exact identity from ${turnaroundBasename} (${sheetInfo.landmarks}) and ${guardClause}${magClause}`,
+      `Keep ${sheetInfo.name}'s head, torso, hips, trailing arm, and planted support leg completely ON-MODEL, crisp, and solid — matching exact identity from ${turnaroundBasename} (${sheetInfo.landmarks}) and ${guardClause}${identityClause}`,
       anchorWindup,
       '',
       '[1-FRAME HAND-INKED SMEAR TECHNIQUE]',
@@ -238,7 +267,7 @@ function buildPrompt({ fighter, sheetInfo, move, pose, templateBasename, guardAn
     `Place the character alone on a completely flat, solid, uniform ${sheetInfo.chromaName} (${sheetInfo.chroma}) background with ZERO floor shadow, ZERO ground line, ZERO grid, ZERO text labels, ZERO sparks/dust/smoke/effects, and ZERO other characters. Leave at least 8% clean margin around the entire silhouette.`,
     '',
     '[IDENTITY & GUARD_01 VOLUME LOCK]',
-    `Reference 1 (${turnaroundBasename})${posesClause} defines the exact character design, colors, materials, and costume landmarks: ${sheetInfo.landmarks}.${magClause}`,
+    `Reference 1 (${turnaroundBasename})${posesClause} defines the exact character design, colors, materials, and costume landmarks: ${sheetInfo.landmarks}.${identityClause}`,
     guardClause,
     'Keep head-to-body ratio, head size, shoulder width, limb thickness, glove/shoe scale, and costume proportions 100% locked to the model sheet and guard_01 reference — zero shrinkage or bloat.',
     '',
@@ -254,7 +283,7 @@ function genFighter(options = {}) {
   const rootDir = path.resolve(options.rootDir || ROOT);
   const fighter = options.fighter;
   if (!fighter || !/^[a-z][a-z0-9]*$/.test(fighter)) {
-    throw Error('genFighter requires a valid fighter id (wiz, hip, bee, bot, pep, pin, bri, sku, hon, mag)');
+    throw Error('genFighter requires a fighter id containing lowercase letters and digits');
   }
   const mode = options.mode || 'manifest';
   const apiBackend = options.apiBackend || 'auto';
@@ -273,7 +302,7 @@ function genFighter(options = {}) {
   const aspectRatio = options.aspectRatio ?? '1:1';
   validateImageAspectRatio(aspectRatio, { ...options, model, apiBackend, apiEnv });
 
-  const sheetInfo = resolveModelSheets(fighter, rootDir);
+  const sheetInfo = resolveModelSheets(fighter, rootDir, options.modelSheet);
   const artDir = path.resolve(options.artDir || path.join(rootDir, 'art', fighter));
   const templatesDir = path.resolve(options.templatesDir || path.join(rootDir, 'art', 'templates'));
   if (options.archetype && !ARCHETYPES.has(options.archetype)) {
@@ -455,7 +484,9 @@ function generateFighterImages({
     })
   }));
   const { archetype, jobs } = manifest;
+  const { sha256, resolvedSheets } = sheetInfo;
   return withImageOutputOwnership(outBase, fighterOutDir, jobs, mode, ownerClaims => {
+    if (sha256) verifyApprovedModelSheet(fighter, resolvedSheets[0], sha256);
     if (guardAnchor.png && !fs.existsSync(guardAnchor.path)) writeFileAtomic(guardAnchor.path, guardAnchor.png);
     for (const { jobId, prompt } of jobs) {
       writeFileAtomic(path.join(fighterOutDir, 'prompts', `${jobId}.txt`), prompt + '\n');
@@ -471,10 +502,14 @@ function generateFighterImages({
 
     if (mode === 'api' && jobs.length > 0) {
       if (sourceState) assertFighterSourceUnchanged(artDir, sourceState);
+      if (sha256) verifyApprovedModelSheet(fighter, resolvedSheets[0], sha256);
       runImageRunner({
         rootDir,
         manifestPath,
         ...imageRunnerPathOptions({ rootDir, artDir, templatesDir, outBase, fighterOutDir, anchor: options.anchor, jobs }),
+        ...(sha256 ? {
+          referenceFiles: [...resolvedSheets, ...(options.anchor ? [path.resolve(options.anchor)] : [])]
+        } : {}),
         ownerClaims,
         model,
         apiBackend,
@@ -542,7 +577,8 @@ function printHelp() {
     'Usage: node tools/gen-fighter.js [options] <fighter>',
     '',
     'Options:',
-    '  --fighter <id>             Fighter ID (wiz|hip|bee|bot|pep|pin|bri|sku|hon|mag)',
+    '  --fighter <id>             Fighter ID',
+    '  --model-sheet <path>       Descriptor JSON for one approved PNG',
     '  --archetype <name>         Override archetype (agile|standard|heavy|quirky)',
     '  --moves <csv>              Comma-separated moves (default: core 6)',
     '  --poses <csv>              Comma-separated pose IDs filter',
@@ -577,6 +613,7 @@ function parseCli(argv) {
     const a = args[i];
     if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--fighter') { opts.fighter = requireArg(args, i, a); i++; }
+    else if (a === '--model-sheet') { opts.modelSheet = JSON.parse(fs.readFileSync(requireArg(args, i, a), 'utf8')); i++; }
     else if (a === '--archetype') { opts.archetype = requireArg(args, i, a); i++; }
     else if (a === '--moves') { opts.moves = requireArg(args, i, a); i++; }
     else if (a === '--poses') { opts.poses = requireArg(args, i, a); i++; }

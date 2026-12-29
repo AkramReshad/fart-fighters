@@ -4,6 +4,81 @@ Start with the [Modern Arcade art direction](game-design.md#character-art-direct
 
 Animate from whole-body still drawings and render review clips from gameplay. Keep game sessions, captures and automated checks silent, including the announcer. The game starts muted and the browser checks launch with muted audio.
 
+## Create a fighter from a brief
+
+The agent coordinating the request owns the brief, concept generation, production art, combat, integration, verification and repairs. Ask for creative decisions such as silhouette, costume, personality and signature actions. Resume from the selected concept and handle technical steps directly. Use [Long's brief](../fighters/long/brief.json) as the water-dragon example. The factory supports reusable planning, rendering, packing and review stages. A new body or combat design can require agent-authored rig, pose, renderer or combat modules before those stages can run.
+
+### Prepare and approve a concept
+
+Use the Node version in [`.nvmrc`](../.nvmrc), npm and libwebp (`cwebp` and `dwebp`). Run from the repository root.
+
+```sh
+npm ci --prefix tools/factory
+node --test test/fighter-factory.test.js test/factory-fighter.test.js \
+  test/factory-rendered-anatomy.test.js test/factory-model-sheet.test.js
+brief=fighters/long/brief.json
+node tools/create-fighter.js "$brief" --through concept --json
+```
+
+The tests cover concept approval against the current board, isolated roster integration, both-facing special inputs and rig checks. Use the [acceptance pass](#acceptance-pass) for the broader game regressions.
+
+1. Run `node tools/create-fighter.js fighters/<id>/brief.json --init --prompt '…'` to write the initial brief and concept plan. The directory supplies the unique `id`, and `--name` sets the display name. Record distinctive visual landmarks in `art.landmarks` and gameplay intent under `gameplay`. The [brief validator](../tools/factory/spec.js) defines optional fields and defaults. Define observable targets for size, footwork, attack readability and each special's launch, contact and recovery before authoring code.
+2. Use `concept-plan.json` from the `spec` stage directory with ImageGen to produce genuinely distinct full-body concepts in the roster's Modern Arcade style. Assemble equal-width panels left to right as A, B and C in `concepts.png` beside the brief. Rerun `--through concept`, check the returned `concept.path` at game size and show that exact board to the requester. Use `--concept-board` when intentionally sourcing a different local board.
+3. Get an explicit selection for the returned `concept.digest`. A, B and C correspond to `concept-1`, `concept-2` and `concept-3`. The factory records the selected panel and board SHA-256 in `production-plan.json`. Use the selected panel as the reference for the rig and any production sheets. If the concept evidence changes, obtain a new selection. Use `--draft --select <A|B|C>` for experiments before creative approval.
+
+```sh
+node tools/create-fighter.js "$brief" --approve concept --digest "$concept_digest" \
+  --select "$approved_option" --through production --json
+```
+
+### Produce and verify the playable candidate
+
+Use the selected concept to match proportions, palette, silhouette and model landmarks. Set `art.renderProfile` to a compatible entry in the [profile allowlist](../tools/factory/profiles.js). The current entry is `water-dragon`. A different profile needs a registered art renderer and poses, combat, controller artifacts, presentation and review requirements. Author timed, fighter-specific poses for the core moves, other combat actions and all five specials. Author the combat module so the real neutral, forward, down, back and super inputs execute the intended actions. Align gameplay boxes, direction, timing and the visual emission origin. For Long, check the rear outlet and tail clearance through anticipation, recoil, both facings and return to guard.
+
+Run `node tools/create-fighter.js "$brief" --json` again as inputs become available. Use `--through` to stop after `spec`, `concept`, `production`, `frames`, `controller`, `build` or `review`. Use `--progress --json` to read the last recorded stages without hashing evidence or opening a browser. Use `--status --json` to verify current inputs and evidence. Both accept `--draft --select A` to inspect that draft. Use the reported paths and command log to diagnose a blocked or failed stage. The factory retries transient launch errors once when the child process failed to start. Use `--retry` after correcting a reported failure. Check the reported status even when the command exits zero. A stage can be blocked on missing evidence, creative approval or a critic response.
+
+The factory stores each stage attempt in `artifacts/factory/<id>/.runs/` and command logs in `artifacts/factory/<id>/logs/`. `frames` writes editable source art and registration data under its `source/` directory. `build` copies the tracked game files to an isolated candidate, then validates source, packs the fighter and lineup and builds the game. Open `index.html` and `dist/fart-fighters.html` inside the JSON result's `game` directory. The `game` link under the factory workspace points to that build, with drafts under `drafts/<option>/game`. For an unapproved Long A preview, build the draft and serve its isolated game directory.
+
+```sh
+node tools/create-fighter.js "$brief" --draft --select A --through build --json
+game="$PWD/artifacts/factory/long/drafts/A/game"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$game"
+```
+
+Open `http://127.0.0.1:8000/index.html#training-long` for Long against Rex on Bean Street. Use WASD to move, F/G for punch and kick, H for specials with directions and T for super. Q fills the tank, R resets and C toggles the CPU.
+
+Capture a silent normal-speed showcase from the built game with browser-use, Chromium and FFmpeg. Run from the repository root with `game` set to the built game directory.
+
+```sh
+node scripts/browser-use/fighter-showcase.js --root "$game" --fighter long \
+  --out "$PWD/artifacts/factory/long/showcase.mp4"
+```
+
+The showcase uses `dist/fart-fighters.html`, verifies contacts and records all five specials in both facings. Other fighters can use it when the build contains both selected fighters and Bean Street and the moves satisfy the scripted input, contact and recovery checks. Adjust the shot plan when a new profile's timing or mechanics cannot satisfy those scenarios.
+
+For review, set up the repository's browser-use CLI, Playwright with Chromium, FFmpeg and `uv` with Python 3.12. If the telemetry packages and pose weights are missing, preload them from the repository root for offline review.
+
+```sh
+uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
+  python -c 'from tools.qc.pose_telemetry import create_pose_model; create_pose_model("lightweight")'
+```
+
+Use one coordinator for capture and inference on the shared host. Check CPU and memory headroom across browser, FFmpeg and Python child processes. Schedule full capture and pose inference separately. Check focused guard, footwork, contact and specials before rerunning a full packet. Inspect the 1x motion with gameplay effects active at desktop and phone size, including hit, whiff, high and low block, landing, interruption, direction changes and recovery. Use sidecars and adjacent frames to corroborate a telemetry finding.
+
+The automated review stage checks simulation behavior, captures the built candidate against the reference and runs strict pose telemetry across all 13 takes. It writes `review-request.json` and `capture/critic-manifest.json` in the review attempt. Give an independent visual reviewer such as Luna or Terra that request, the selected concept, normal-speed clips, supporting frame strips, scenario and telemetry. Ask for exact move, facing, tick, visible defect and verdict. Inspect the evidence yourself and resolve genuine defects in the part that owns them, including the rig and pose curves, source pixels, registration, combat timing, anchors or effects. Reproduce the original failure with the same inputs, then recapture and reopen independent review for changed evidence. Keep an unapproved candidate playable in isolation while working through defects.
+
+For Long, [rendered anatomy verification](../tools/factory/rendered-anatomy.js) matches packed skull and hip patches to every captured tick. The packed landmarks must agree with the source anchors within 0.15 game units. A pixel match needs confidence of at least 0.57, score at most 38 and coverage in all four patch quadrants. [Rig telemetry](../tools/qc/rig_telemetry.py) checks the video, sidecar and atlas identity before using those measurements. The current motion limits are 0.18 for head-scale coefficient of variation, 1.80 for the maximum-to-minimum head-scale ratio, and 0.090 and 0.130 body heights for hip step and acceleration.
+
+For missing landmarks or disagreeing anchors, compare the reported cel with its `rig-poses.json`, `anchors.json` and packed rectangle, then regenerate from corrected source. For failed pixel correspondence, inspect the reported tick and adjacent 1x frames against the sidecar and packed cel. Correct the drawing, registration or capture at the source, rebuild if needed and recapture before rerunning review. Treat a missing measurement as a failed verification.
+
+When independent review passes, import a critic response and retain the review reports alongside it. The response identifies `fighter`, `reference` and the exact `reviewEvidence` from the manifest. Include `verdict`, `scores`, `flaggedTicks` and `specialReview` for any warned montage frames. See [independent verdict requirements](#get-an-independent-verdict) for the scoring and frame rules. `--allow-remote` enables the configured API critic when a Gemini key is available.
+
+```sh
+node tools/create-fighter.js "$brief" --verdict /absolute/path/to/review.json --json
+```
+
+Completion requires factory status `accepted` and direct player verification. Exercise selection, a full exchange and the signature inputs through ordinary game controls with sound muted in both facings. Report the exact build, captures, reports and verdict together. If a requirement remains blocked or unverified, report it with the playable evidence and the specific blocker.
+
 ## Run the first comparison
 
 From the repository root, run `python3 -m http.server 8000 --bind 127.0.0.1`. Open **Training** in the [game](../index.html) or open [Rex against Rex](../index.html#bean-street) directly.

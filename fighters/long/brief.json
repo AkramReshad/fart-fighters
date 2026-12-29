@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "long",
+  "name": "Long",
+  "title": "The River Roarer",
+  "quote": ["Watch where you stand. This river has a back current.", "Mind the wet floor."],
+  "prompt": "A bipedal Chinese water dragon who fights with pressurized water jets from his butt. A poised river guardian with an irreverent sense of timing, quick planted footwork, a coiling tail and a dry sense of humor.",
+  "art": {
+    "renderProfile": "water-dragon",
+    "landmarks": "Wingless bipedal Chinese long dragon with two muscular legs and two arms, a scaled snout, branching antlers, long tapered whiskers, clawed feet and a single curling tail with a leaf-like tuft. Keep the tail root and the seat of the trousers readable for water jets. Keep the face visible in guard.",
+    "variants": {
+      "concept-1": {
+        "name": "Jade river guardian",
+        "landmarks": "Jade scales, ivory underscales and sweeping cream mane and tail tuft, gold antlers and engraved gold cuffs, dark ink-blue cropped trousers with gold bands and a red sash with gold wave motifs. Compact martial-arts build and an open hooked-hand guard."
+      },
+      "concept-2": {
+        "name": "Cobalt river guardian",
+        "landmarks": "Cobalt scales, cream underscales, a broad charcoal mane, cobalt tail tuft, gold whiskers and branching gold antlers. Heavy red-and-gold shoulder armor, matching cuffs and waist buckle, and loose red trousers. Broad, muscular build and an armored closed-fist guard."
+      },
+      "concept-3": {
+        "name": "Coral river guardian",
+        "landmarks": "Coral-red scales, peach underscales, cyan mane and tail tuft, ivory antlers and whiskers. Deep plum forearm wraps and waist sash, loose ivory trousers, and pale wave motifs on the tail and sash. Lean muscular build with a springy closed-fist guard."
+      }
+    }
+  },
+  "gameplay": {
+    "density": 0.76,
+    "strideLength": 72,
+    "specials": {
+      "sn": {
+        "name": "Water Thread",
+        "direction": 2,
+        "description": "Turn the hips and fire a narrow, straight current."
+      },
+      "ss": {
+        "name": "Rapid Heel",
+        "direction": 176,
+        "description": "Drive forward on a rearward water jet and lead with the heel."
+      },
+      "sd": {
+        "name": "Geyser Hop",
+        "direction": 90,
+        "description": "Fire downward to spring up, leaving a splash under the takeoff."
+      },
+      "sb": {
+        "name": "Undertow",
+        "direction": 5,
+        "description": "Delay a forward burst that recoils out of reach."
+      },
+      "sx": {
+        "name": "Spillway",
+        "direction": 0,
+        "description": "Brace the legs and unleash a broad sustained water jet."
+      }
+    },
+    "emission": {
+      "medium": "water",
+      "colors": ["#125D9D", "#34CFF5", "#E8FAFF"]
+    }
+  }
+}
