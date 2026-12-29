@@ -6,6 +6,8 @@
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
 <script src="motion-check.js"></script>
+<script src="guard-continuity.js"></script>
+<script src="model-continuity.js"></script>
 <script src="voices.js"></script>
 <script>
 // Guard contacts are [center from root, height above street]. The newer
@@ -13,11 +15,75 @@
 // fixed across the loop. The far boot can sit higher in the stage perspective.
 const guardSoles = {
   rex: [[-70], [63]], gas: [[-79], [85]], vip: [[-54], [52, 5]], kir: [[-36], [76]], tit: [[-114], [83]],
-  wiz: [[-77], [98, 5]], hip: [[-90], [61, 4]], bee: [[-64], [74, 5]], bot: [[-78], [93, 4]], pep: [[-76], [88, 5]],
-  pin: [[-64], [96, 2]], bri: [[-78], [100, 2]], sku: [[-64], [68, 4]], hon: [[-80], [120, 5]], mag: [[-90], [81, 2]]
+  wiz: [[-69], [91]], hip: [[-90], [83, 3]], bee: [[-64], [81, 1]], bot: [[-78], [79, 2]], pep: [[-76], [85, 2]],
+  pin: [[-64], [91, 4]], bri: [[-78], [85]], sku: [[-64], [95]], hon: [[-80], [80, 2]], mag: [[-90], [81, 2]]
 };
 const drawn = Object.keys(guardSoles);
 const extraContacts = { rex: ['rex_overhead', 'rex_ss', 'rex_sd'], vip: ['vip_ss'], kir: ['kir_ss'] };
+const lineupProbe = new URLSearchParams(location.search).get('lineup');
+
+function lineupDifference(a, b, width, height) {
+  let union = 0, outline = 0, peak = 0;
+  const tile = 16;
+  for (let y = 0; y < height; y += tile) {
+    const bottom = Math.min(y + tile, height);
+    for (let x = 0; x < width; x += tile) {
+      const right = Math.min(x + tile, width);
+      let cover = 0, alpha = 0, r = 0, g = 0, blue = 0;
+      for (let dy = y; dy < bottom; dy++) {
+        for (let dx = x; dx < right; dx++) {
+          const i = (dy * width + dx) * 4, pa = a[i + 3], pb = b[i + 3];
+          cover += Math.max(pa, pb);
+          alpha += pa - pb;
+          outline += Math.abs(pa - pb);
+          r += a[i] * pa - b[i] * pb;
+          g += a[i + 1] * pa - b[i + 1] * pb;
+          blue += a[i + 2] * pa - b[i + 2] * pb;
+        }
+      }
+      union += cover;
+      // Compare area and premultiplied color over a patch to dampen small
+      // codec and antialiased-edge differences.
+      if (cover >= (bottom - y) * (right - x) * 255 / 4) {
+        const color = (Math.abs(r) + Math.abs(g) + Math.abs(blue)) / (3 * 255);
+        peak = Math.max(peak, Math.max(Math.abs(alpha), color) / cover);
+      }
+    }
+  }
+  return { outline: union ? outline / union : Infinity, region: peak };
+}
+
+function verifyLineup(label, { sim, anim, cels }, ch) {
+  const board = document.createElement('canvas');
+  const width = board.width = 384, height = board.height = 320;
+  const ctx = board.getContext('2d', { willReadFrequently: true });
+  const actor = anim.makeActor(ch), lineup = cels.get('lineup');
+  const seen = new Set();
+  function paint(draw, opts) {
+    ctx.clearRect(0, 0, width, height);
+    draw(ctx, actor, opts);
+    return ctx.getImageData(0, 0, width, height).data;
+  }
+  for (let t = 0; t < 360; t++) {
+    const pose = actor.art.pose({ ch, st: 'idle', t }, { frame: t });
+    const { clip, number } = actor.art.drawing(pose);
+    const key = clip + ':' + number;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const face of [1, -1]) {
+      actor.blue = face < 0;
+      // Match the large selection preview scaling in previewActor.
+      const opts = { x: width / 2, y: height - 24, face, pose, scale: .96 * sim.CH[ch].sc / 1.2 };
+      const { outline, region } = lineupDifference(
+        paint(lineup.draw, opts), paint(anim.drawActor, opts), width, height
+      );
+      if (outline > .07 || region > .22) {
+        throw Error(label + ' selection cel ' + key + ' facing ' + (face > 0 ? 'right' : 'left') +
+          ' differs from combat (outline ' + outline.toFixed(3) + ', region ' + region.toFixed(3) + ')');
+      }
+    }
+  }
+}
 
 // The 640px touch cabinet places Pause and Full Screen directly below the
 // health bars. Both combo counts must stay clear of the buttons and tags.
@@ -411,34 +477,47 @@ function verifyImpacts(file, { sim, anim, fx }) {
   fx.reset();
 }
 
-// Feed the shipped frame loop display timestamps rounded to 0.1 ms. A
-// precise 60 Hz stream must not drop and double ticks in a repeating pattern.
+// Feed the shipped loop rounded display timestamps and observed 60 Hz jitter.
 // This runs last, before the test discards the iframe and its pending frames.
 async function verifyCadence(file, win) {
-  const { game, sim } = win.FF;
-  const original = win.requestAnimationFrame;
-  let queue = [];
-  win.requestAnimationFrame = callback => queue.push(callback);
+  const { anim, game, sim } = win.FF;
+  const original = win.requestAnimationFrame, drawActor = anim.drawActor;
+  let queue = [], presentedTick = null;
   function refresh(now) {
     const callbacks = queue;
     queue = [];
     for (const callback of callbacks) callback(now);
   }
+  function checkRefresh(now, tick, label) {
+    const previousTick = game.S.frame;
+    presentedTick = null;
+    refresh(now);
+    if (game.S.frame !== tick) throw Error(label + ' expected tick ' + tick + ', saw ' + game.S.frame);
+    const expectedDraw = tick === previousTick ? null : tick;
+    if (presentedTick !== expectedDraw) throw Error(label + ' expected draw ' + expectedDraw + ', saw ' + presentedTick);
+  }
   try {
+    win.requestAnimationFrame = callback => queue.push(callback);
+    anim.drawActor = function (ctx, actor, options) {
+      drawActor(ctx, actor, options);
+      if (actor === game.actors[0]) presentedTick = game.S.frame;
+    };
     await new Promise(resolve => original.call(win, resolve));
     let start = Math.ceil(win.performance.now()) + 500;
     const ch = sim.CH.findIndex(c => c.id === 'kir'), poses = [];
-    for (const rate of [60, 30, 90, 120, 144]) {
+    function beginFight() {
       refresh(start); // A long gap clears any fractional time from the previous take.
       game.startFight(ch, 0, 1, 'test');
       game.setScreen('fight');
       game.S.phase = 'fight';
       game.keys.add('KeyG');
+    }
+    for (const rate of [60, 30, 50, 59.94, 75, 90, 120, 144]) {
+      beginFight();
       for (let i = 1; i <= rate / 2; i++) {
-        refresh(start + Math.round(i * 10000 / rate) / 10);
         const tick = Math.floor(i * 60 / rate);
         const label = file + ' at ' + rate + ' Hz, refresh ' + i;
-        if (game.S.frame !== tick) throw Error(label + ' expected tick ' + tick + ', saw ' + game.S.frame);
+        checkRefresh(start + Math.round(i * 10000 / rate) / 10, tick, label);
         if (!tick) continue;
         const pose = game.actors[0].pose;
         if (tick === 10 && game.S.f[0].mv !== 'kick') throw Error(label + ' missed the kick');
@@ -448,8 +527,24 @@ async function verifyCadence(file, win) {
       game.keys.delete('KeyG');
       start += 1000;
     }
+    beginFight();
+    // Consecutive callbacks from a native 60 Hz Wiz crouch replay.
+    const stamps = [16.6, 33.2, 49.9, 66.6, 83.2, 99.9, 116.6, 133.3, 150, 166.6,
+      183.3, 199.9, 216.6, 233.2, 249.9, 266.6, 283.2, 300];
+    for (const [i, offset] of stamps.entries()) {
+      const tick = i + 1;
+      const label = file + ' at native 60 Hz, refresh ' + tick;
+      checkRefresh(start + offset, tick, label);
+      if (JSON.stringify(game.actors[0].pose) !== poses[tick]) throw Error(label + ' changed the drawing');
+    }
+    checkRefresh(start + 333.3, 20, file + ' after one missed refresh');
+    checkRefresh(start + 633.3, 25, file + ' after the catch-up cap');
+    checkRefresh(start + 641.6, 25, file + ' first 120 Hz refresh after the gap');
+    checkRefresh(start + 650, 26, file + ' second 120 Hz refresh after the gap');
   } finally {
     win.requestAnimationFrame = original;
+    anim.drawActor = drawActor;
+    game.keys.delete('KeyG');
   }
 }
 
@@ -458,12 +553,25 @@ async function check(file) {
   frame.width = 640;
   frame.height = 360;
   const loaded = new Promise(resolve => { frame.onload = resolve; });
-  const direct = file === 'fart-fighters.html';
+  const direct = lineupProbe === null && file === 'fart-fighters.html';
   frame.src = '../dist/' + file + (direct ? '#bean-street' : '');
   document.body.append(frame);
   try {
     await loaded;
     const FF = frame.contentWindow.FF;
+    if (lineupProbe !== null) {
+      await FF.cels.load(['lineup']);
+      const fighters = lineupProbe ? [lineupProbe] : drawn;
+      for (const id of fighters) {
+        const ch = FF.sim.CH.findIndex(f => f.id === id);
+        if (ch < 0) throw Error('Unknown lineup fighter ' + id);
+        statusLine.textContent = 'Checking ' + file + ' selection art for ' + id;
+        await FF.cels.load([id]);
+        verifyLineup(id, FF, ch);
+        FF.cels.get(id).dispose();
+      }
+      return;
+    }
     if (!direct) await FF.cels.load(['lineup', 'impact']);
     await verifyControls(file, frame.contentWindow, direct);
     await FF.cels.load(['rex','vip','tit','gas','kir']);
@@ -474,6 +582,7 @@ async function check(file) {
       const label = file + ' ' + id;
       statusLine.textContent = 'Checking ' + label;
       await FF.cels.load([id]);
+      verifyLineup(id, FF, ch);
       await verifyMatch(label, FF, ch);
       checkStrikes(FF, ch);
       checkContactDrawings(FF, ch, normalMoves.concat(extraContacts[id] || []), guardSoles[id]);
@@ -490,10 +599,15 @@ async function check(file) {
 }
 const statusLine = document.getElementById('status');
 check('artifact.html').then(() => check('fart-fighters.html')).then(() => {
+  if (lineupProbe !== null) return;
   statusLine.textContent = 'Checking distinct gas voices offline';
   return checkVoices(drawn.slice(5));
 }).then(
-  () => { statusLine.textContent = 'PASS — roster footwork, motion for ' + drawn.length + ' hand-drawn fighters, 30–144 Hz timing in both builds and ten distinct gas voices'; },
+  () => {
+    statusLine.textContent = lineupProbe === null
+      ? 'PASS — roster lineup, footwork, motion for ' + drawn.length + ' hand-drawn fighters, 30–144 Hz timing in both builds and ten distinct gas voices'
+      : 'PASS — selection art matches combat for ' + (lineupProbe || 'all fighters') + ' in both builds';
+  },
   error => { statusLine.textContent = 'FAIL — ' + error.stack; throw error; }
 );
 </script>

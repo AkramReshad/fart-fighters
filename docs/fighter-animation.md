@@ -72,7 +72,8 @@ node tools/register-frame.js --fighter pep --move jab --pose jab_01 --input raw.
 node tools/register-frame.js --fighter pep --move jab --pose jab_01 --input raw.png
 ```
 
-- Registration removes the backdrop, sizes the silhouette to the approved guard and snaps the support sole to the template anchor. Airborne poses use the template's center offset and lift. It writes the cutout and the pose's pivot, support and attachment measurements. Use `--preserve-anchors` when the existing body and vent measurements still fit. `--check-reach` measures only poses exposed on active hitbox ticks, so a pre-contact smear may stop short of full contact.
+- Registration removes the backdrop and writes the cutout, pivot, support and attachment measurements. A first registration uses the approved guard and template for scale and support. Replacing an existing pose preserves its effective stage height and scale, authored support mode and sole target, and airborne offset and lift. It measures the replacement's sole positions and head. Hip, butt and vent remain template estimates unless `--preserve-anchors` keeps the existing measurements. Use `--check-reach` to measure poses exposed on active hitbox ticks, so a pre-contact smear may stop short of full contact.
+- If a standing-volume warning is surprising, check the effective reference before changing the drawing. Registration uses the PNG declared for `guard_01` in the guard move, falling back to its first pose. If no guard pose is declared, `frames/guard/001.png` still supplies the volume reference. When the selected PNG is available, the packer uses the first available scale value starting with pose `scale`, then pose `visibleHeight`, move `pixelsPerUnit`, fighter `pixelsPerUnit`, and finally 1 pixel per unit. Explicit `--target-height` takes precedence for registration sizing. If the selected PNG is missing, declared `visibleHeight` still takes precedence over layout and archetype sizing.
 - Inspect alpha over a dark background, including gaps between legs, arms and loose costume pieces. If auto-matting misses a flat key, try `--bg-mode green` or `--bg-mode chroma`. Check for fringe, eaten ink and color spill. A pose with the wrong sole span, head scale or reach needs a revised drawing.
 - Use `--allow-incomplete-move` while establishing a sequence. Keep the same calibrated `strideLength` in `fighter.json`, `walk/move.json` and `walk-stop/move.json`. Registration retains an existing stride by default. Use [surgical repair](#repair-a-flagged-drawing) to revise one approved sequence without changing its timing.
 - Registration and repair writes are exclusive per fighter. If another writer owns the fighter, wait for it to finish and retry. If source art changes while a generation or repair is being prepared, the stale apply is rejected. Regenerate the manifest and review it against the current source before applying. Use `register-frame.js --dry-run` to check matte, scale and alignment without changing source files. A terminated write leaves a recoverable registration record. Source validation and packing stop until a writing command restores the prior files. Use `register-frame.js` with an approved raw drawing to trigger recovery before that registration is applied. If recovery reports a missing backup or invalid record, keep the source untouched and resolve the reported recovery failure first.
@@ -90,13 +91,17 @@ node tools/pack-lineup.js --verify-lineup
 node build.js
 ```
 
+`node tools/pack-lineup.js` regenerates the selection atlas from the roster's idle cycles. `--verify-lineup` checks that required idle slots exist, without regenerating pixels. For a release rebuild, `node tools/pack-fighter.js --all --no-cache --with-lineup --verify-lineup --json` repacks every fighter, regenerates the lineup and verifies its slot coverage. Run `node build.js` after packing so both game bundles contain those atlases.
+
 For the original five, keep each existing controller's timing, motion and custom actions intact. In every source pose, `controllerCel: { clip, number }` names the logical controller drawing that pose replaces. Set `flip: true` when the source drawing is mirrored. The packer gives a source-backed move a separate compiled clip named `source_<clip>` while retaining the logical binding, so custom controller actions continue to use their original clips and slots. Keep these bindings in the move's `move.json`; do not encode controller slots by changing the controller's action sequence.
 
 The [packer](../tools/pack-fighter.js) compiles core moves and legacy sheets into `src/<id>.webp` and `src/<id>-frames.js`. The latter holds frame rectangles and compiled `FF.<id>Meta`, including walk and brake registrations derived from foot and guard anchors. Keep these two outputs together. The [build check](../tools/fighter-atlas.js) verifies their generation hash. If a packing lock remains after its writer stops, move the stale `src/.<id>-packing` directory aside and repack.
 
 For a confirmed low-opacity wash across a legacy sheet, the sheet entry may set `matteFloor` to discard the wash before splitting. Keep the threshold conservative. The packer expands surviving runs around the silhouette to retain its antialiased fringe, and the setting participates in the tile cache key. Do not add it for isolated bad pixels or without a verified wash. [Rex's hook sheet](../art/rex/layout.json) shows the setting in use.
 
-Keep each atlas within 4096 × 4096, about 64 MiB decoded at the limit. Source-backed atlases deduplicate identical drawings, so measure the packed result after source edits and leave room for cases where drawings no longer deduplicate. Trim unused drawings before reducing density. Recheck the soles and contact after a density change since rounding can move the ink edge. Repack the lineup after changing a menu or guard pose, then rebuild. `node build.js` embeds the packed art into `index.html`, `dist/fart-fighters.html` and `dist/artifact.html`. Use `node build.js --vercel` to also build the hosted page and hashed textures under `public/`.
+Keep each atlas within 4096 × 4096, about 64 MiB decoded at the limit. Source-backed atlases deduplicate identical drawings, so measure the packed result after source edits and leave room for cases where drawings no longer deduplicate. Trim unused drawings before reducing density. Recheck the soles and contact after a density change since rounding can move the ink edge. Regenerate the lineup after changing menu or guard poses, verify it, then rebuild. `node build.js` embeds the packed art into `index.html`, `dist/fart-fighters.html` and `dist/artifact.html`. Use `node build.js --vercel` to also build the hosted page and hashed textures under `public/`.
+
+The default [`fighter-render.html`](../test/fighter-render.html) check compares actual selection and combat pixels for all fighters in both packaged builds, in both facings and palette variants. Run the focused check at `/test/fighter-render.html?lineup=sku` for one fighter or `/test/fighter-render.html?lineup` for the roster. `--verify-lineup` checks slot presence only, so retain the render check after regenerating and rebuilding the lineup.
 
 For a native atlas input, run `node tools/pack-fighter.js pep --atlas-manifest --atlas-png --block-align 4`. It also writes `artifacts/atlas/pep/pep.atlas.png` and `pep.atlas.json` with straight alpha, top-left UVs, cell and inset rectangles, pivots and compatible block sizes. Crop and anchor data remain in the PNG and JSON source for future ASTC or KTX2 output.
 
@@ -236,12 +241,12 @@ node scripts/browser-use/motion.js kir --all-gates
 node build.js && node scripts/browser-use/motion.js
 ```
 
-The fighter form checks the draft. `--all-gates` runs motion, footwork, standing strikes and all normals. Use the roster command after building to check both packaged editions. The [fighter rendering check](http://127.0.0.1:8000/test/fighter-render.html) includes equivalent kick drawings at 30, 60, 90, 120 and 144 Hz.
+The fighter form checks the draft. `--all-gates` runs motion, footwork, standing strikes and all normals. Use the roster command after building to check both packaged editions. The [fighter rendering check](http://127.0.0.1:8000/test/fighter-render.html) feeds the shipped loop timestamps at 30, 50, 59.94, 60, 75, 90, 120 and 144 Hz. It checks simulation ticks and the actual presented fighter pose at each refresh, compares native 60 Hz timestamps near tick boundaries, and checks a missed refresh and the catch-up cap. Fixed-tick or simulation-state tests cover requested states without exercising native timestamp cadence. This cadence gate checks loop behavior and does not replace player review of perceived motion.
 
 | Motion group | What to look for |
 | --- | --- |
 | `jab`, `kick`, `basics` | Early reach, a short active pose, sliding support, missing recoil or a hold that reads as a pause. |
-| `guard`, `movement` | Breath and pressure poses, direction changes, stops, dash, jump and crossover landing. |
+| `guard`, `movement` | Breath and pressure poses, direction changes, stops, dash, jump and crossover landing. The continuity gate checks exposed cels, guard phase edges and legacy crossings. |
 | `normals`, `transitions` | Live combo and air contacts, held Down, low block, throw escape, interruption and an empty tank. |
 | `reactions`, `finish` | Hitstop, block, sweep, wake-up, knockout during an attack and victory. |
 | `sn`, `ss`, `sd`, `sb`, `sx`, `specials` | Contact, flight, propulsion, scale changes and recovery at different ranges. |
@@ -250,40 +255,120 @@ Read the first failed transition in [the motion preview](http://127.0.0.1:8000/t
 
 Tier 5 checks original-five edited-source routing, newer-roster jab and kick contact, and packed WebP pixels against their authored source drawings. Run these regressions after changing source bindings, controller routing, strike contact or lineup source selection with `node test/e2e/run.js --tier=5 --phase=all`. The phase option accepts `baseline`, `A`, `B`, `C`, `D` or cumulative `all`.
 
+Focused behavior tests cover hip drives in both directions, Pinto's ordinary jump load, Buckaroo's launch and first tuck, Queen B's reversal brakes and takeoff/touchdown, Brioche's toque through air attacks, and Gasdini's planted crouch/low-attack transitions:
+
+```sh
+node --test --test-concurrency=1 test/hip-animation.test.js test/pinto-animation.test.js \
+  test/bee-animation.test.js test/brioche-animation.test.js test/wiz-crouch.test.js
+```
+
+`node scripts/browser-use/motion.js <id> --all-gates` also runs model continuity checks on exact packed drawings at game scale, both facings and alternate color. It checks guard and walk exposures and wrap edges, brakes, crouch and dash, jump/landing, strike phases, reactions, throws and specials. Area and band measurements compare paired poses, cycles and reference sequences while allowing intentional folding and limb motion. Guard checks retain per-exposure ink comparisons through authored phase entry and recovery to catch local hand/material changes. The focused checks run with `node --test test/model-continuity.test.js test/guard-continuity.test.js`. Player review additionally checks anatomy, hands and equipment through actual crossings and transitions.
+
+### Built-stage diagnostic
+
+For a clean checkout, build first, then run the button-free, silent stage sequence:
+
+```sh
+node build.js
+node scripts/browser-use/motion.js bri --stage
+```
+
+This requires the `browser-use` CLI and its configured Chromium. The page plays the built `dist/fart-fighters.html` on Bean Street against Rex, mutes game audio and suppresses speech. It covers held guard, forward movement, reversal and brake, crouch/low punch/sweep, jump with each air attack and landing, plus a jab interrupting kick startup. It runs both facings and prints the exact tick for each covered maneuver, simulated ticks, painted ticks, maximum gap, missed whole exposures and unpainted scene boundaries. It fails if selected and painted drawings differ. A warning can reflect a slow display or a reproducible missed exposure, so repeat and inspect it. These counts observe game selection and JavaScript canvas paint calls. They cannot prove that the browser compositor or physical screen presented every frame. Warnings can appear on an overall PASS and require further review. The stage flag selects this gate alone. It is separate from `--all-gates` and does not judge drawing quality, other stages or wall situations.
+
+With the local server from [Run the first comparison](#run-the-first-comparison), open [Brioche's built-stage sequence](http://127.0.0.1:8000/test/stage-motion.html?fighter=bri). Watch at normal speed for planted boots through reversal and brake, a readable crouch and recovery, air attacks staying airborne through landing, and a clear kick interruption. Check tick and paint counts, large timestamp gaps, missed-exposure warnings and boundary warnings. Repeated misses under stable conditions point to cadence or rendering defects. Confirm visible anatomy, hands, equipment and silhouette across those transitions. The automated PASS verifies maneuver coverage against the built game and leaves those visual judgments to player review.
+
+The focused tests exercise stage coverage for every fighter in both facings and Pinto's hat scale through jump and air attacks:
+
+```sh
+node --test --test-concurrency=1 test/stage-motion.test.js test/pinto-animation.test.js
+```
+
 ## Capture and review animation QC
 
-### Record the comparison
+### Resume and triage
+
+Start with the read-only release check. It does not launch a browser, capture clips or run pose inference.
 
 ```sh
-node scripts/browser-use/qc.js pep --capture --draft --ref rex
-node scripts/browser-use/qc.js pep --capture --draft --ref rex --moves guard,jump
+node tools/qc/status.js
+node tools/qc/status.js pep
+node tools/qc/status.js --qc-dir /path/to/qc-root pep
 ```
 
-The [QC entry point](../scripts/browser-use/qc.js) verifies side-by-side rendering and captures the requested moves. It needs `browser-use`, Playwright with Chromium, and `ffmpeg`. Set `NODE_PATH` to the Playwright module directory if the capture cannot resolve it. The default capture covers walk forward, walk back, walk to stop, jab, kick and a special-move montage. Add a guard and jump pass as above. Use `--ref <id>` to choose the comparison fighter, and pass the same reference to the critic. The default is Rex except when the candidate is Rex, which uses Viper. A QC output directory belongs to one candidate/reference pair. Use a different `--out-dir` for another pair. Use `--left` with a separate `--out-dir` to preserve the first facing. Omit `--draft` to check the built game. Each move's clips, onion skins, stride strip, pose/camera sidecar and `capture_meta.json` entry are staged before replacing that move's prior outputs. Publication rolls back to the previous outputs if replacement fails. For interactive review, open [El Rey del Gas stopping beside Rex](http://127.0.0.1:8000/test/animation.html?fighter=pep&compare=rex&play=walk_stop&draft).
+With no fighter arguments, status checks all 15. Exit 0 means requested release evidence passes. Exit 1 means at least one fighter is incomplete, failed or stale. It reports the failing stage and up to three exact locations. Missing or unreadable capture/telemetry needs that stage restored or rerun. Stale media means a local clip, strip or sidecar differs from its recorded hash. `pose telemetry incomplete or stale` means analysis or its provenance is missing or mismatched. Treat pose flags, including per-take hip alerts, as review cues. Corroborate them against rendered motion in the 1x clip and sidecar before identifying an art defect. The summary prints up to three flags. See `pose_telemetry.json` for the full list. A missing critic needs an independent review. A failed critic needs correction and a new review. An incomplete or stale approval needs review against current evidence. `QC evidence current | local media unavailable` means archived hashes and release evidence pass while local media is absent.
 
-If capture is hard-terminated during publication, pose telemetry and critic refuse to read the directory until recovery. Rerun capture with the same candidate, reference and `--out-dir` to recover the interrupted move before analysis. If recovery reports an invalid journal, missing backup or intervening file change, preserve the directory for investigation instead of reviewing mixed evidence.
+For a printed `videoTick`, seek to that zero-based frame in the 1x clip and inspect adjacent frames with the matching sidecar. A source or simulation tick is a different clock. Review normal-speed 1x clips for timing and motion. Use the slow clip, strip and onion skins as supporting views. Inspect alternate facings from their separate output directories.
 
-In `artifacts/qc/<id>/`, each move has `_1x.mp4`, `_025x.mp4`, `_strip.png` and selected three-frame `_onion_tNNN.png` composites. Candidate and reference share a 20-unit floor grid. The onion skin overlays the previous frame in crimson, the current frame in full color and the next in cyan. Each move's `_meta.json` and the aggregate `capture_meta.json` map video ticks to the displayed cel, its move and its move clock. Use these to identify the actual source pose in transitions such as walk to stop or recovery to guard.
+Use one coordinator to schedule capture and telemetry jobs. Check available headroom and aggregate process plus child-process CPU before bounding parallel work. Recent rough baselines on this shared 16-core Mac were about 42 seconds for a paired 13-take capture, 335 seconds for full single-worker inference, and 24 seconds for an 80-frame air kick. Treat these as machine-dependent reference points.
 
-### Run pose and visual checks
+Before fan-out or a full retake, verify controls for Rex and the chosen reference. For a Viper comparison, run:
+
+```sh
+node scripts/browser-use/motion.js rex --all-gates
+node scripts/browser-use/motion.js vip --all-gates
+node tools/qc/status.js
+```
+
+Then stage a focused built comparison outside release evidence:
+
+```sh
+node scripts/browser-use/qc.js pep --capture --moves guard,walk_fwd,walk_back,jab,jab2,jk \
+  --ref rex --out-dir artifacts/qc-diagnostic/pep-rex-focus
+```
+
+Capture provenance includes both candidate and reference inputs. A Viper controller or atlas change invalidates every packet that captured Viper as candidate or reference. Use focused captures to verify a fix in a separate directory. If capture identity changed, rebuild and recapture the full 13-take packet for each affected identity. Capture's FFmpeg filters and encoder are single-threaded. Pose telemetry sets ONNX Runtime intra-op and inter-op threads to 1 per inference session and disables session spinning. It also disables OpenCV parallel operations and sets the FFmpeg decoder to one thread. These per-process limits do not isolate host CPU. In `repair-loop`, pose telemetry allows 180 seconds for one regular take, 360 seconds for the five-segment specials montage and 900 seconds for all 13 takes.
+
+### Capture the comparison
+
+```sh
+node build.js
+node scripts/browser-use/qc.js pep --capture --ref rex
+node scripts/browser-use/qc.js pep --capture --left --ref rex --out-dir artifacts/qc/pep-left
+node scripts/browser-use/qc.js pep --capture --draft --ref rex --out-dir artifacts/qc-diagnostic/pep-draft
+node scripts/browser-use/qc.js pep --capture --all-covered --draft --ref rex --out-dir artifacts/qc-diagnostic/pep-covered-draft
+```
+
+The [QC entry point](../scripts/browser-use/qc.js) verifies rendering and captures the requested moves. It needs `browser-use`, Playwright with Chromium and `ffmpeg`. Build before release capture. An unscoped `--capture` records the 13 full release takes in this order: guard, walk forward, walk back, walk to stop, jump, jab, jab2, kick, close punch (`cp`), sweep, air jab (`jp`), air kick (`jk`) and the special-move montage. The default reference is Rex, except Rex uses Viper. Use a separate `--out-dir` for each candidate/reference/scenario packet. `--left` and `--wall` select other facing and wall scenarios. For player review across both facings, capture the alternate facing to its own output directory. Omit `--draft` for release evidence because release checks require the current built atlas. Draft captures are for diagnosis.
+
+`--all-covered` follows the fighter's declared PNG-backed `coveredMoves`, expanding walk into forward and back. It is a scoped diagnostic capture. For `pep` it currently selects seven takes: walk forward, walk back, walk to stop, jab, kick, guard and jump. That scope leaves out specials and supplemental controller normals. Use unscoped `--capture` for release evidence. Explicit `--moves` also supports focused diagnosis. Scoped recaptures preserve an already marked full-packet requirement, and the release critic continues to require all 13 takes.
+
+With unchanged capture provenance, `--moves <csv>` can refresh selected takes and telemetry can merge those results while checking retained hashes. If repacking or changing loaded controllers/shared motion inputs changes the capture identity, a focused recapture cannot repair the old full packet by itself. The repair loop expands its `--moves` scope to retained takes and all 13 default takes for a full packet after repacking. For a manual release recapture, refresh all 13 under the new identity and obtain new telemetry and critic approval. Never mix clips or approvals from different capture identities.
+
+Each take's 1x and 0.25x clips, stride strip and tick sidecar are published together with rollback on publication failure. The sidecar records SHA-256 digests of the clip and strip files and maps video ticks to displayed cels, source move and move tick, action tick, strike-window state, capture scenario and input identities. `reviewMedia.videoSha256`, `reviewMedia.slowSha256` and `reviewMedia.stripSha256` must match the current media. Telemetry's `captureEvidence.sidecarSha256` must match the tick sidecar. A passing release packet requires all 13 takes and those current hashes, plus one matching built generation, facing and wall scenario. It binds both fighters' loaded atlas generation, controller and optional metadata hashes, and the shared simulation and rendering inputs (`sim.js`, `cels.js`, `emissions.js`, `stance.js`, `anim.js`, `fx.js` and `main.js`). Code-only changes to any applicable input invalidate the packet. Rebuild, recapture all 13 takes, rerun telemetry and create a fresh critic packet and verdict. A failed, partial or stale packet remains diagnostic evidence. If capture is interrupted during publication, rerun it with the same candidate, reference and `--out-dir` to recover before reading evidence. Preserve the directory for investigation if recovery reports an invalid journal, missing backup or intervening file change.
+
+The `specials` montage preflights each of `sn`, `ss`, `sd`, `sb` and `sx` for both candidate and reference. Capture fails if either side's controller does not start the selected move. Segment duration comes from the actual action and continues through 12 consecutive grounded, idle, non-frozen ticks for both fighters, preserving recovery in the take.
+
+In `artifacts/qc/<id>/`, each move has `_1x.mp4`, `_025x.mp4`, `_strip.png` and selected three-frame `_onion_tNNN.png` composites. Candidate and reference share a 20-unit floor grid. The onion skin overlays the previous frame in crimson, the current frame in full color and the next in cyan. Each move's `_meta.json` and the aggregate `capture_meta.json` map video ticks to the displayed cel, source move and action clock. Use these to identify the actual source pose and inspect transitions such as walk to stop or recovery to guard.
+
+### Run pose, coverage and visual checks
 
 ```sh
 uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
   tools/qc/pose_telemetry.py --input artifacts/qc/pep --strict-visual
 ```
 
-[Pose telemetry](../tools/qc/pose_telemetry.py) estimates hip, ankle and head landmarks on the candidate half of the normal-speed clips. It uses each tick's sidecar panel transform to compare planted feet in stage coordinates while the side-by-side panels move or scale. It checks sustained support through locomotion, repeated wide and narrow stance phases, hip-height changes and head-scale consistency. Manual `specials` captures with a reference also record a per-tick actor matte by redrawing the fighter over a clean copy of its panel before effects. Visual sampling follows the fighter and excludes intentional jets and projectiles. Palette comparisons stay within each special segment. Legacy takes without matte use panel-wide visual sampling. If a matte is present but incomplete or truncated, analysis fails. Recapture that special with the same reference to restore complete video and sidecar evidence.
+[Pose telemetry](../tools/qc/pose_telemetry.py) needs `uv`, Python 3.12, `rtmlib`, `onnxruntime`, `numpy` and the capture videos and sidecars. It estimates hip, ankle and head landmarks on the candidate half of normal-speed clips and uses each tick's panel transform to compare planted feet in stage coordinates. It checks foot support, hip smoothness, stride alternation and head scale. For a full packet, it checks rendered coverage over all 13 takes. Every normal must show actual move activation from onset through consecutive action ticks, at least two distinct rendered cels and a live strike window, then recover to guard. The `jab2` preset uses a 140-unit setup distance, and coverage requires the actual jab then jab2 action sequence. Jump and air normals must show a full simulated ascent, descent, landing and recovery into guard, with rendered root and vertical scale measurements. Specials must show ordered segments `sn`, `ss`, `sd`, `sb`, `sx`, each with distinct active cels and actor-matte measurements. Full packets also validate current media, sidecars, loaded motion inputs and capture provenance. Run `--strict-visual` for release checks to gate chroma-green fringe and palette flicker. `specials` biomechanical landmark checks remain advisory because jets and projectiles can affect pose detection. If an actor matte is incomplete or truncated, analysis fails. Recapture the affected take with matching scenario settings.
 
-In a mixed report, special-move biomechanical checks remain advisory. `--strict-visual` gates chroma-green fringe and palette flicker across analyzed moves, including retained special-move results in a merge. Review `pose_telemetry.json` for per-move assertions, the per-tick measurements and `flaggedTicks`. Exit 0 means the aggregate passed. Exit 2 means an assertion failed and the report is available. Directory mode aggregates the individual move takes when available. Input labels are repository-relative where possible and use a basename for external files.
+Review `pose_telemetry.json` for per-move assertions, per-tick measurements and `flaggedTicks`. Exit 0 means the aggregate passed. Exit 2 means an assertion failed and the report is available. A focused run with `--moves` replaces the report unless `--merge` is also supplied. On a full packet, `--moves ... --merge` revalidates retained media hashes and preserves other move results. Do not use a partial or failed merge as complete release evidence. If media changes during analysis, analysis rejects the report.
 
-Each move's telemetry records hashes of its video and tick sidecar. If either changes during analysis, the report is rejected. A full-directory run replaces the aggregate report from current captures. For a focused pass, use `--moves <csv> --merge` to replace those move results and retain the rest:
+Stride cadence retains a one-tick extremum when the same authored cel recurs with a consistent measured ankle span. Isolated spikes do not extend the stride range. Crouch entry and recovery adjustments require a fixed simulated root, coherent hip and shoulder motion, and observed planted soles at controlled action-phase boundaries. Contact compression is accepted only when planted support and coherent motion corroborate it, with each correction bounded by the take's supported preparation.
+
+Full captures include candidate-only `soleMaskFormat` and a `soleMask` on each grounded tick for walk forward/back, jump, air jab/kick, close punch and sweep. It is a 640 × 10 strip at the floor contact line with alpha-160 coverage, sampled from the body before foreground overlays and effects. Telemetry uses it to verify rendered sole contact at the stance tolerance. For the jump takeoff brace only, telemetry reverses the recorded horizontal squash about its measured body pivot before testing support. `headCenter` is an optional localization seed for two-sided pixel matching around head-size alerts. It never supplies a scale value. Crouch contact folds require planted soles and supported preparation. An otherwise failing opposing waist acceleration during a held crouch can be corroborated by two-way pixel matching of the anchored waist across adjacent frames. `hip_pixel_corroboration` records the matched `videoTick` and `rawHipStepPx` so the original measurement remains available.
+
+Full-packet acceptance requires passing `capture_coverage_pass`, `model_continuity_pass`, `ankle_stance_lock_pass`, `hip_y_smooth_pass`, `stride_alternation_pass`, `head_scale_stable_pass`, `chroma_green_clean_pass` and `palette_flicker_pass` assertions for their required scopes. `specials` pose-landmark checks remain advisory because effects and acrobatic poses can confuse detection. Its capture coverage and strict visual assertions still apply. Keep the raw head-scale ratio and CV in `head_scale_ratio_raw` and `head_scale_cv_raw`. An isolated head-size outlier is corrected only when distributed pixel matches support the same scale from frames before and after. `head_pixel_corroboration` records those matches. For crouching normals, `hip_contact_fold_ticks` records contact compression/release only when planted support and torso motion are supported, and each correction stays within the observed preparation range.
+
+For a quick single-take check followed by a complete report on the same unchanged captures, first run the selected move. This writes a diagnostic partial report and may fail the full-packet aggregate. Then merge every remaining take with strict visual checks. The retained `jk` report and the 12 reanalyzed takes make up the 13-take report.
 
 ```sh
 uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
-  tools/qc/pose_telemetry.py --input artifacts/qc/pep --strict-visual
+  tools/qc/pose_telemetry.py --input artifacts/qc/pep --moves jk
 uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
-  tools/qc/pose_telemetry.py --input artifacts/qc/pep --moves jab,kick --merge --strict-visual
+  tools/qc/pose_telemetry.py --input artifacts/qc/pep \
+  --moves guard,walk_fwd,walk_back,walk_stop,jump,jab,jab2,kick,cp,sweep,jp,specials \
+  --merge --strict-visual
 ```
+
+Use this merge only while media and capture identity remain unchanged. If the source, loaded inputs or packed generation changes, refresh all 13 captures first. A partial telemetry report is never release approval.
 
 When a test flags a tick, compare it with its sidecar, onion skin and source PNG. Low detection coverage needs a look at the clip and landmark track. Foot locks and hops matter in stage space. Check a palette alert against the same material in adjacent drawings and inspect a chroma alert at the alpha edge.
 
@@ -297,7 +382,7 @@ node tools/qc/critic.js pep --mode api --ref rex --load-env
 
 [Critic manifest mode](../tools/qc/critic.js) writes `critic-manifest.json` and reports `AWAITING_REVIEW`. It records `reviewEvidence` for the current capture media, reference, score threshold and analyzed move scope. Send that packet and its media to an independent reviewer. Their verdict JSON must echo the packet's `reviewEvidence` unchanged with the scores, fighter and reference, then import it with `--verdict-file`. After replacing capture files or changing analysis scope, rerun telemetry and generate a fresh manifest. If the reference changes, recapture with that `--ref` and analyze the new media. A threshold-only change needs a fresh manifest. Standalone verdict imports without `reviewEvidence` remain readable, while strict repair acceptance requires an approval tied to the current packet. API mode sends the captured video, images and telemetry to a Gemini reviewer and writes the resulting verdict. It requires `uv` and a Gemini API key from the environment or opt-in environment file. If critic publication times out behind another writer, use the pending-review path printed in the error with `node tools/qc/critic.js <id> --verdict-file <printed-path>`. Keep the pending file unchanged. Recovery checks the saved evidence and applicable repair telemetry offline. If those checks fail or the evidence has changed, no approval is written and the pending file remains available. Include the original `--qc-dir` or `--telemetry` if customized, and `--out` if the approval should go to a custom destination. If stderr reports `could not delete remote critic files`, it lists the remaining `files/<id>` resources after bounded retries. Delete those files through the Files API under the same account. The cleanup warning does not change the verdict or primary command result.
 
-Score foot lock against the grid, leg alternation, the hip and head path, body volume, silhouette readability, and weight and cadence against the reference. Inspect the smear in motion and around its active tick. For acceptance, require at least 4 out of 5 on each dimension and an empty `flaggedTicks` array in `critic_verdict.json`. Inspect the verdict file as well as the command output.
+Score foot lock against the grid, leg alternation, hip and head path, body volume, silhouette readability, and weight and cadence against the reference. Review all 13 takes at speed and inspect every distinct exposure, including first and last ticks, loops, seams and follow-up transitions. Count both unoccluded hands and visually trace the sleeve into the wrist through jab2 contact. Check guard hand and head size through sweep, post-contact re-extension on air jab (`jp`), attached equipment, planted movement and reversal. Verify attacks return to guard and airborne actions land before returning to guard. A single-tick hand-side change, missing or extra hand, abrupt size change, or broken silhouette is a failure. For a complete 13-take packet, inspect every unique `videoTick` in `telemetrySummary.specialWarnings` in the montage and its surrounding action. A passing verdict must include `specialReview: [{ videoTick, observation }]` with one nonblank visual observation for each warned montage frame. Use the zero-based absolute montage `videoTick`, not the source action tick. Put a real defect in `flaggedTicks` with the usual precise move, tick, pose and issue, then return `FAIL`. No `specialReview` entries are needed when there are no usable special warnings. The independent verdict must score at least 4 out of 5 on every dimension and contain no `flaggedTicks`. Rendered model-continuity failures also force a failed verdict. Inspect `critic_verdict.json` and its evidence identity as well as command output.
 
 ### Repair a flagged drawing
 
@@ -317,6 +402,8 @@ After any edit, rerun the relevant motion gates and obtain a fresh independent v
 
 ## Acceptance pass
 
+Automation and player review are separate acceptance requirements. Before acceptance, play the full captured sequences at normal speed with sound muted, including all 13 moves, transitions, both facings, loop seams, guard and legacy crossings, follow-ups and interruptions. Inspect any flagged tick against its sidecar and source drawing. Do not accept from static samples or an old review packet.
+
 ```sh
 node tools/gen-templates.js --validate
 node tools/validate-source.js --all --check-sim
@@ -325,8 +412,13 @@ node --test test/source-pack.test.js test/register-frame.test.js test/templates.
   test/critic-cleanup.test.js test/pose-telemetry.test.js
 node --test test/cast.test.js test/cels.test.js test/*-animation.test.js \
   test/signatures.test.js test/cpu.test.js test/net/lockstep.test.js
+node --test test/model-continuity.test.js test/guard-continuity.test.js
 node test/e2e/run.js --tier=all --phase=all
+FF_E2E_PHASE=D node --test --test-name-pattern='T1-51|T1-52' \
+  test/e2e/tier1/f10-f12-roster-build.test.js
 ```
+
+The focused release check requires current passing 13-move telemetry for all 15 fighters and passing imported or API critic verdicts for the 10 newer fighters. Run it only after built captures, telemetry and independent verdicts are current.
 
 The full E2E suite's silence check validates the existing QC capture set when it is present. In a clean checkout without recordings, it creates the required silent comparison set in a temporary directory and removes it after the check.
 

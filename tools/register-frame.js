@@ -1,6 +1,6 @@
 // Register raw generated/edited fighter PNG/WebP/JPG frames into art/<id>/frames/<move>/
 // with 4-connected border-seeded flood-fill matting, CH[id].sc / guard_01 scaling,
-// standing volume guard, bottom-band sole detection aligned to template (anchorX, anchorY),
+// standing volume guard, bottom-band sole detection aligned to the pose's registration,
 // uncompressed RGBA8 PNG encoding, and move.json + fighter.json updates passing validate-source.js.
 
 const fs = require('node:fs');
@@ -8,6 +8,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { encodePng, decodePng } = require('./png.js');
+const { poseToSpec } = require('./atlas-packer.js');
+const { ALPHA_CUTOFF, trimPng } = require('./webp-sheet.js');
 const { ARCHETYPES, MOVE_NAMES, validateFighter, validateMove, validateFighterDir, defaultClipName } = require('./validate-source.js');
 const { ARCHETYPE_SPECS } = require('./gen-templates.js');
 const { withFighterRegistration, withFighterSourceRead } = require('./fighter-registration.js');
@@ -816,7 +818,7 @@ function detectSoles(image, alphaCutoff = 64) {
   }));
 }
 
-function estimateAnchors(scaled, pivot, margin, templatePose, guardScaleRatio = 1, lift = 0) {
+function estimateAnchors(scaled, pivot, margin, templatePose, guardScaleRatio = 1, lift = 0, poseScale = 1) {
   const { w, h, pixels } = scaled;
   const headTop = Math.floor(h * 0.05);
   const headBot = Math.max(headTop + 1, Math.floor(h * 0.30));
@@ -831,15 +833,18 @@ function estimateAnchors(scaled, pivot, margin, templatePose, guardScaleRatio = 
     }
   }
   const headLocal = hCount > 0
-    ? [round3(margin + hSumX / hCount - pivot.x), round3(pivot.y - (margin + hSumY / hCount) + lift)]
+    ? [
+        round3((margin + hSumX / hCount - pivot.x) * poseScale),
+        round3((pivot.y - (margin + hSumY / hCount)) * poseScale + lift)
+      ]
     : templatePose?.anchors?.head
       ? [round3(templatePose.anchors.head[0] * guardScaleRatio), round3(templatePose.anchors.head[1] * guardScaleRatio)]
-      : [0, round3(h * 0.85)];
+      : [0, round3(h * poseScale * 0.85)];
 
   const hipFromTpl = templatePose?.anchors?.hip;
   const hipLocal = hipFromTpl
     ? [round3(hipFromTpl[0] * guardScaleRatio), round3(hipFromTpl[1] * guardScaleRatio)]
-    : [0, round3(h * 0.48)];
+    : [0, round3(h * poseScale * 0.48)];
 
   const buttFromTpl = templatePose?.anchors?.butt;
   const buttLocal = buttFromTpl
@@ -960,18 +965,46 @@ function computeColorStats(image, alphaCutoff = 64) {
   };
 }
 
-function getGuardMetrics(guardPngPath, alphaCutoff) {
+function readGuardSource(artDir) {
+  const framesDir = path.join(artDir, 'frames');
+  const guardDir = path.join(framesDir, 'guard');
+  for (const dir of [framesDir, guardDir]) {
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat) return {};
+    if (!stat.isDirectory()) throw Error(`Expected a fighter registration directory: ${dir}`);
+  }
+  const regularFile = file => {
+    const target = path.join(guardDir, file);
+    const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (stat && !stat.isFile()) throw Error(`Expected a regular guard source file: ${target}`);
+    return stat ? target : null;
+  };
+  const movePath = regularFile('move.json');
+  const move = movePath ? JSON.parse(fs.readFileSync(movePath, 'utf8')) : null;
+  const pose = move?.poses?.find(p => p.id === 'guard_01') ?? move?.poses?.[0];
+  const file = pose ? pose.file : '001.png';
+  if (typeof file !== 'string' || !/^[a-zA-Z0-9_.-]+\.png$/.test(file)) {
+    throw Error(`Expected a guard PNG filename in ${movePath}`);
+  }
+  return { move, pose, pngPath: regularFile(file) };
+}
+
+function getGuardMetrics(guardPngPath, alphaCutoff, authored) {
   const mtimeMs = fs.statSync(guardPngPath).mtimeMs;
-  const key = `${guardPngPath}:${mtimeMs}:${alphaCutoff}`;
+  const key = `${guardPngPath}:${mtimeMs}:${alphaCutoff}:${authored}`;
   const cached = guardMetricsCache.get(key);
   if (cached) return cached;
 
   const guardImg = decodePng(guardPngPath, { alphaCutoff, requireTransparency: true, requireRgba: true });
-  const guardTrim = trimImage(guardImg, alphaCutoff);
+  const trim = trimPng(guardImg, guardPngPath);
+  const atlasCell = authored && alphaCutoff !== ALPHA_CUTOFF
+    ? trimPng({ ...guardImg, alphaCutoff: ALPHA_CUTOFF }, guardPngPath)
+    : trim;
   const stats = computeColorStats(guardImg, alphaCutoff);
   const metrics = {
     opaqueCount: stats.opaqueCount,
-    trimH: guardTrim.h,
+    trimH: trim.height,
+    atlasCell,
     meanLuma: stats.meanLuma,
     meanR: stats.meanR,
     meanG: stats.meanG,
@@ -1008,7 +1041,7 @@ function computeDiagnostics({
   scaled,
   matted,
   alphaCutoff,
-  fpTpl,
+  footTarget,
   spans,
   pivot,
   margin,
@@ -1016,15 +1049,16 @@ function computeDiagnostics({
   scaledStats,
   activeHitBoxes,
   scale,
+  poseScale,
   options
 }) {
   const chromaLeakPixels = countChromaLeakPixels(scaled, matted.mode, matted.bgColor, alphaCutoff);
 
   let footSpanDeltaPx = null;
-  if (fpTpl.planted === 'both' && spans.length >= 2 && Number.isFinite(fpTpl.rearX) && Number.isFinite(fpTpl.leadX)) {
-    const tplSpan = Math.abs(fpTpl.leadX - fpTpl.rearX);
-    const obsSpan = Math.abs(spans[spans.length - 1].centerX - spans[0].centerX);
-    footSpanDeltaPx = round3(Math.abs(obsSpan - tplSpan));
+  if (footTarget.planted === 'both' && spans.length >= 2 && Number.isFinite(footTarget.rearX) && Number.isFinite(footTarget.leadX)) {
+    const targetSpan = Math.abs(footTarget.leadX - footTarget.rearX);
+    const obsSpan = (spans[spans.length - 1].centerX - spans[0].centerX) * poseScale;
+    footSpanDeltaPx = round3(Math.abs(obsSpan - targetSpan));
   }
 
   let lumaDriftPct = null;
@@ -1052,11 +1086,11 @@ function computeDiagnostics({
     const { w, h, pixels } = scaled;
     let maxInkX = -Infinity;
     for (let y = 0; y < h; y++) {
-      const localY = pivot.y - (margin + y);
+      const localY = (pivot.y - (margin + y)) * poseScale;
       if (localY < bandY0 || localY > bandY1) continue;
       for (let x = w - 1; x >= 0; x--) {
         if (pixels[(y * w + x) * 4 + 3] >= alphaCutoff) {
-          const localX = margin + x - pivot.x;
+          const localX = (margin + x - pivot.x) * poseScale;
           if (localX > maxInkX) maxInkX = localX;
           break;
         }
@@ -1212,16 +1246,49 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
   const matted = matteBackground(raw, { bgMode: options.bgMode || 'auto', alphaCutoff });
   const trimmed = trimImage(matted, alphaCutoff);
 
-  // Resolve target standing height H_guard
   const layoutPath = path.join(artDir, 'layout.json');
   const layout = fs.existsSync(layoutPath) ? JSON.parse(fs.readFileSync(layoutPath, 'utf8')) : null;
-  const guardMovePath = path.join(artDir, 'frames', 'guard', 'move.json');
-  const existingGuardMove = fs.existsSync(guardMovePath) ? JSON.parse(fs.readFileSync(guardMovePath, 'utf8')) : null;
-  const existingGuardPose = existingGuardMove?.poses?.find(p => p.id === 'guard_01') || existingGuardMove?.poses?.[0];
+  const moveDir = path.join(artDir, 'frames', move);
+  const moveJsonPath = path.join(moveDir, 'move.json');
+  const { move: existingGuardMove, pose: existingGuardPose, pngPath: guardPngPath } = readGuardSource(artDir);
+  const existingMove = move === 'guard' ? existingGuardMove
+    : fs.existsSync(moveJsonPath) ? JSON.parse(fs.readFileSync(moveJsonPath, 'utf8')) : null;
+  const existingPose = existingMove?.poses?.find(p => p.id === poseId);
+  const fighterJsonPath = path.join(artDir, 'fighter.json');
+  const existingFighter = fs.existsSync(fighterJsonPath) ? JSON.parse(fs.readFileSync(fighterJsonPath, 'utf8')) : null;
+  const { celNumber, pngOutPath } = resolveRegistrationOutput({
+    moveDir, existingPose, templatePose: tplPose, templatePoseIndex: tplPoseIndex, out: options.out
+  });
+  if (path.dirname(pngOutPath) !== moveDir) {
+    throw Error(`Registration PNG output must be in ${moveDir}: ${pngOutPath}`);
+  }
+  assertUnsharedPoseOutput({ moveDir, poses: existingMove?.poses, poseId, pngOutPath });
 
+  const existingPngPath = existingPose ? path.resolve(moveDir, existingPose.file) : null;
+  if (existingPngPath && path.dirname(existingPngPath) !== moveDir) {
+    throw Error(`Existing registration PNG must be in ${moveDir}: ${existingPngPath}`);
+  }
+  const existingImage = existingPngPath && fs.existsSync(existingPngPath)
+    ? decodePng(existingPngPath, { alphaCutoff: ALPHA_CUTOFF })
+    : null;
+  const existingCell = existingImage ? trimPng(existingImage, existingPngPath) : null;
+  const existingSpec = existingCell ? poseToSpec(existingCell, existingPose, existingMove, existingFighter) : null;
+  const poseScale = existingPose?.scale ?? (existingSpec ? existingSpec[0] / existingCell.height : 1);
+  const smear = existingPose?.smear ?? !!tplPose.smear;
+
+  const isGuard01 = move === 'guard' && (poseId === 'guard_01' || tplPoseIndex === 0);
+  const replacingGuard = isGuard01 && existingPose === existingGuardPose;
+  const guardMetrics = guardPngPath && (!isGuard01 || (existingGuardPose && !replacingGuard))
+    ? getGuardMetrics(guardPngPath, alphaCutoff, !!existingGuardPose)
+    : null;
+  const guardSpec = guardMetrics && existingGuardPose
+    ? poseToSpec(guardMetrics.atlasCell, existingGuardPose, existingGuardMove, existingFighter)
+    : replacingGuard ? existingSpec : null;
   let hGuard;
   if (Number.isFinite(options.targetHeight) && options.targetHeight > 0) {
     hGuard = options.targetHeight;
+  } else if (guardSpec) {
+    hGuard = guardSpec[0];
   } else if (existingGuardPose?.visibleHeight) {
     hGuard = existingGuardPose.visibleHeight;
   } else if (layout?.sheets?.guard?.cels?.[0]?.[0]) {
@@ -1233,40 +1300,38 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     hGuard = 290 * (chEntry.sc / 1.47);
   }
 
-  let expectedHeightRatio = tplPose.expectedHeightRatio;
-  if (!Number.isFinite(expectedHeightRatio)) {
-    expectedHeightRatio = 1.0;
-  }
-  const hTarget = hGuard * expectedHeightRatio;
-  const scaledH = Math.max(1, Math.round(hTarget));
-  const scaledW = Math.max(1, Math.round(trimmed.w * (hTarget / trimmed.h)));
+  const expectedHeightRatio = Number.isFinite(tplPose.expectedHeightRatio) ? tplPose.expectedHeightRatio : 1;
+  const hTarget = (options.targetHeight === undefined
+    ? (existingSpec?.[0] ?? existingPose?.visibleHeight)
+    : undefined) ?? hGuard * expectedHeightRatio;
+  const rasterHeight = hTarget / poseScale;
+  const scaledH = Math.max(1, Math.round(rasterHeight));
+  const scaledW = Math.max(1, Math.round(trimmed.w * (rasterHeight / trimmed.h)));
   const scaled = scaleRgba(trimmed, scaledW, scaledH, alphaCutoff);
   const scaledStats = computeColorStats(scaled, alphaCutoff);
 
-  // Standing volume guard against guard_01 (when guard_01 exists and target isn't guard_01 itself)
-  const guardPngPath = path.join(artDir, 'frames', 'guard', '001.png');
-  const isGuard01 = move === 'guard' && (poseId === 'guard_01' || tplPoseIndex === 0);
-  let guardMetrics = null;
-  if (!isGuard01 && fs.existsSync(guardPngPath)) {
-    guardMetrics = getGuardMetrics(guardPngPath, alphaCutoff);
-    const guardScale = (Number.isFinite(existingGuardPose?.scale) && existingGuardPose.scale > 0)
-      ? existingGuardPose.scale
-      : (Number.isFinite(existingGuardPose?.visibleHeight) && existingGuardPose.visibleHeight > 0)
-        ? existingGuardPose.visibleHeight / guardMetrics.trimH
-        : (guardMetrics.trimH > 0 ? hGuard / guardMetrics.trimH : 1);
-    const aGuard = guardMetrics.opaqueCount * guardScale * guardScale;
-    const aNew = scaledStats.opaqueCount;
-    if (aGuard > 0) {
-      const ratio = aNew / aGuard;
-      const defaultTol = tplPose.smear ? 0.40 : (move === 'jump' || move === 'jab' || move === 'kick') ? 0.25 : 0.15;
-      const tol = options.volumeTolerance ?? defaultTol;
+  // Compare ink areas in stage units. A compact authored pose can leave room
+  // under the standing guard's ceiling even after a replacement has bloated.
+  const defaultTol = smear ? 0.40 : (move === 'jump' || move === 'jab' || move === 'kick') ? 0.25 : 0.15;
+  const tol = options.volumeTolerance ?? defaultTol;
+  const newArea = scaledStats.opaqueCount * poseScale * poseScale;
+  const checkVolume = (referenceArea, reference) => {
+    if (referenceArea <= 0) return;
+    const ratio = newArea / referenceArea;
+    if (ratio < 1 - tol || (!(smear && options.allowSmearStretch) && ratio > 1 + tol)) {
       const driftPct = ((ratio - 1) * 100).toFixed(1);
-      if (ratio < 1 - tol || (!(tplPose.smear && options.allowSmearStretch) && ratio > 1 + tol)) {
-        throw Error(
-          `standing volume drift ${driftPct >= 0 ? '+' : ''}${driftPct}% outside [${(1 - tol).toFixed(2)}, ${(1 + tol).toFixed(2)}] for ${fighter}/${move}/${poseId}`
-        );
-      }
+      throw Error(
+        `standing volume drift ${driftPct >= 0 ? '+' : ''}${driftPct}% outside [${(1 - tol).toFixed(2)}, ${(1 + tol).toFixed(2)}] vs ${reference} for ${fighter}/${move}/${poseId}`
+      );
     }
+  };
+  if (existingSpec && !isGuard01) {
+    const scaleAtTarget = hTarget / existingCell.height;
+    checkVolume(countOpaque(existingImage, alphaCutoff) * scaleAtTarget ** 2, 'authored pose');
+  }
+  if (!isGuard01 && guardMetrics) {
+    const guardScale = guardSpec ? guardSpec[0] / guardMetrics.atlasCell.height : hGuard / guardMetrics.trimH;
+    checkVolume(guardMetrics.opaqueCount * guardScale ** 2, 'standing guard');
   }
 
   // Pad with 4px transparent margin
@@ -1278,66 +1343,52 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
   }
 
   // Sole detection & GY=612 anchor alignment
-  const fpTpl = tplPose.footPlant;
+  const footTarget = existingPose?.footPlant ?? tplPose.footPlant;
+  const lift = existingPose?.lift ?? (footTarget.planted === 'none' ? tplPose.lift ?? 0 : 0);
   const spans = detectSoles(scaled, alphaCutoff);
   let pivot;
   let footPlant;
-  let lift;
 
-  if (fpTpl.planted !== 'none') {
+  if (footTarget.planted !== 'none') {
     if (!spans.length) {
       throw Error(`No planted sole detected in bottom band for ${fighter}/${move}/${poseId}`);
     }
-    const plantedSpan = fpTpl.planted === 'lead' ? spans[spans.length - 1] : spans[0];
-    const anchorX = fpTpl.anchorX;
-    const anchorY = fpTpl.anchorY ?? 0;
-    const groundBottomY = fpTpl.planted === 'both'
+    const [rearSpan, leadSpan] = existingPose?.flip ? [spans.at(-1), spans[0]] : [spans[0], spans.at(-1)];
+    const plantedSpan = footTarget.planted === 'lead' ? leadSpan : rearSpan;
+    const anchorX = footTarget.anchorX;
+    const anchorY = footTarget.anchorY ?? 0;
+    const groundBottomY = footTarget.planted === 'both'
       ? Math.max(...spans.map(s => s.bottomY))
       : plantedSpan.bottomY;
     pivot = {
-      x: round3(margin + plantedSpan.centerX - anchorX),
-      y: round3(margin + groundBottomY + anchorY)
+      x: round3(margin + plantedSpan.centerX - anchorX / poseScale),
+      y: round3(margin + groundBottomY + anchorY / poseScale)
     };
     const rearX = spans.length >= 2
-      ? round3(margin + spans[0].centerX - pivot.x)
-      : (fpTpl.planted === 'rear' || fpTpl.planted === 'both' ? anchorX : null);
+      ? round3((margin + rearSpan.centerX - pivot.x) * poseScale)
+      : (footTarget.planted === 'lead' ? null : anchorX);
     const leadX = spans.length >= 2
-      ? round3(margin + spans[spans.length - 1].centerX - pivot.x)
-      : (fpTpl.planted === 'lead' ? anchorX : null);
+      ? round3((margin + leadSpan.centerX - pivot.x) * poseScale)
+      : (footTarget.planted === 'lead' ? anchorX : null);
 
     footPlant = {
-      planted: fpTpl.planted,
+      planted: footTarget.planted,
       anchorX,
       anchorY,
       ...(rearX !== null ? { rearX } : {}),
       ...(leadX !== null ? { leadX } : {})
     };
-    lift = 0;
   } else {
+    const centerOffsetX = existingCell
+      ? (existingCell.x0 + existingCell.width / 2 - existingPose.pivot.x) * poseScale
+      : tplPose.centerOffsetX ?? 0;
+    const bottomOffsetY = existingSpec ? existingSpec[2] - existingPose.lift : 0;
     pivot = {
-      x: round3(margin + scaledW / 2 - (tplPose.centerOffsetX ?? 0)),
-      y: margin + scaledH
+      x: round3(margin + scaledW / 2 - centerOffsetX / poseScale),
+      y: round3(margin + scaledH + bottomOffsetY / poseScale)
     };
     footPlant = { planted: 'none', anchorX: null, anchorY: null };
-    lift = tplPose.lift ?? 0;
   }
-
-  // Read existing move.json and fighter.json if present
-  const moveDir = path.join(artDir, 'frames', move);
-  const moveJsonPath = path.join(moveDir, 'move.json');
-  const existingMove = fs.existsSync(moveJsonPath) ? JSON.parse(fs.readFileSync(moveJsonPath, 'utf8')) : null;
-  const existingPose = existingMove?.poses?.find(p => p.id === poseId);
-
-  const fighterJsonPath = path.join(artDir, 'fighter.json');
-  const existingFighter = fs.existsSync(fighterJsonPath) ? JSON.parse(fs.readFileSync(fighterJsonPath, 'utf8')) : null;
-
-  const { celNumber, pngOutPath } = resolveRegistrationOutput({
-    moveDir, existingPose, templatePose: tplPose, templatePoseIndex: tplPoseIndex, out: options.out
-  });
-  if (path.dirname(pngOutPath) !== moveDir) {
-    throw Error(`Registration PNG output must be in ${moveDir}: ${pngOutPath}`);
-  }
-  assertUnsharedPoseOutput({ moveDir, poses: existingMove?.poses, poseId, pngOutPath });
 
   const guardArchTplPath = resolveTemplateMoveJson(templatesDir, archetype, 'guard');
   const guardArchTpl = JSON.parse(fs.readFileSync(guardArchTplPath, 'utf8'));
@@ -1346,7 +1397,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
 
   const anchors = (options.preserveAnchors && existingPose?.anchors)
     ? existingPose.anchors
-    : estimateAnchors(scaled, pivot, margin, tplPose, guardScaleRatio, lift);
+    : estimateAnchors(scaled, pivot, margin, tplPose, guardScaleRatio, lift, poseScale);
 
   const newPose = {
     id: poseId,
@@ -1356,14 +1407,15 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     width: outW,
     height: outH,
     pivot,
-    visibleHeight: scaledH,
-    scale: 1,
-    dx: 0,
+    visibleHeight: scaledH * poseScale,
+    scale: poseScale,
+    dx: existingPose?.dx ?? 0,
     lift,
     ...(existingPose?.flip !== undefined ? { flip: existingPose.flip } : {}),
+    ...(existingPose?.stepDistance !== undefined ? { stepDistance: existingPose.stepDistance } : {}),
     footPlant,
     anchors,
-    smear: !!tplPose.smear
+    smear
   };
 
   const existingMoveStride = (Number.isInteger(existingMove?.strideLength) && existingMove.strideLength > 0)
@@ -1439,14 +1491,15 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     scaled,
     matted,
     alphaCutoff,
-    fpTpl,
+    footTarget,
     spans,
     pivot,
     margin,
-    guardMetrics,
+    guardMetrics: isGuard01 ? null : guardMetrics,
     scaledStats,
     activeHitBoxes,
     scale: chEntry.sc,
+    poseScale,
     options
   });
   if (options.strict && diagnostics.warnings.length > 0) {
@@ -1464,7 +1517,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     format: 'png-frames',
     atlasReady: ATLAS_READY,
     clip: resolvedClip,
-    pixelsPerUnit: 1,
+    pixelsPerUnit: existingMove?.pixelsPerUnit ?? existingFighter?.pixelsPerUnit ?? 1,
     strideLength,
     cycleTicks,
     poses,
@@ -1513,7 +1566,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     archetype,
     scale: chEntry.sc,
     density,
-    pixelsPerUnit: 1,
+    pixelsPerUnit: existingFighter?.pixelsPerUnit ?? 1,
     strideLength: fighterStride,
     atlasReady: ATLAS_READY,
     coveredMoves: [...coveredSet],

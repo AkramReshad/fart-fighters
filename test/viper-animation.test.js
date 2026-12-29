@@ -3,6 +3,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { readSheet } = require('../tools/webp-sheet.js');
 
 const context = vm.createContext({});
 context.window = context;
@@ -534,6 +535,59 @@ test('holding Down carries low attacks, hit and guard through idle; releasing ri
   }
 });
 
+test('Viper rises out of a sweep over the same rear boot patch in either facing', () => {
+  const image = readSheet(join(__dirname, '../src/vip.webp'), 160);
+  for (const face of [1, -1]) {
+    const state = sim.newMatch(viper, rex, 0), actor = anim.makeActor(viper);
+    state.phase = 'fight';
+    const [f, other] = state.f;
+    f.x = 640 - face * 200;
+    other.x = 640 + face * 200;
+    f.f = face;
+    other.f = -face;
+    function step(input = 0) {
+      sim.step(state, input, 0);
+      anim.advance(actor, f, state);
+    }
+    function rearSole() {
+      const pose = actor.pose;
+      const { rect: [left, top, width, height, pivotX, pivotY], density } = actor.art.drawing(pose);
+      const { sx, sy } = anim.effects(actor, f, state.frame, false);
+      const rootX = Math.round(f.x + face * pose.dx), rootY = Math.round(f.y - pose.lift);
+      let heel = Infinity, toe = -Infinity;
+      for (let row = 0; row < height; row++) {
+        const y = rootY + ((row + .5) / density - pivotY) * sy;
+        if (y < sim.GY - 3 || y > sim.GY + 1) continue;
+        for (let col = 0; col < width; col++) {
+          const offset = ((col + .5) / density - pivotX) * sx * Math.sign(pose.number);
+          const x = rootX + face * offset;
+          if (face * (x - f.x) >= 0 || !image.visible(left + col, top + row)) continue;
+          heel = Math.min(heel, x);
+          toe = Math.max(toe, x);
+        }
+      }
+      assert.ok(toe - heel >= 20, 'rear boot lost ground contact');
+      return (heel + toe) / 2;
+    }
+    for (let i = 0; i < 5; i++) step(sim.B.D);
+    step(sim.B.D | sim.B.K);
+    for (let i = 0; i <= 30; i++) {
+      assert.equal(f.mv, 'sweep');
+      if (i < 30) step();
+    }
+    assert.equal(f.t, 30);
+    const support = rearSole();
+    for (const [tick, drawing] of [[0, 4], [1, 4], [2, 1], [3, 1]]) {
+      step();
+      assert.equal(f.st, 'idle');
+      assert.equal(f.t, tick);
+      assert.deepEqual([actor.pose.clip, actor.pose.number], ['crouch', drawing]);
+      const shift = Math.abs(rearSole() - support);
+      assert.ok(shift <= 2, `facing ${face}, rise tick ${tick} shifted the rear sole ${shift} units`);
+    }
+  }
+});
+
 test('pressure changes the idle performance at each threshold and leaves the active jab clear', () => {
   const state = sim.newMatch(viper, rex, 0), actor = anim.makeActor(viper);
   state.phase = 'fight';
@@ -655,6 +709,95 @@ test('the real jump input exposes the planted push-off before the climbing drawi
   anim.advance(actor, f, state);
   assert.ok(f.y < sim.GY);
   assert.equal(actor.pose.number, 2);
+});
+
+test('Viper aligns both air strike folds with the jump arc and reproduces them after a snapshot', () => {
+  const { U, P, K } = sim.B;
+  // Measured hip heights above the baked drawing baseline, including atlas lift.
+  const jumpHip = [83, 104, 106, 119, 110];
+  const entries = [
+    { phase: 'push-off', press: f => f.y === sim.GY, jump: 1 },
+    { phase: 'apex approach', press: f => f.vy >= -8, jump: 3 },
+    { phase: 'landing during fold', press: f => f.vy >= -.2, jump: 3, landsInFold: true },
+    { phase: 'late descent', press: f => f.vy > 16, jump: 5 }
+  ];
+  for (const face of [1, -1]) for (const entry of entries) {
+    for (const [input, move, fold, foldHip, impact, firstActive, recovery, follow, followHip] of [
+      [P, 'jp', ['airFold', 1], 135, 1, 5, 23, 2, 131],
+      [K, 'jk', ['airAttack', 4], 136, 2, 6, 25, 4, 142]
+    ]) {
+      const label = `${move}, ${entry.phase}, facing ${face}`;
+      const state = sim.newMatch(viper, rex, 0), actor = anim.makeActor(viper);
+      state.phase = 'fight';
+      const [f, other] = state.f;
+      f.x = 640 - 240 * face;
+      other.x = 640 + 240 * face;
+      f.f = face;
+      function step(bits = 0) {
+        sim.step(state, bits, 0);
+        anim.advance(actor, f, state);
+      }
+      step(U);
+      while (f.t < 60 && f.st === 'jump' && !entry.press(f)) step();
+      assert.equal(f.st, 'jump', label);
+      assert.equal(actor.pose.number, entry.jump, label);
+      const incoming = jumpHip[actor.pose.number - 1] + actor.pose.lift;
+      step(input);
+      assert.equal(f.mv, move, label);
+      assert.equal(f.t, 1, label);
+      assert.equal(f.f, face, label);
+      assert.deepEqual([actor.pose.clip, actor.pose.number], fold, label);
+      assert.ok(Math.abs(foldHip + actor.pose.lift - incoming) <= 1, label + ' moved the hip on the first chamber tick');
+
+      const restored = sim.snapshot(state), peer = anim.makeActor(viper);
+      anim.advance(peer, restored.f[0], restored);
+      assert.deepEqual(peer.pose, actor.pose, label + ' disagreed after rejoin');
+      function stepTogether() {
+        step();
+        sim.step(restored, 0, 0);
+        anim.advance(peer, restored.f[0], restored);
+        assert.deepEqual(peer.pose, actor.pose, label + ' disagreed after rejoin');
+      }
+      let lift = actor.pose.lift;
+      while (f.mv === move && f.t < firstActive) {
+        assert.deepEqual([actor.pose.clip, actor.pose.number], fold, label);
+        assert.ok(actor.pose.lift >= lift && actor.pose.lift <= 0, label + ' chamber placement reversed');
+        if (f.t === firstActive - 1) assert.equal(actor.pose.lift, 0, label + ' chamber did not settle before impact');
+        lift = actor.pose.lift;
+        stepTogether();
+      }
+      assert.equal(f.t, firstActive, label + ' pre-contact exposure changed');
+      assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.lift], ['airAttack', impact, 0], label);
+      while (f.mv === move && f.t < recovery - 1) {
+        assert.equal(actor.pose.lift, 0, label + ' active drawing moved');
+        stepTogether();
+      }
+      if (entry.jump === 5) {
+        assert.equal(f.y, sim.GY, label + ' late strike did not land during the active window');
+        continue;
+      }
+      assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.lift], ['airFollow', follow, 0], label);
+      stepTogether();
+      assert.equal(f.t, recovery, label + ' recovery exposure changed');
+      const foldState = sim.snapshot(state), fresh = anim.makeActor(viper);
+      anim.advance(fresh, foldState.f[0], foldState);
+      assert.deepEqual(fresh.pose, actor.pose, label + ' recovery disagreed on a fresh snapshot');
+      const maxStep = entry.landsInFold ? 17 : 8;
+      let previous = followHip;
+      while (f.mv === move && f.t < recovery + 6) {
+        assert.deepEqual([actor.pose.clip, actor.pose.number], fold, label);
+        const height = foldHip + actor.pose.lift;
+        assert.ok(Math.abs(height - previous) <= maxStep, label + ' recovery fold shifted the hip');
+        previous = height;
+        stepTogether();
+      }
+      assert.equal(actor.pose.clip, 'jump', label);
+      assert.equal(f.t, entry.landsInFold ? 0 : recovery + 6, label + ' fold exit timing changed');
+      if (entry.landsInFold) assert.equal(f.y, sim.GY, label + ' recovery did not land');
+      const outgoing = jumpHip[actor.pose.number - 1] + actor.pose.lift;
+      assert.ok(Math.abs(outgoing - previous) <= maxStep, label + ' exit from the fold shifted the hip');
+    }
+  }
 });
 
 test('landing from a crossover keeps the old facing until the pivot', () => {

@@ -1,11 +1,28 @@
 // Measure the fighter in isolation at game scale. Cache the opaque silhouette
 // of each drawing, then put it back at its rendered position for every tick.
-function motionSampler({ sim, anim }) {
+function motionSampler({ sim, anim }, { model = false } = {}) {
   const canvas = document.createElement('canvas');
   const width = canvas.width = 768, height = canvas.height = 512;
   const cx = width / 2, floor = 448;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const cache = new Map();
+  const guardDrawings = new WeakMap();
+  const standingHeights = new Map();
+
+  function comparableGuard(actor, drawing) {
+    const meta = actor.art.meta;
+    if (!meta || !drawing.poseId) return false;
+    if (!guardDrawings.has(meta)) {
+      const phases = new Set();
+      for (const [move, track] of Object.entries(meta.moves)) {
+        for (const exposure of track.timeline) {
+          if (exposure.phase === 'guard') phases.add(move + ':' + exposure.pose);
+        }
+      }
+      guardDrawings.set(meta, phases);
+    }
+    return guardDrawings.get(meta).has(drawing.poseMove + ':' + drawing.poseId);
+  }
 
   // Only propulsion needs a continuous heading. A spinning blade can
   // reverse as it crosses the body. Ignore detached effects and faint tips.
@@ -25,11 +42,11 @@ function motionSampler({ sim, anim }) {
     return effect;
   }
 
-  function silhouette(actor, face) {
+  function silhouette(actor, face, drawing, guard, portrait) {
     const p = actor.pose;
-    const drawing = actor.art.drawing(p);
     const key = [actor.ch, face, actor.blue, drawing.clip, drawing.number].join('/');
-    if (cache.has(key)) return cache.get(key);
+    const cached = cache.get(key);
+    if (cached && (!guard || cached.guard) && (!portrait || cached.smearFace)) return cached;
     ctx.clearRect(0, 0, width, height);
     anim.drawActor(ctx, actor, { x: cx - face * p.dx, y: floor + p.lift, face, pose: p });
     const rgba = ctx.getImageData(0, 0, width, height).data;
@@ -37,11 +54,17 @@ function motionSampler({ sim, anim }) {
     // Keep ink counts in 8 × 8 cells. Changes in limbs can cancel out in
     // the total area and center even though the outline jumps for a tick.
     const cells = new Uint8Array((width >> 3) * (height >> 3));
+    const inkRows = model ? new Uint16Array(height) : null;
+    const inkColumns = model ? new Uint16Array(width) : null;
     let area = 0, xSum = 0, ySum = 0, top = height, bottom = 0, clipped = false;
     for (let i = 3; i < rgba.length; i += 4) {
       if (rgba[i] < 160) continue;
       const xy = i >> 2, x = xy % width, y = Math.floor(xy / width);
       cells[(y >> 3) * (width >> 3) + (x >> 3)]++;
+      if (inkRows) {
+        inkRows[y]++;
+        inkColumns[x]++;
+      }
       if (!x || x === width - 1) clipped = true;
       area++;
       xSum += x;
@@ -54,16 +77,30 @@ function motionSampler({ sim, anim }) {
     const strip = rgba.subarray((floor - soleDepth) * width * 4, floor * width * 4);
     const image = { x: xSum / area + .5 - cx, y: ySum / area + .5 - floor, top: top - floor,
       bottom: bottom + 1 - floor, area, soles: soleCenters(strip, width, -cx), edge, cells };
+    if (model) {
+      image.model = measureModelRegions(inkRows, top, bottom, area, inkColumns, cells, width >> 3);
+      image.guard = cached?.guard;
+      image.smearFace = cached?.smearFace;
+      if (guard) image.guard = { rgba, width, height, rootX: cx, rootY: floor };
+      if (portrait) image.smearFace = sampleSmearFace(rgba, width, height, portrait.x, portrait.y, face, portrait.height);
+    }
     cache.set(key, image);
     return image;
   }
 
   return (actor, f) => {
     const p = actor.pose, at = actor.presentation, face = at?.face ?? f.f;
+    const drawing = actor.art.drawing(p);
+    const guardPhase = model && comparableGuard(actor, drawing);
     const root = at?.x ?? f.x, rootY = at?.y ?? f.y;
-    const image = silhouette(actor, face);
-    const x = Math.round(root + face * p.dx), y = Math.round(rootY - p.lift);
     const hit = f.st === 'atk' && sim.M[f.mv].hit?.[0];
+    const standingHeight = standingHeights.get(actor.ch);
+    const portrait = model && standingHeight && hit && (f.mv === 'jab' || f.mv === 'kick') && f.t >= hit.a[0] - 2 && f.t <= hit.a[0] ? {
+      x: cx + actor.head.x - f.x - face * p.dx, y: floor + actor.head.y - f.y + p.lift, height: standingHeight
+    } : null;
+    const image = silhouette(actor, face, drawing, model && (guardPhase || f.st === 'idle' && !f.mv), portrait);
+    if (model && standingHeight === undefined && f.st === 'idle') standingHeights.set(actor.ch, image.model.height);
+    const x = Math.round(root + face * p.dx), y = Math.round(rootY - p.lift);
     let edge;
     if (hit) {
       const [, by, , h] = sim.hitBox(f, hit);
@@ -76,7 +113,9 @@ function motionSampler({ sim, anim }) {
     return { label: p.clip + ' ' + p.number, pose: p, blue: actor.blue, x: image.x + x - root, y: image.y + y - rootY,
       headX: actor.head.x - root, headY: actor.head.y - rootY, top: image.top + y - rootY,
       bottom: image.bottom + y - rootY, soles: image.soles.map(s => x + s), area: image.area,
-      cells: image.cells, root, rootY, edge, hidden: !!at?.hidden, face, plume: plume(actor, f) };
+      cells: image.cells, root, rootY, edge, hidden: !!at?.hidden, face, plume: plume(actor, f),
+      ...(model && { drawing, model: image.model, guard: image.guard, guardPhase, smearFace: image.smearFace,
+        hipX: actor.hip.x - root, hipY: actor.hip.y - rootY }) };
   };
 }
 
@@ -121,11 +160,12 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
   const { anim, sim } = FF, { B } = sim;
   const name = sim.CH[ch].name;
   if (!anim.makeActor(ch).art?.ready) throw Error(name + ' needs packed drawings. Load the draft first.');
-  const sample = motionSampler(FF), failures = new Map(), report = [];
+  const sample = motionSampler(FF, { model: mode === 'all' }), failures = new Map(), report = [];
   const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
   const stageDistance = (a, b) => Math.hypot((b.x + b.root) - (a.x + a.root), (b.y + b.rootY) - (a.y + a.rootY));
   const ratio = (a, b) => Math.max(a, b) / Math.min(a, b);
   const height = -motionTake(FF, ch, sample, { face: 1, gap: 600, steps: 0 })[0].top;
+  let modelFailures = [];
   let checks = 0, samples = 0, label, current;
   function check(ok, a, b, reason) {
     if (ok) return;
@@ -457,8 +497,15 @@ function checkMotion(FF, ch, mode = 'all', onFailure) {
     if (['finish', 'all'].includes(mode)) finish(face);
     for (const slot of ['sn', 'ss', 'sd', 'sb', 'sx']) if (['specials', slot, 'all'].includes(mode)) special(slot, face);
   }
+  if (mode === 'all') {
+    const model = measureModelContinuity(FF, ch, sample);
+    report.push('model continuity | ' + model.checks + ' exposure comparisons');
+    modelFailures = model.failures.map(({ move, pose, tick, issue }) => move + ' ' + pose + ' t' + tick + ' ' + issue);
+  }
   if (!checks) throw Error('Unknown motion check ' + mode);
-  if (failures.size) throw Error(name + ' — ' + [...failures.values()].slice(0, 12).join('\n'));
+  if (modelFailures.length || failures.size) {
+    throw Error(name + ' — ' + [...modelFailures, ...failures.values()].slice(0, 12).join('\n'));
+  }
   if (mode === 'all' || mode === 'movement') report.push(checkFootwork(FF, ch));
   return 'PASS — ' + name + ' • ' + checks + ' sequences, ' + samples + ' samples\n' + report.join('\n');
 }

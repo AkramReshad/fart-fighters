@@ -12,45 +12,45 @@
   "clip": "jump",
   "pixelsPerUnit": 1,
   "strideLength": 0,
-  "cycleTicks": 52,
+  "cycleTicks": 55,
   "poses": [
     {
       "id": "jump_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 221,
-      "height": 254,
+      "width": 317,
+      "height": 325,
       "pivot": {
-        "x": 91,
-        "y": 250
+        "x": 150.6153846153846,
+        "y": 321
       },
-      "visibleHeight": 246,
-      "scale": 1,
+      "visibleHeight": 248.401,
+      "scale": 0.803886925795053,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -64,
+        "anchorX": -70.031,
         "anchorY": 0,
-        "rearX": -64,
-        "leadX": 96.5
+        "rearX": -70.031,
+        "leadX": 60.199
       },
       "anchors": {
         "head": [
-          24.272,
-          203.482
+          23.705,
+          207.906
         ],
         "hip": [
-          0,
-          100.161
+          -8.039,
+          131.157
         ],
         "butt": [
-          -18.43,
-          95.71
+          -42.039,
+          151.901
         ],
         "vent": [
-          -22.881,
-          95.71,
+          -42.039,
+          151.901,
           -1,
           0
         ]
@@ -61,16 +61,16 @@
       "id": "jump_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 159,
-      "height": 296,
+      "width": 244,
+      "height": 346,
       "pivot": {
-        "x": 70.93,
-        "y": 292
+        "x": 123.84165232358004,
+        "y": 342
       },
-      "visibleHeight": 288,
-      "scale": 1,
+      "visibleHeight": 290.5,
+      "scale": 0.8594674556213018,
       "dx": 0,
-      "lift": 8,
+      "lift": 0,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -78,20 +78,20 @@
       },
       "anchors": {
         "head": [
-          8.765,
-          234.05
+          29.741,
+          238.791
         ],
         "hip": [
           0,
-          147.613
+          139.456
         ],
         "butt": [
-          -19.097,
-          143
+          -34,
+          129
         ],
         "vent": [
-          -23.71,
-          143,
+          -34,
+          129,
           -1,
           0
         ]
@@ -102,16 +102,16 @@
       "id": "jump_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 158,
-      "height": 281,
+      "width": 226,
+      "height": 332,
       "pivot": {
-        "x": 66.18,
-        "y": 277
+        "x": 103.83720930232559,
+        "y": 328
       },
-      "visibleHeight": 273,
-      "scale": 1,
+      "visibleHeight": 258,
+      "scale": 0.7962962962962963,
       "dx": 0,
-      "lift": 18,
+      "lift": 13,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -119,20 +119,20 @@
       },
       "anchors": {
         "head": [
-          14.731,
-          223.063
+          15.659,
+          225.076
         ],
         "hip": [
           0,
-          147.613
+          124.896
         ],
         "butt": [
-          -19.097,
-          143
+          -34,
+          119
         ],
         "vent": [
-          -23.71,
-          143,
+          -34,
+          119,
           -1,
           0
         ]
@@ -143,16 +143,16 @@
       "id": "jump_04",
       "file": "004.png",
       "celNumber": 4,
-      "width": 160,
-      "height": 259,
+      "width": 216,
+      "height": 269,
       "pivot": {
-        "x": 65.58,
-        "y": 255
+        "x": 104.6875,
+        "y": 265
       },
-      "visibleHeight": 251,
-      "scale": 1,
+      "visibleHeight": 228.444,
+      "scale": 0.8888888888888888,
       "dx": 0,
-      "lift": 32,
+      "lift": 39,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -160,20 +160,20 @@
       },
       "anchors": {
         "head": [
-          20.517,
-          204.817
+          13.611,
+          229.704
         ],
         "hip": [
           0,
-          154.532
+          131.656
         ],
         "butt": [
-          -19.097,
-          149.919
+          -34,
+          132
         ],
         "vent": [
-          -23.71,
-          149.919,
+          -34,
+          132,
           -1,
           0
         ]
@@ -184,16 +184,16 @@
       "id": "jump_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 176,
-      "height": 279,
+      "width": 220,
+      "height": 326,
       "pivot": {
-        "x": 80.43,
-        "y": 275
+        "x": 100.83693516699411,
+        "y": 322
       },
-      "visibleHeight": 271,
-      "scale": 1,
+      "visibleHeight": 254.5,
+      "scale": 0.800314465408805,
       "dx": 0,
-      "lift": 16,
+      "lift": 15,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -201,20 +201,20 @@
       },
       "anchors": {
         "head": [
-          15.562,
-          221.063
+          22.359,
+          224.199
         ],
         "hip": [
           0,
-          143
+          125.216
         ],
         "butt": [
-          -19.097,
-          138.387
+          -34,
+          121
         ],
         "vent": [
-          -23.71,
-          138.387,
+          -34,
+          121,
           -1,
           0
         ]
@@ -225,14 +225,14 @@
       "id": "jump_06_fall",
       "file": "006.png",
       "celNumber": 6,
-      "width": 187,
-      "height": 289,
+      "width": 304,
+      "height": 331,
       "pivot": {
-        "x": 92.77,
-        "y": 285
+        "x": 152.04166666666666,
+        "y": 327
       },
-      "visibleHeight": 281,
-      "scale": 1,
+      "visibleHeight": 264,
+      "scale": 0.8173374613003096,
       "dx": 0,
       "lift": 4,
       "footPlant": {
@@ -242,20 +242,20 @@
       },
       "anchors": {
         "head": [
-          12.218,
-          228.112
+          19.357,
+          221.008
         ],
         "hip": [
           0,
-          136.081
+          131.776
         ],
         "butt": [
-          -19.097,
-          131.468
+          -34,
+          135
         ],
         "vent": [
-          -23.71,
-          131.468,
+          -34,
+          135,
           -1,
           0
         ]
@@ -266,39 +266,125 @@
       "id": "jump_07",
       "file": "007.png",
       "celNumber": 7,
-      "width": 220,
-      "height": 253,
+      "width": 273,
+      "height": 309,
       "pivot": {
-        "x": 90.5,
-        "y": 249
+        "x": 129.30616740088107,
+        "y": 305
       },
-      "visibleHeight": 245,
-      "scale": 1,
+      "visibleHeight": 227.00000000000003,
+      "scale": 0.7541528239202658,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -64,
+        "anchorX": -62.071,
         "anchorY": 0,
-        "rearX": -64,
-        "leadX": 96
+        "rearX": -62.071,
+        "leadX": 74.053
       },
       "anchors": {
         "head": [
-          -4.667,
-          202.19
+          20.829,
+          186.594
         ],
         "hip": [
           0,
-          102.339
+          110.016
         ],
         "butt": [
-          -18.029,
-          97.984
+          -34,
+          131
         ],
         "vent": [
-          -22.384,
-          97.984,
+          -34,
+          131,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jump_08_rise",
+      "file": "008.png",
+      "celNumber": 8,
+      "width": 277,
+      "height": 353,
+      "pivot": {
+        "x": 131.80230326295583,
+        "y": 349
+      },
+      "visibleHeight": 260.5,
+      "scale": 0.755072463768116,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -62.899,
+        "anchorY": 0,
+        "rearX": -62.899,
+        "leadX": 75.279
+      },
+      "anchors": {
+        "head": [
+          23,
+          213.7
+        ],
+        "hip": [
+          0,
+          126.096
+        ],
+        "butt": [
+          -34,
+          131
+        ],
+        "vent": [
+          -34,
+          131,
+          -1,
+          0
+        ]
+      },
+      "smear": false
+    },
+    {
+      "id": "jump_09_settle",
+      "file": "009.png",
+      "celNumber": 9,
+      "width": 299,
+      "height": 377,
+      "pivot": {
+        "x": 140.74301675977654,
+        "y": 373
+      },
+      "visibleHeight": 268.5,
+      "scale": 0.7276422764227642,
+      "dx": 0,
+      "lift": 0,
+      "footPlant": {
+        "planted": "both",
+        "anchorX": -67.848,
+        "anchorY": 0,
+        "rearX": -67.848,
+        "leadX": 81.683
+      },
+      "anchors": {
+        "head": [
+          23,
+          221.7
+        ],
+        "hip": [
+          0,
+          129.936
+        ],
+        "butt": [
+          -34,
+          131
+        ],
+        "vent": [
+          -34,
+          131,
           -1,
           0
         ]
@@ -328,7 +414,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": true,
-      "runtimeLift": 0,
+      "runtimeLift": -13,
       "squashStretch": {
         "sx": 0.93,
         "sy": 1.07
@@ -396,6 +482,24 @@
         "sx": 1.07,
         "sy": 0.93
       }
+    },
+    {
+      "tick": 52,
+      "duration": 2,
+      "pose": "jump_08_rise",
+      "phase": "recovery",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
+    },
+    {
+      "tick": 54,
+      "duration": 1,
+      "pose": "jump_09_settle",
+      "phase": "recovery",
+      "footPlantTick": false,
+      "brakeTick": false,
+      "dust": false
     }
   ],
   "boxes": {

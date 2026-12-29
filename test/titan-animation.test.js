@@ -96,6 +96,66 @@ test('the head stays clear of the health bar on a jump and during airborne attac
   }
 });
 
+test('Titan rises through the first airborne drawing without an extra body snap', () => {
+  // Belt centers measured above the three packed drawing pivots in stage units.
+  const belt = { 7: 149, 8: 171, 2: 205 };
+  for (const face of [1, -1]) {
+    const { state, f, actor } = match(face, 430);
+    let previousHeight, previousY;
+    const drawings = [];
+    for (let tick = 1; tick <= 7; tick++) {
+      sim.step(state, tick === 1 ? sim.B.U : 0, 0);
+      anim.advance(actor, f, state);
+      const pose = actor.pose, drawing = actor.art.drawing(pose);
+      const { sy } = anim.effects(actor, f, state.frame, false);
+      const root = Math.round(f.y - pose.lift);
+      const y = root - belt[drawing.number] * sy;
+      const height = (Math.round(f.y) - y) / sy;
+      assert.equal(f.t, tick);
+      assert.equal(drawing.clip, 'source_jump');
+      drawings.push(drawing.number);
+      if (tick > 1) {
+        assert.ok(y < previousY, `the belt stopped rising at tick ${tick}`);
+        assert.ok(Math.abs(height - previousHeight) <= 30, `the belt snapped relative to the root at tick ${tick}`);
+        const [, , , heightPx, , pivotY] = drawing.rect;
+        assert.ok(root + (heightPx / drawing.density - pivotY) * sy < sim.GY, 'a boot crossed the floor after liftoff');
+      }
+      if (tick >= 5) assert.equal(root, Math.round(f.y), 'the original rise placement did not return at tick 5');
+      previousHeight = height;
+      previousY = y;
+    }
+    assert.deepEqual(drawings, [7, 8, 2, 2, 2, 2, 2]);
+  }
+});
+
+test('Titan keeps his torso on the jump arc through the tuck and carries that pose into air attacks', () => {
+  for (const face of [1, -1]) {
+    const { actor, f, step } = match(face, 430);
+    const edges = new Map();
+    step(sim.B.U);
+    while (f.st === 'jump' && f.t < 35) {
+      const previous = f.y - actor.head.y;
+      const pose = step();
+      if (f.t === 15 || f.t === 35) {
+        edges.set(f.t, pose.number);
+        assert.ok(Math.abs(f.y - actor.head.y - previous) <= 28, 'head snapped at jump tick ' + f.t);
+      }
+    }
+    assert.deepEqual([...edges], [[15, 4], [35, 5]]);
+
+    for (const [input, move] of [[sim.B.P, 'jp'], [sim.B.K, 'jk']]) {
+      const jumpAttack = match(face, 430);
+      jumpAttack.step(sim.B.U);
+      for (let tick = 1; tick < 20; tick++) jumpAttack.step();
+      const incoming = jumpAttack.actor.pose;
+      assert.equal(incoming.number, 4);
+      assert.deepEqual(jumpAttack.step(input), incoming, 'air attack dropped the incoming tuck placement');
+      assert.equal(jumpAttack.f.mv, move);
+      assert.equal(jumpAttack.f.t, 1);
+    }
+  }
+});
+
 test('jab and kick hold the incoming guard on their first tick, even at the top of a breath', () => {
   for (const input of [sim.B.P, sim.B.K]) {
     const { step } = match(1);

@@ -23,7 +23,8 @@
   const cover = sheet('hurt', [[0,1],[2,2],[5,3],[9,4]]);
   const lowCover = sheet('hurt', [[0,6],[3,7],[8,6]]);
   const rise = sheet('low', [[0,4],[2,2],[4,1]]);
-  const victory = sheet('guard', [[0,2],[4,3],[10,4],[14,5],[19,9]]);
+  const defaultVictory = sheet('guard', [[0,2],[4,3],[10,4],[14,5],[19,9]]);
+  const crouchingNormal = move => move === 'cp' || move === 'sweep';
 
   function fall(f, sign) {
     const down = f.y >= GY && !f.vy;
@@ -99,6 +100,7 @@
     }
     const breathe = sheet('guard', (design.guard || [1,2,3,4,5,6]).map((n, i) => [tempo[i], n]));
     const normal = { ...basics, ...design.normal };
+    const victory = design.victory || defaultVictory;
 
     let cachedMeta = null, movesMeta = null, jump = null, jumpRoles = null;
     const moveIndex = new Map();
@@ -402,6 +404,7 @@
         }
         return metaCel(mvMeta, pMap, entry, dxOverride);
       }
+      if (crouchingNormal(mv) && !m.low && t < 2) return cel('low', t + 1);
       if (t === 0 && m.entry) return m.entry;
       if (mv === 'kick') {
         const tick = kickPoseTick(f);
@@ -412,11 +415,8 @@
         const plant = Math.min(1, (23 - tick) / 9);
         return cel(p.clip, p.number, p.dx + (m.start - f.x) * f.f * plant, p.lift);
       }
-      if (mv === 'cp' || mv === 'sweep') {
-        if (!m.low && t < 2) return cel('low', t + 1);
-      }
       if (mv === 'jab' && t >= 13) return idle(0);
-      return normal[mv](t);
+      return normal[mv](t, f);
     }
 
     function pose(f, state, m = {}) {
@@ -519,7 +519,8 @@
       if (change) {
         m.start = f.x;
         m.entry = same && f.st === 'atk' ? actor.pose : null;
-        m.low = same && (m.state === 'crouch' || !!M[m.move]?.low || !!m.blockedLow ||
+        // A low-profile special's hurtbox can outlast its crouched drawing.
+        m.low = same && (m.state === 'crouch' || crouchingNormal(m.move) || !!m.blockedLow ||
           (m.state === 'idle' && m.low && m.tick < 5));
         m.landed = same && !FF.sim.airborne(f) && (m.state === 'jump' || !!M[m.move]?.air);
         if (f.st === 'airhit' || f.st === 'ko') m.sign = Math.sign(f.vx) === f.f ? -1 : 1;

@@ -8,11 +8,14 @@ const path = require('node:path');
 const test = require('node:test');
 
 const { encodePng } = require('../tools/png.js');
-const { evaluateCritic, normalizeVerdict } = require('../tools/qc/critic.js');
+const { DEFAULT_MOVES, SOLE_MASK_FORMAT, SOLE_MASK_MOVES } = require('../tools/qc/capture.js');
+const { readMotionInputs } = require('../tools/qc/motion-inputs.js');
+const { evaluateCritic, normalizeVerdict, releaseReviewBlocker } = require('../tools/qc/critic.js');
 const { repairFrame } = require('../tools/repair-frame.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const REPAIR_LOOP = path.join(ROOT, 'tools', 'qc', 'repair-loop.js');
+const QC_STATUS = path.join(ROOT, 'tools', 'qc', 'status.js');
 const SCORES = {
   foot_lock: 5, leg_alternation: 5, hip_head_arc: 5,
   volume_consistency: 5, silhouette_readability: 5, weight_vs_reference: 5
@@ -80,6 +83,385 @@ function approvedRepairFixture(t) {
   approve();
   return { dir, video, sidecar, telemetry, verdict, out, reportPath, report, approve, run };
 }
+
+function renderedReviewFixture(t, {
+  missing, stale, failed, staleProof, scoped = false, missingSlow, changedStrip, specialFlags = []
+} = {}) {
+  const qcDir = tempDir(t);
+  const fighter = 'wiz';
+  const ref = 'vip';
+  const motionInputs = readMotionInputs(ROOT, fighter, ref);
+  const [, atlasGeneration] = fs.readFileSync(path.join(ROOT, 'src', 'wiz-frames.js'), 'utf8').match(/^\/\/ Generation ([0-9a-f]{64})/);
+  const modelContinuity = {
+    schemaVersion: 1, fighter, checks: 12, metrics: { maxScaleRatio: 1.03 },
+    failures: failed ? [{ move: 'guard', tick: 4, pose: 'guard_02', issue: 'Extra right hand' }] : []
+  };
+  const visualPass = { chroma_green_clean_pass: true, palette_flicker_pass: true, capture_coverage_pass: true };
+  const captures = scoped ? ['jump'] : DEFAULT_MOVES.filter(move => move !== missing);
+  const capture = { schemaVersion: 1, fighter, ref, requireFullCoverage: !scoped, moves: {} };
+  const telemetry = {
+    assertions: { ...POSE_PASS, ...visualPass, ...(scoped ? {} : { model_continuity_pass: true }) },
+    flaggedTicks: [], moves: {}
+  };
+  for (const move of captures) {
+    const { video, sidecar, report } = captureFixture(qcDir, move);
+    const slow = path.join(qcDir, `${fighter}_${move}_025x.mp4`);
+    const strip = path.join(qcDir, `${fighter}_${move}_strip.png`);
+    writeFile(slow, 'slowed capture');
+    writeFile(strip, 'capture strip');
+    const reviewMedia = { videoSha256: sha256File(video), slowSha256: sha256File(slow), stripSha256: sha256File(strip) };
+    if (move === missingSlow) fs.unlinkSync(slow);
+    if (move === changedStrip) writeFile(strip, 'unrelated strip with fresh timestamp');
+    const scenario = {
+      captureMode: 'built', facing: 'right', wall: null, motionInputs,
+      atlasGeneration: stale ? 'f'.repeat(64) : atlasGeneration
+    };
+    const guard = move === 'guard';
+    capture.moves[move] = { ...readJson(sidecar), ...scenario, reviewMedia, ...(guard && { modelContinuity }) };
+    const hasSoles = !scoped && SOLE_MASK_MOVES.has(move);
+    if (hasSoles) {
+      const [entry] = capture.moves[move].ticks;
+      const airborne = ['jump', 'jp', 'jk'].includes(move);
+      const mask = Buffer.alloc(800, 0x80).toString('base64');
+      const grounded = { ...entry, grounded: true, soleMask: mask, ...(airborne && { bodyScaleX: 1, bodyPivotX: 320 }) };
+      capture.moves[move].soleMaskFormat = SOLE_MASK_FORMAT;
+      capture.moves[move].ticks = Array.from({ length: 3 }, (_, tick) => (
+        airborne && tick === 1 ? { ...entry, tick, grounded: false } : { ...grounded, tick }
+      ));
+    }
+    if (move === 'specials' && specialFlags.length) {
+      const [entry] = capture.moves[move].ticks;
+      capture.moves[move].ticks = Array.from({ length: 6 }, (_, tick) => ({ ...entry, tick }));
+    }
+    writeJson(sidecar, capture.moves[move]);
+    telemetry.moves[move] = {
+      ...report(), ...scenario, reviewMedia, frameCount: capture.moves[move].ticks.length,
+      ...(hasSoles && {
+        soleMaskFormat: SOLE_MASK_FORMAT,
+        metrics: { sole_mask_grounded_samples: capture.moves[move].ticks.filter(tick => tick.grounded).length }
+      }),
+      assertions: { ...POSE_PASS, ...visualPass, ...(guard && { model_continuity_pass: true }) },
+      ...(guard && { modelContinuity: { ...modelContinuity, checks: staleProof ? 1 : modelContinuity.checks, failures: [] } })
+    };
+    if (move === 'specials' && specialFlags.length) {
+      const report = telemetry.moves.specials;
+      report.frameCount = capture.moves[move].ticks.length;
+      report.flaggedTicks = specialFlags;
+      report.assertions = { ...report.assertions, all_pass: false, hip_y_smooth_pass: false };
+      if (specialFlags.some(flag => flag.check === 'capture_coverage_pass')) {
+        report.assertions.capture_coverage_pass = false;
+      }
+    }
+  }
+  writeJson(path.join(qcDir, 'capture_meta.json'), capture);
+  const telemetryPath = path.join(qcDir, 'pose_telemetry.json');
+  writeJson(telemetryPath, telemetry);
+  const options = { rootDir: ROOT, fighter, ref, qcDir };
+  const packet = readJson(evaluateCritic(options).manifestPath);
+  const verdictFile = path.join(qcDir, 'independent-review.json');
+  writeJson(verdictFile, { fighter, reference: ref, verdict: 'PASS', scores: SCORES, reviewEvidence: packet.reviewEvidence });
+  return { options, packet, telemetry, telemetryPath, verdictFile };
+}
+
+test('an imported full review binds all thirteen current built captures and their telemetry', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t);
+  const result = evaluateCritic({ ...options, verdictFile });
+  assert.equal(readJson(result.outPath).verdict, 'PASS');
+  assert.equal(releaseReviewBlocker(ROOT, result.verdict, telemetry), null);
+
+  const { captureProof, ...legacyVerdict } = result.verdict;
+  assert.match(releaseReviewBlocker(ROOT, legacyVerdict, telemetry), /all release captures and telemetry/);
+  telemetry.moves.jump.reviewMedia.stripSha256 = '0'.repeat(64);
+  assert.match(releaseReviewBlocker(ROOT, result.verdict, telemetry), /all release captures and telemetry/);
+});
+
+test('full QC rejects missing or inconsistent grounded sole proof despite a passing coverage assertion', (t) => {
+  const { options, telemetry, telemetryPath, verdictFile } = renderedReviewFixture(t);
+  const raw = readJson(verdictFile);
+  const { verdict: approved } = evaluateCritic({ ...options, verdictFile });
+  assert.equal(approved.verdict, 'PASS');
+
+  const verifyCurrentReport = report => {
+    writeJson(telemetryPath, report);
+    const packet = readJson(evaluateCritic(options).manifestPath);
+    writeJson(verdictFile, { ...raw, reviewEvidence: packet.reviewEvidence });
+    const result = evaluateCritic({ ...options, verdictFile });
+    assert.equal(result.status, 'AWAITING_REVIEW');
+    assert.match(result.reviewBlocker, /Pose telemetry for jk must prove grounded sole masks/);
+    assert.deepEqual(readJson(result.outPath), approved);
+  };
+  for (const change of [
+    { soleMaskFormat: undefined },
+    { soleMaskFormat: 'wrong-format' },
+    ...[0, -1, 1.5, 4].map(samples => ({ metrics: { sole_mask_grounded_samples: samples } }))
+  ]) {
+    const report = structuredClone(telemetry);
+    Object.assign(report.moves.jk, change);
+    verifyCurrentReport(report);
+    assert.match(releaseReviewBlocker(ROOT, approved, report), /validated grounded sole masks for jk/);
+  }
+
+  const mismatched = structuredClone(telemetry);
+  mismatched.moves.jk.metrics.sole_mask_grounded_samples = 1;
+  verifyCurrentReport(mismatched);
+  const strict = spawnSync(process.execPath, [
+    REPAIR_LOOP, 'wiz', '--root', ROOT, '--qc-dir', options.qcDir, '--verdict-file', verdictFile, '--strict-pass'
+  ], { encoding: 'utf8' });
+  assert.equal(strict.status, 1);
+  assert.match(readJson(path.join(options.qcDir, 'repair_loop_report.json')).reviewBlocker, /grounded sole masks/);
+
+  const sidecarPath = path.join(options.qcDir, 'wiz_jk_meta.json');
+  const sidecar = readJson(sidecarPath);
+  delete sidecar.soleMaskFormat;
+  writeJson(sidecarPath, sidecar);
+  const capturePath = path.join(options.qcDir, 'capture_meta.json');
+  const capture = readJson(capturePath);
+  capture.moves.jk = sidecar;
+  writeJson(capturePath, capture);
+  const oldCapture = structuredClone(telemetry);
+  oldCapture.moves.jk.captureEvidence.sidecarSha256 = sha256File(sidecarPath);
+  verifyCurrentReport(oldCapture);
+});
+
+test('QC status checks local bytes and accepts complete archived evidence with media unavailable', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t);
+  evaluateCritic({ ...options, verdictFile });
+  const qcRoot = tempDir(t);
+  const dir = path.join(qcRoot, 'wiz');
+  fs.cpSync(options.qcDir, dir, { recursive: true });
+  const status = (...ids) => spawnSync(process.execPath, [QC_STATUS, ...ids, '--qc-dir', qcRoot], { encoding: 'utf8' });
+  const files = fs.readdirSync(dir);
+  const live = status('wiz');
+  assert.equal(live.status, 0, live.stderr);
+  assert.match(live.stdout, /wiz QC evidence current \| local media verified/);
+  assert.deepEqual(fs.readdirSync(dir), files);
+
+  const reportFile = path.join(dir, 'pose_telemetry.json');
+  const partialReport = { ...telemetry, moves: { jump: telemetry.moves.jump } };
+  writeJson(reportFile, partialReport);
+  const partial = status('wiz');
+  assert.equal(partial.status, 1);
+  assert.match(partial.stdout, /missing pose telemetry for 12 takes.*--moves and --merge/);
+
+  fs.appendFileSync(path.join(dir, 'wiz_jump_025x.mp4'), 'different bytes');
+  const stale = status('wiz');
+  assert.equal(stale.status, 1);
+  assert.match(stale.stdout, /stale local capture or pose telemetry.*wiz_jump_025x\.mp4/);
+
+  writeJson(reportFile, telemetry);
+  for (const file of files.filter(name => /^wiz_/.test(name))) fs.unlinkSync(path.join(dir, file));
+  const archived = status('wiz');
+  assert.equal(archived.status, 0, archived.stderr);
+  assert.match(archived.stdout, /wiz QC evidence current \| local media unavailable/);
+  const incompleteRoster = status('wiz', 'bri');
+  assert.equal(incompleteRoster.status, 1);
+  assert.match(incompleteRoster.stdout, /bri missing capture and pose telemetry/);
+});
+
+test('QC status identifies the blocked stage, exact take tick, and stale approval', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t);
+  evaluateCritic({ ...options, verdictFile });
+  const qcRoot = tempDir(t);
+  const dir = path.join(qcRoot, 'wiz');
+  fs.cpSync(options.qcDir, dir, { recursive: true });
+  const status = () => spawnSync(process.execPath, [QC_STATUS, 'wiz', '--qc-dir', qcRoot], { encoding: 'utf8' });
+  const reportFile = path.join(dir, 'pose_telemetry.json');
+  const approvedFile = path.join(dir, 'critic_verdict.json');
+  const approved = readJson(approvedFile);
+
+  fs.unlinkSync(reportFile);
+  assert.match(status().stdout, /missing pose telemetry/);
+  const flag = { move: 'sweep', tick: 1, videoTick: 7, pose: 'sweep:2', issue: 'Hip vertical discontinuity' };
+  writeJson(reportFile, { ...telemetry, assertions: { ...telemetry.assertions, all_pass: false }, flaggedTicks: [flag] });
+  const failed = status();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /pose telemetry failed.*sweep videoTick 7 Hip vertical discontinuity/);
+
+  const failingReport = readJson(reportFile);
+  failingReport.moves.guard.motionInputs.reference.controllerSha256 = '0'.repeat(64);
+  writeJson(reportFile, failingReport);
+  const outdatedFailure = status();
+  assert.equal(outdatedFailure.status, 1);
+  assert.match(outdatedFailure.stdout, /stale capture motion inputs.*reference inputs differ/);
+  assert.doesNotMatch(outdatedFailure.stdout, /sweep videoTick 7/);
+
+  writeJson(reportFile, telemetry);
+  writeJson(approvedFile, { ...approved, reviewEvidence: '0'.repeat(64) });
+  const stale = status();
+  assert.equal(stale.status, 1);
+  assert.match(stale.stdout, /critic approval incomplete or stale/);
+  fs.unlinkSync(approvedFile);
+  assert.match(status().stdout, /missing critic verdict/);
+
+  fs.unlinkSync(reportFile);
+  const guardFile = path.join(dir, 'wiz_guard_meta.json');
+  const guard = readJson(guardFile);
+  const staleGuard = structuredClone(guard);
+  staleGuard.motionInputs.shared['sim.js'] = '0'.repeat(64);
+  writeJson(guardFile, staleGuard);
+  assert.match(status().stdout, /stale capture motion inputs.*shared inputs differ/);
+  fs.unlinkSync(guardFile);
+  assert.match(status().stdout, /partial local capture.*51\/52 required take files/);
+  const captureFile = path.join(dir, 'capture_meta.json');
+  const capture = readJson(captureFile);
+  capture.moves.guard = staleGuard;
+  writeJson(captureFile, capture);
+  assert.match(status().stdout, /stale capture motion inputs.*shared inputs differ/);
+});
+
+test('release approval checks identity, approval source, flags and rubric beyond the evidence digest', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t);
+  const { verdict } = evaluateCritic({ ...options, verdictFile });
+  for (const [changed, reason] of [
+    [{ fighter: 'bri' }, /requested fighter/],
+    [{ reference: 'bri' }, /original roster reference/],
+    [{ reviewSource: 'manual' }, /imported or API PASS/],
+    [{ flaggedTicks: [{ tick: 1 }] }, /no flagged frames/],
+    [{ threshold: 3 }, /threshold of at least 4/],
+    [{ scores: { ...SCORES, foot_lock: 3 } }, /passing scores for every rubric dimension/]
+  ]) {
+    assert.match(releaseReviewBlocker(ROOT, { ...verdict, ...changed }, telemetry, options.fighter), reason);
+  }
+});
+
+test('a full review requires observations at exact specials montage warning ticks before PASS', (t) => {
+  const warnings = [
+    { move: 'sd', captureMove: 'specials', tick: 1, videoTick: 4, pose: 'sd:3', issue: 'Hip vertical discontinuity' },
+    { move: 'sd', captureMove: 'specials', tick: 1, videoTick: 4, pose: 'sd:3', issue: 'Head scale instability' },
+    { move: 'sn', captureMove: 'specials', tick: 0, videoTick: 2, pose: 'sn:1', issue: 'Stance ankle slide detected' }
+  ];
+  const { options, packet, telemetry, verdictFile } = renderedReviewFixture(t, { specialFlags: warnings });
+  assert.deepEqual(packet.telemetrySummary.specialWarnings, [warnings[2], warnings[0], warnings[1]]);
+  assert.deepEqual(packet.telemetrySummary.flaggedTicks, []);
+  assert.equal(packet.telemetrySummary.assertions.all_pass, true);
+  assert.match(packet.prompt, /zero-based frame index in the full montage/);
+
+  const raw = readJson(verdictFile);
+  const missing = evaluateCritic({ ...options, verdictFile });
+  assert.equal(missing.status, 'AWAITING_REVIEW');
+  assert.match(missing.reviewBlocker, /specialReview.*2, 4/);
+  assert.equal(fs.existsSync(missing.outPath), false);
+
+  const specialReview = [
+    { videoTick: 2, observation: 'Leading foot pivots in place during the windup.' },
+    { videoTick: 4, observation: 'The crouch folds at the hip while the head keeps its proportions.' }
+  ];
+  writeJson(verdictFile, { ...raw, specialReview: [specialReview[0], { ...specialReview[1], videoTick: 1 }] });
+  const wrongTick = evaluateCritic({ ...options, verdictFile });
+  assert.equal(wrongTick.status, 'AWAITING_REVIEW');
+  assert.match(wrongTick.reviewBlocker, /specialReview.*2, 4/);
+
+  const strict = spawnSync(process.execPath, [
+    REPAIR_LOOP, 'wiz', '--root', ROOT, '--qc-dir', options.qcDir, '--verdict-file', verdictFile, '--strict-pass'
+  ], { encoding: 'utf8' });
+  assert.equal(strict.status, 1, strict.stderr);
+  assert.match(readJson(path.join(options.qcDir, 'repair_loop_report.json')).reviewBlocker, /specialReview.*2, 4/);
+
+  writeJson(verdictFile, { ...raw, specialReview: [specialReview[0], { ...specialReview[1], observation: ' ' }] });
+  assert.throws(() => evaluateCritic({ ...options, verdictFile }), /nonblank observation/);
+
+  writeJson(verdictFile, { ...raw, specialReview });
+  const approved = evaluateCritic({ ...options, verdictFile }).verdict;
+  assert.equal(approved.verdict, 'PASS');
+  assert.deepEqual(approved.specialReview, specialReview);
+  assert.equal(approved.reviewEvidence, packet.reviewEvidence);
+  assert.equal(releaseReviewBlocker(ROOT, approved, telemetry), null);
+  assert.match(releaseReviewBlocker(ROOT, { ...approved, specialReview: [] }, telemetry), /specialReview.*2, 4/);
+
+  const defect = { move: 'specials', tick: 1, pose: 'sd:3', issue: 'A third glove appears beside the head.' };
+  writeJson(verdictFile, { ...raw, specialReview, flaggedTicks: [defect] });
+  const failing = evaluateCritic({ ...options, verdictFile }).verdict;
+  assert.equal(failing.verdict, 'FAIL');
+  assert.deepEqual(failing.flaggedTicks, [defect]);
+});
+
+test('a full review keeps actual specials coverage failures in the hard gate', (t) => {
+  const coverage = {
+    move: 'sd', captureMove: 'specials', tick: 1, videoTick: 4, pose: 'sd:3',
+    check: 'capture_coverage_pass', issue: 'Special sd did not render a complete action'
+  };
+  const { options, packet, verdictFile } = renderedReviewFixture(t, { specialFlags: [coverage] });
+  assert.deepEqual(packet.telemetrySummary.flaggedTicks, [coverage]);
+  assert.equal(packet.telemetrySummary.specialWarnings, undefined);
+  const blocked = evaluateCritic({ ...options, verdictFile });
+  assert.equal(blocked.status, 'AWAITING_REVIEW');
+  assert.match(blocked.reviewBlocker, /specials must prove rendered capture coverage/);
+});
+
+test('controller edits for either comparison fighter invalidate an atlas-identical review', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t);
+  const { verdict } = evaluateCritic({ ...options, verdictFile });
+  const rootDir = tempDir(t);
+  const src = path.join(rootDir, 'src');
+  fs.mkdirSync(src);
+  for (const file of [
+    ...Object.keys(verdict.captureProof.motionInputs.shared),
+    ...[options.fighter, options.ref].flatMap(id => [id + '.js', id + '-meta.js', id + '-frames.js', id + '.webp'])
+  ]) {
+    const source = path.join(ROOT, 'src', file);
+    if (fs.existsSync(source)) fs.copyFileSync(source, path.join(src, file));
+  }
+  writeFile(path.join(src, 'bri.js'), "FF.fixture = 'unrelated fighter controller';\n");
+  assert.equal(releaseReviewBlocker(rootDir, verdict, telemetry), null);
+
+  for (const file of ['wiz.js', 'vip.js', 'stance.js']) {
+    const controller = path.join(src, file);
+    const original = fs.readFileSync(controller);
+    fs.appendFileSync(controller, "\nFF.fixture = 'controller revision';\n");
+    const imported = evaluateCritic({ ...options, rootDir, verdictFile });
+    assert.equal(imported.status, 'AWAITING_REVIEW');
+    assert.match(imported.reviewBlocker, /loaded motion inputs for both fighters/);
+    assert.match(releaseReviewBlocker(rootDir, verdict, telemetry), /current loaded motion inputs for both fighters/);
+    writeFile(controller, original);
+  }
+});
+
+test('a focused rendered review approves its captured take without meeting the release gate', (t) => {
+  const { options, telemetry, verdictFile } = renderedReviewFixture(t, { scoped: true });
+  const result = evaluateCritic({ ...options, verdictFile });
+  assert.equal(readJson(result.outPath).verdict, 'PASS');
+  assert.equal(result.verdict.captureProof.complete, false);
+  assert.match(releaseReviewBlocker(ROOT, result.verdict, telemetry), /Release requires passing pose, visual and rendered model continuity telemetry/);
+});
+
+test('an optimistic full review stays unpublished when capture or rendered model proof is incomplete', async (t) => {
+  for (const [name, change, expected] of [
+    ['missing jump', { missing: 'jump' }, /Full QC requires current captures/],
+    ['missing additional normal', { missing: 'cp' }, /cp needs matched/],
+    ['missing slow clip', { missingSlow: 'guard' }, /guard needs matched/],
+    ['changed strip', { changedStrip: 'jp' }, /jp needs matched/],
+    ['old atlas', { stale: true }, /current packed fighter generation/],
+    ['guard proof differs from rendered take', { staleProof: true }, /current rendered model continuity/]
+  ]) {
+    await t.test(name, t => {
+      const { options, verdictFile } = renderedReviewFixture(t, change);
+      const result = evaluateCritic({ ...options, verdictFile });
+      assert.equal(result.status, 'AWAITING_REVIEW');
+      assert.match(result.reviewBlocker, expected);
+      assert.equal(fs.existsSync(result.outPath), false);
+    });
+  }
+});
+
+test('a rendered extra hand overrides perfect independent and pending API scores', (t) => {
+  const { options, packet, telemetryPath, verdictFile } = renderedReviewFixture(t, { failed: true });
+  const imported = evaluateCritic({ ...options, verdictFile });
+  const pendingFile = path.join(options.qcDir, 'pending.json');
+  writeJson(pendingFile, {
+    schemaVersion: 1, tool: 'qc-critic-pending-review', status: 'AWAITING_PUBLICATION',
+    qcDir: options.qcDir, telemetryPath, requireTelemetry: false,
+    manifest: { ...packet, mode: 'api' }, response: JSON.stringify(readJson(verdictFile))
+  });
+  const recovered = evaluateCritic({ ...options, verdictFile: pendingFile });
+  for (const result of [imported, recovered]) {
+    assert.equal(result.verdict.verdict, 'FAIL');
+    assert.deepEqual(result.verdict.scores, SCORES);
+    assert.deepEqual(result.verdict.flaggedTicks, [
+      { move: 'guard', tick: 4, pose: 'guard_02', issue: 'Extra right hand', captureMove: 'guard', tickSource: 'modelSimulation' }
+    ]);
+  }
+  assert.equal(readJson(recovered.outPath).verdict, 'FAIL');
+});
 
 test('a review import only passes repair with affirmative current pose telemetry', async (t) => {
   for (const [label, update] of [
@@ -205,6 +587,31 @@ test('combined repair requires passing special visuals when measured and permits
   assert.deepEqual(summary.moves.specials.flaggedTicks, [flicker]);
   assert.equal(summary.assertions.all_pass, false);
   assert.equal('hip_y_smooth_pass' in summary.moves.specials.assertions, false);
+});
+
+test('a mixed critic packet retains the exact specials coverage tick and omits advisory special biomechanics', (t) => {
+  const qcDir = tempDir(t);
+  const coverage = {
+    move: 'guard', captureMove: 'specials', tick: 6, videoTick: 63, pose: 'guard_02',
+    issue: 'Special sn did not render distinct action poses', check: 'capture_coverage_pass'
+  };
+  const advisory = { move: 'specials', tick: 2, pose: 'sn_01', issue: 'Hip vertical discontinuity' };
+  writeJson(path.join(qcDir, 'pose_telemetry.json'), {
+    assertions: { ...POSE_PASS }, flaggedTicks: [advisory], moves: {
+      jab: { assertions: { ...POSE_PASS }, flaggedTicks: [] },
+      specials: {
+        assertions: { capture_coverage_pass: false, hip_y_smooth_pass: false }, flaggedTicks: [coverage, advisory]
+      }
+    }
+  });
+  const result = evaluateCritic({ qcDir, fighter: 'wiz' });
+  const summary = readJson(result.manifestPath).telemetrySummary;
+  assert.deepEqual(summary.moves.specials.assertions, { capture_coverage_pass: false });
+  assert.deepEqual(summary.moves.specials.flaggedTicks, [coverage]);
+  assert.deepEqual(summary.flaggedTicks, [coverage]);
+  const verdict = normalizeVerdict({ fighter: 'wiz', scores: SCORES }, { telemetry: summary });
+  assert.equal(verdict.verdict, 'FAIL');
+  assert.deepEqual(verdict.flaggedTicks, [coverage]);
 });
 
 test('repair evidence must cover captured core moves and a real clip must still exist', async (t) => {

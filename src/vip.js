@@ -20,7 +20,7 @@
     [11, 'crossPass', 1], [13, 'crossPass', 2], [16, 'cross', 2], [19, 'idle', 1]
   ]);
   const crouch = sheet('crouch', [[0, 1], [3, 2], [6, 3]]);
-  const rise = sequence([[0, 'crouch', 4], [2, 'crouch', 1], [4, 'idle', 1]]);
+  const rise = sequence([[0, 'crouch', 4, -4], [2, 'crouch', 1], [4, 'idle', 1]]);
   const lowPunch = sequence([
     [0, 'crouch', 2], [1, 'lowPunch', 1], [3, 'lowPunch', 2], [4, 'lowContact', 1],
     [8, 'lowPunch', 4], [11, 'lowPunch', 1], [13, 'crouch', 3]
@@ -297,6 +297,43 @@
     return cel('jump', f.vy < -8 ? 2 : 3);
   }
 
+  function paintedHipHeight(pose) {
+    const { rect, density } = FF.cels.get('vip').drawing(pose);
+    const [, , , height, , pivotY] = rect;
+    return marks[pose.clip][pose.number - 1][3] + pivotY - height / density + pose.lift;
+  }
+
+  function alignAirFold(folded, from, to, progress) {
+    const start = paintedHipHeight(from), finish = paintedHipHeight(to);
+    const height = start + (finish - start) * progress;
+    return cel(folded.clip, folded.number, folded.dx, folded.lift + height - paintedHipHeight(folded));
+  }
+
+  function airStartupFold(f, folded, firstActive) {
+    const remaining = firstActive - 1 - f.t;
+    if (f.t < 1 || remaining <= 0 || !Number.isFinite(f.y) || !Number.isFinite(f.vy)) return folded;
+    // Air normals keep jump gravity. Rewind to the displayed jump key without
+    // needing the previous actor, then settle the fold before the active cel.
+    const vy = f.vy - f.t * sim.GRAV;
+    const startY = f.y - f.t * (f.vy - (f.t - 1) * sim.GRAV / 2);
+    const y = Math.abs(startY - sim.GY) < .001 ? sim.GY : startY;
+    const incoming = sourcePose('jump', jumpPose({ t: 1, y, vy }));
+    return alignAirFold(folded, incoming, folded, (f.t - 1) / (firstActive - 2));
+  }
+
+  function airRecoveryFold(f, folded, follow, lastActive, firstDescent) {
+    if (!Number.isFinite(f.y) || !Number.isFinite(f.vy)) return folded;
+    let { t, y, vy } = f;
+    // Preview the normal exit, which may be cut short by touchdown.
+    while (t < firstDescent && (y < sim.GY || vy <= 0)) {
+      vy += sim.GRAV;
+      y += vy;
+      t++;
+    }
+    const outgoing = y >= sim.GY && vy > 0 ? land(0) : jumpPose({ t, y, vy });
+    return alignAirFold(folded, follow, outgoing, (f.t - lastActive) / (t - lastActive));
+  }
+
   function wakeDirection(f, state) {
     const other = state.f?.find(o => o !== f);
     return other ? Math.sign(other.x - f.x) * f.f || 1 : 1;
@@ -507,13 +544,15 @@
       if (f.mv === 'jp' || f.mv === 'jk') {
         const kicking = f.mv === 'jk';
         const folded = cel(kicking ? 'airAttack' : 'airFold', kicking ? 4 : 1);
-        if (f.t < (kicking ? 6 : 5)) return folded;
-        if (f.t <= (kicking ? 24 : 22)) {
+        const firstActive = kicking ? 6 : 5, lastActive = kicking ? 24 : 22;
+        const firstDescent = kicking ? 31 : 29;
+        if (f.t < firstActive) return airStartupFold(f, folded, firstActive);
+        if (f.t <= lastActive) {
           if (f.t < (kicking ? 11 : 10)) return cel('airAttack', kicking ? 2 : 1);
           const follow = f.t < (kicking ? 18 : 17) ? 1 : 2;
           return cel('airFollow', follow + (kicking ? 2 : 0));
         }
-        if (f.t < (kicking ? 31 : 29)) return folded;
+        if (f.t < firstDescent) return airRecoveryFold(f, folded, cel('airFollow', kicking ? 4 : 2), lastActive, firstDescent);
         return jumpPose(f);
       }
     }

@@ -263,11 +263,13 @@
     return breathe(beat);
   }
 
+  const fallPoseSpeed = 7;
+
   function leap(f, rocket) {
     if (rocket && f.vy < -4) return cel('rocket', f.t < 4 ? 6 : 5);
     if (!sim.airborne(f) || f.t < 3 && !rocket) return cel('jump', f.t ? 2 : 1);
     if (f.vy < -8) return cel('jump', 3);
-    if (f.vy < 7) return cel('jump', 4);
+    if (f.vy < fallPoseSpeed) return cel('jump', 4);
     return cel('jump', 5);
   }
 
@@ -293,7 +295,18 @@
       case 'kick': return plant(kick(t), t, motion, 18, 25);
       case 'cp': return t < 2 && !motion.fromLow ? crouch(t) : lowPunch(t);
       case 'sweep': return t < 3 && !motion.fromLow ? crouch(t + 1) : sweep(t);
-      case 'jp': return t > 30 ? leap(f, motion.rocket) : airPunch(t);
+      case 'jp': {
+        const reachTick = 31;
+        if (t >= reachTick) return leap(f, motion.rocket);
+        const p = airPunch(t);
+        if (t <= 28 || !(f.vy > fallPoseSpeed)) return p;
+        const ticksToReach = reachTick - t;
+        const reachY = f.y + ticksToReach * (f.vy + sim.GRAV * (ticksToReach + 1) / 2);
+        if (reachY >= sim.GY) return p;
+        // Let the tucked torso meet the landing reach without an upward snap.
+        const lift = (t - 28) * Math.min(6, (f.vy - fallPoseSpeed) / 2);
+        return cel(p.clip, p.number, p.dx, p.lift + lift);
+      }
       case 'jk': return t > 32 ? leap(f, motion.rocket) : airKick(t);
       case 'kir_sn': return grenade(t);
       case 'kir_sb':

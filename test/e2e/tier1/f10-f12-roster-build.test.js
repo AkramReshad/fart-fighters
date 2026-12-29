@@ -19,6 +19,7 @@ const {
 } = require('../lib/harness.js');
 const { runCommand, runNodeScript } = require('../lib/cli-probes.js');
 const { sha256File } = require('../lib/sandbox.js');
+const { releaseReviewBlocker, releaseTelemetryBlocker } = require('../../../tools/qc/critic.js');
 
 const BATCH_A = ['bee', 'sku', 'pin', 'pep', 'bot', 'bri'];
 const BATCH_B = ['hip', 'mag', 'wiz', 'hon'];
@@ -93,33 +94,40 @@ test('T1-50 [F10] All 10 newer fighters pass footwork-check and motion-check (al
   });
 });
 
-test('T1-51 [F10] All 15 fighters pass pose telemetry for all five core captures', (t) => {
+test('T1-51 [F10] All 15 fighters pass release telemetry for the thirteen default captures', (t) => {
   if (!requirePhase(t, 'D')) return;
   for (const id of ROSTER_ALL) {
     const qcDir = path.join(REPO_ROOT, 'artifacts', 'qc', id);
     const p = path.join(qcDir, 'pose_telemetry.json');
     assert.ok(fs.existsSync(p), `Missing ${p}`);
     const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    assert.equal(releaseTelemetryBlocker(REPO_ROOT, id, data), null, `${id} release telemetry failed`);
     for (const move of QC_MOVES) {
-      if (move === 'specials') continue;
       const result = data.moves?.[move];
       const label = `${id}/${move}`;
       const stem = `${id}_${move}`;
       assert.ok(result, `${label} is missing capture telemetry`);
       assert.equal(result.move, move, `${label} has the wrong move identity`);
       assert.equal(path.basename(result.input ?? ''), `${stem}_1x.mp4`, `${label} has the wrong capture input`);
-      assertPassingTelemetry(result, label);
 
       const { videoSha256, sidecarSha256 } = result.captureEvidence ?? {};
       assertSha256(videoSha256, `${label} captureEvidence.videoSha256`);
       assertSha256(sidecarSha256, `${label} captureEvidence.sidecarSha256`);
       const video = path.join(qcDir, `${stem}_1x.mp4`);
       const sidecar = path.join(qcDir, `${stem}_meta.json`);
-      if (fs.existsSync(video) && fs.existsSync(sidecar)) {
+      if (fs.existsSync(video)) {
         assert.equal(videoSha256, sha256File(video), `${label} telemetry must match the local 1x clip`);
+      }
+      if (fs.existsSync(sidecar)) {
         assert.equal(sidecarSha256, sha256File(sidecar), `${label} telemetry must match the local tick sidecar`);
       }
+      for (const [suffix, digest] of [['_025x.mp4', result.reviewMedia.slowSha256], ['_strip.png', result.reviewMedia.stripSha256]]) {
+        const media = path.join(qcDir, stem + suffix);
+        if (fs.existsSync(media)) assert.equal(digest, sha256File(media), `${label} telemetry must match ${stem}${suffix}`);
+      }
 
+      if (move === 'specials') continue;
+      assertPassingTelemetry(result, label);
       assert.ok(Array.isArray(result.ticks), `${label} is missing tick telemetry`);
       assert.equal(result.frameCount, result.ticks.length, `${label} frame count does not match tick telemetry`);
       const detected = result.ticks.filter(tick => tick.detected === true).length;
@@ -146,7 +154,8 @@ test('T1-51 [F10] All 15 fighters pass pose telemetry for all five core captures
 test('T1-52 [F10] All 10 newer fighters pass independent critic review', (t) => {
   if (!requirePhase(t, 'D')) return;
   for (const id of ROSTER_NEWER10) {
-    const p = path.join(REPO_ROOT, 'artifacts', 'qc', id, 'critic_verdict.json');
+    const qcDir = path.join(REPO_ROOT, 'artifacts', 'qc', id);
+    const p = path.join(qcDir, 'critic_verdict.json');
     assert.ok(fs.existsSync(p), `Missing ${p}`);
     const v = JSON.parse(fs.readFileSync(p, 'utf8'));
     assert.equal(v.fighter, id, `${id} has the wrong fighter identity in its critic verdict`);
@@ -162,6 +171,8 @@ test('T1-52 [F10] All 10 newer fighters pass independent critic review', (t) => 
       assert.ok(Number.isInteger(score) && score >= Math.max(4, v.threshold) && score <= 5,
         `${id} invalid or failing ${key}: ${score}`);
     }
+    const telemetry = JSON.parse(fs.readFileSync(path.join(qcDir, 'pose_telemetry.json'), 'utf8'));
+    assert.equal(releaseReviewBlocker(REPO_ROOT, v, telemetry), null, `${id} release critic approval failed`);
   }
 });
 

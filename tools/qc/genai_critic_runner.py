@@ -355,6 +355,17 @@ def build_response_schema():
                     "required": ["move", "tick", "pose", "issue"],
                 },
             },
+            "specialReview": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "videoTick": {"type": "integer", "minimum": 0},
+                        "observation": {"type": "string"},
+                    },
+                    "required": ["videoTick", "observation"],
+                },
+            },
             "notes": {"type": "string"},
         },
         "required": ["fighter", "reference", "verdict", "scores", "flaggedTicks"],

@@ -10,12 +10,12 @@ const { pack } = require('../tools/pack-fighter.js');
 const { registerFrame } = require('../tools/register-frame.js');
 const { validateFighterDir } = require('../tools/validate-source.js');
 
-function makeInput(luma = 80) {
+function makeInput(luma = 80, right = 13) {
   const w = 16;
   const h = 42;
   const pixels = Buffer.alloc(w * h * 4);
   for (let y = 1; y <= 40; y++) {
-    for (let x = 2; x <= 13; x++) {
+    for (let x = 2; x <= right; x++) {
       pixels.set([luma, luma, luma, 255], (y * w + x) * 4);
     }
   }
@@ -71,21 +71,164 @@ test('an airborne jump registers the ink-measured head relative to the ground', 
   assert.equal(pose.anchors.head[1], 33.5 + airborne.lift);
 });
 
-test('replacing a pose preserves its signed controller binding in source metadata', (t) => {
+function makeAuthoredGuard(opts, { guardPose = {}, movePixelsPerUnit, fighterPixelsPerUnit } = {}) {
+  const guard = registerFrame({ ...opts, move: 'guard', pose: 'guard_01' });
+  const file = 'standing.png';
+  const pngPath = path.join(path.dirname(guard.pngOutPath), file);
+  fs.renameSync(guard.pngOutPath, pngPath);
+  Object.assign(guard.moveMeta.poses[0], { file, scale: undefined, visibleHeight: undefined }, guardPose);
+  guard.moveMeta.pixelsPerUnit = movePixelsPerUnit;
+  guard.fighterMeta.pixelsPerUnit = fighterPixelsPerUnit;
+  fs.writeFileSync(guard.moveJsonPath, JSON.stringify(guard.moveMeta));
+  fs.writeFileSync(guard.fighterJsonPath, JSON.stringify(guard.fighterMeta));
+  return { ...guard, pngPath };
+}
+
+for (const [label, metadata, height] of [
+  ['default stage units', {}, 40],
+  ['fighter pixels per unit', { fighterPixelsPerUnit: 2 }, 20],
+  ['move pixels per unit', { movePixelsPerUnit: 2, fighterPixelsPerUnit: 4 }, 20],
+  ['visible height', { guardPose: { visibleHeight: 60 }, movePixelsPerUnit: 2 }, 60],
+  ['explicit scale', { guardPose: { scale: 2, visibleHeight: 60 }, movePixelsPerUnit: 2 }, 80]
+]) {
+  test(`first registration takes guard height from ${label}`, (t) => {
+    const opts = makeRegistration(t);
+    const guard = makeAuthoredGuard(opts, metadata);
+    const decoy = makeInput(160, 7);
+    fs.writeFileSync(guard.pngOutPath, encodePng(decoy.w, decoy.h, decoy.pixels));
+    const { expectedHeightRatio } = require('../art/templates/quirky/walk/template.json').poses[0];
+
+    const { pose, diagnostics } = registerFrame({ ...opts, targetHeight: undefined });
+
+    assert.equal(pose.visibleHeight, Math.round(height * expectedHeightRatio));
+    assert.equal(diagnostics.lumaDriftPct, 0);
+  });
+}
+
+test('guard registration uses the packed trim even when the ink cutoff changes', (t) => {
+  const opts = makeRegistration(t);
+  const guard = makeAuthoredGuard(opts);
+  const { w, h, pixels } = decodePng(guard.pngPath);
+  for (let y = 2; y < 4; y++) {
+    for (let x = 4; x < 16; x++) pixels.set([80, 80, 80, 128], (y * w + x) * 4);
+  }
+  fs.writeFileSync(guard.pngPath, encodePng(w, h, pixels));
+
+  const { pose } = registerFrame({ ...opts, targetHeight: undefined, alphaCutoff: 200 });
+  assert.equal(pose.visibleHeight, 42);
+});
+
+test('replacement uses the packed guard size and rejects an undersized redraw', (t) => {
+  const opts = makeRegistration(t);
+  const { moveJsonPath, pngOutPath } = registerFrame(opts);
+  const guard = makeAuthoredGuard(opts, { fighterPixelsPerUnit: 2 });
+  const decoy = makeInput(160, 7);
+  fs.writeFileSync(guard.pngOutPath, encodePng(decoy.w, decoy.h, decoy.pixels));
+  const move = JSON.parse(fs.readFileSync(moveJsonPath, 'utf8'));
+  delete move.pixelsPerUnit;
+  delete move.poses[0].scale;
+  delete move.poses[0].visibleHeight;
+  fs.writeFileSync(moveJsonPath, JSON.stringify(move));
+
+  const originalPng = fs.readFileSync(pngOutPath);
+  const replace = input => registerFrame({ ...opts, input, targetHeight: undefined });
+  const { pose } = replace(makeInput(100));
+  assert.equal(pose.visibleHeight, 20);
+  assert.equal(pose.scale, 0.5);
+  const repairedPng = fs.readFileSync(pngOutPath);
+  assert.notDeepEqual(repairedPng, originalPng);
+  assert.throws(() => replace(makeInput(100, 7)), /standing volume drift .* vs authored pose/);
+  assert.deepEqual(fs.readFileSync(pngOutPath), repairedPng);
+});
+
+test('first registration rejects less ink than the declared standing guard', (t) => {
+  const opts = makeRegistration(t);
+  makeAuthoredGuard(opts);
+
+  assert.throws(() => registerFrame({ ...opts, input: makeInput(80, 7) }), /standing volume drift .* vs standing guard/);
+  assert.throws(() => registerFrame({ ...opts, targetHeight: 20 }), /standing volume drift .* vs standing guard/);
+  assert.equal(fs.existsSync(path.join(opts.artDir, 'frames', 'walk')), false);
+});
+
+test('registration rejects guard drawings outside the guard directory', (t) => {
+  const opts = makeRegistration(t);
+  const guard = makeAuthoredGuard(opts);
+  const outsidePng = path.join(opts.artDir, 'outside.png');
+  fs.renameSync(guard.pngPath, outsidePng);
+  const register = () => registerFrame({ ...opts, dryRun: true });
+
+  guard.moveMeta.poses[0].file = '../../outside.png';
+  fs.writeFileSync(guard.moveJsonPath, JSON.stringify(guard.moveMeta));
+  assert.throws(register, /Expected a guard PNG filename/);
+
+  guard.moveMeta.poses[0].file = path.basename(guard.pngPath);
+  fs.writeFileSync(guard.moveJsonPath, JSON.stringify(guard.moveMeta));
+  fs.symlinkSync(outsidePng, guard.pngPath);
+  assert.throws(register, /Expected a regular guard source file/);
+
+  const guardDir = path.dirname(guard.pngPath);
+  const outsideDir = path.join(opts.artDir, 'outside-guard');
+  fs.renameSync(guardDir, outsideDir);
+  fs.symlinkSync(outsideDir, guardDir, 'dir');
+  assert.throws(register, /Expected a fighter registration directory/);
+});
+
+test('a grounded replacement retains authored scale, contact registration and signed controller binding', (t) => {
   const opts = makeRegistration(t);
   const { moveJsonPath, pngOutPath } = registerFrame(opts);
   const originalPng = fs.readFileSync(pngOutPath);
   const move = JSON.parse(fs.readFileSync(moveJsonPath, 'utf8'));
-  move.poses[0].controllerCel = { clip: 'stride', number: 2 };
-  move.poses[0].flip = true;
+  Object.assign(move.poses[0], {
+    controllerCel: { clip: 'stride', number: 2 },
+    flip: true,
+    scale: 1.5,
+    visibleHeight: 53,
+    dx: 7,
+    footPlant: { planted: 'lead', anchorX: 10, anchorY: 3, rearX: -5, leadX: 10 }
+  });
   fs.writeFileSync(moveJsonPath, JSON.stringify(move));
 
-  registerFrame({ ...opts, input: makeInput(100) });
+  registerFrame({ ...opts, targetHeight: undefined, input: makeInput(100), preserveAnchors: true });
 
   const { poses: [replaced] } = JSON.parse(fs.readFileSync(moveJsonPath, 'utf8'));
   assert.notDeepEqual(fs.readFileSync(pngOutPath), originalPng);
   assert.deepEqual(replaced.controllerCel, { clip: 'stride', number: 2 });
   assert.equal(replaced.flip, true);
+  assert.equal(replaced.dx, 7);
+  assert.equal(replaced.scale, 1.5);
+  assert.equal(replaced.visibleHeight, 60);
+  assert.deepEqual(replaced.footPlant, { planted: 'lead', anchorX: 10, anchorY: 3, leadX: 10 });
+  assert.deepEqual(replaced.pivot, { x: 2.833, y: 46 });
+  assert.deepEqual(replaced.anchors, move.poses[0].anchors);
+
+  const { pose: resized } = registerFrame({ ...opts, targetHeight: 45, dryRun: true });
+  assert.equal(resized.visibleHeight, 45);
+  assert.equal(resized.scale, 1.5);
+  assert.deepEqual(resized.footPlant, replaced.footPlant);
+});
+
+test('an airborne replacement retains placement and measures its new head in stage units', (t) => {
+  const opts = { ...makeRegistration(t), move: 'jump', pose: 'jump_04' };
+  const template = require('../art/templates/quirky/jump/template.json');
+  const airborne = template.poses.find(pose => pose.id === opts.pose);
+  const { moveJsonPath } = registerFrame({ ...opts, targetHeight: 40 / airborne.expectedHeightRatio });
+  const move = JSON.parse(fs.readFileSync(moveJsonPath, 'utf8'));
+  Object.assign(move.poses[0], {
+    scale: 0.75,
+    pivot: { x: 6, y: 47 },
+    dx: -7,
+    lift: 18
+  });
+  fs.writeFileSync(moveJsonPath, JSON.stringify(move));
+
+  const { pose } = registerFrame({ ...opts, targetHeight: undefined, input: makeInput(100, 11) });
+  assert.equal(pose.visibleHeight, 30);
+  assert.equal(pose.scale, 0.75);
+  assert.deepEqual(pose.pivot, { x: 5, y: 47 });
+  assert.equal(pose.lift, 18);
+  assert.equal(pose.dx, -7);
+  assert.deepEqual(pose.footPlant, { planted: 'none', anchorX: null, anchorY: null });
+  assert.deepEqual(pose.anchors.head, [2.625, 45.375]);
 });
 
 test('strike reach follows authored hitbox windows when registering a smear', (t) => {

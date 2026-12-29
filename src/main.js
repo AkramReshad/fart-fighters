@@ -1081,8 +1081,17 @@
     let dt = now - last; last = now;
     if (dt > 250) dt = 250;
     acc += dt;
+    // A display interval uses two quantized timestamps. Near a whole step,
+    // follow the display until the signed remainder reaches a full tick.
+    // Keeping that remainder preserves the 60 Hz rate through drift.
+    const refreshTicks = Math.round(dt / STEP);
+    const followingRefresh = refreshTicks > 0 &&
+      Math.abs(dt - refreshTicks * STEP) <= 2 * CLOCK_TOLERANCE &&
+      Math.abs(acc - refreshTicks * STEP) < STEP;
     let n = 0;
-    while (acc + CLOCK_TOLERANCE >= STEP && n < 5) { acc -= STEP; logicTick(); n++; }
+    while (n < 5 && !startup && (followingRefresh ? n < refreshTicks : acc + CLOCK_TOLERANCE >= STEP)) {
+      acc -= STEP; logicTick(); n++;
+    }
     if (n >= 5) acc = 0;
     if (n > 0) draw();
   }

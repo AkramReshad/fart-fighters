@@ -14,7 +14,48 @@
     "weight_vs_reference": 4
   },
   "flaggedTicks": [],
+  "specialReview": [
+    {
+      "videoTick": 13,
+      "observation": "False positive. Fire:2 is a brief turn into the rear-facing pose across source ticks 12–15. The head, curls and party-hat silhouette stay coherent through neighboring frames, with no detached or duplicated feature."
+    },
+    {
+      "videoTick": 161,
+      "observation": "False positive. Drive:11 tucks into a compact airborne pose at source tick 30 after the extended pose, holds through the next sample, then releases. The apparent hip jump is the pose change, with head and limbs connected."
+    }
+  ],
   "reviewSource": "imported",
-  "reviewEvidence": "912046a351633fa4156d25405c67639f8acaab4a42b8b55810d91e3cdef42b72",
-  "notes": "Rechecked the corrected jump at 1x and 0.25x in both orientations, including the apex, ascent, descent, recovery, strip, and representative onion skins. The party-hat tip stays fully inside the frame at the former failure point and on adjacent poses. The single lift now reads as a continuous rise, hang, and descent into guard without a second vertical pop. Other action findings carry forward from the approved review because their pose exposures are unchanged. All five stage-space telemetry reports pass with no flagged ticks."
+  "reviewEvidence": "f504164d9303ffbffacfaae5145a7a73d5cd6d727feb58c0ba04f1a6fa1dc749",
+  "captureProof": {
+    "schemaVersion": 2,
+    "mediaSha256": "f965800eba561c996cded88dba7a75ec8fc13c480b7a429102189f41218dffe8",
+    "atlasGeneration": "2ed3a048acfa0ad32b95cab6057d1535f50020845d9bb27b69999ee864b7ec11",
+    "captureMode": "built",
+    "facing": "right",
+    "wall": null,
+    "motionInputs": {
+      "candidate": {
+        "id": "hon",
+        "atlasGeneration": "2ed3a048acfa0ad32b95cab6057d1535f50020845d9bb27b69999ee864b7ec11",
+        "controllerSha256": "13c394b82151880ccc4768bd39ca1be076466901dd8a2812e0ab7d1abe11f757",
+        "moveMetaSha256": null
+      },
+      "reference": {
+        "id": "vip",
+        "atlasGeneration": "7b2ebd0eae04ebca44b9440ddbc02977ae9752a571c52bf062060121cd073612",
+        "controllerSha256": "eca402f8fe058388ef8baea6715c4638c3c5b0dc39fb44913f09f75d16a4e195",
+        "moveMetaSha256": null
+      },
+      "shared": {
+        "sim.js": "7ad0c20c6e83e46230e9456aef57ec2c8cfab4a4221b55774cec79b4d33638a4",
+        "cels.js": "dd384716c5a441ff6a6052d19a50abf39779daebdd1d869959329ddc107324ec",
+        "emissions.js": "8121652b97e5e7cc2d9420a05824da4ed8be2ef0736cc70ff1fb37b5d8f0edf6",
+        "stance.js": "da2b5d741476c7b16c5933fceaeef67d2041c2c05238487001ecc7e5ef1db40e",
+        "anim.js": "41d14b4c8b8c0cbe71d6970e2f51e40ca3f9fbcffbc162fd1d7e37823074d1ab",
+        "fx.js": "8ce8881682dc8e86a046fb1e444ffefc6655243a0dbe1486c8e9bc6830cf98bb",
+        "main.js": "ef5d3756a5dd5cec388ee91672946d8e1c65288ede5769732210c85e0983d20c"
+      }
+    },
+    "complete": true
+  }
 }

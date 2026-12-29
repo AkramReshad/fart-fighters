@@ -18,39 +18,39 @@
       "id": "walk_stop_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 271,
-      "height": 299,
+      "width": 332,
+      "height": 400,
       "pivot": {
-        "x": 109,
-        "y": 295
+        "x": 155.601,
+        "y": 396
       },
-      "visibleHeight": 291,
-      "scale": 1,
+      "visibleHeight": 295.568,
+      "scale": 0.754,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -78,
+        "anchorX": -80,
         "anchorY": 0,
-        "rearX": -78,
-        "leadX": 118.5
+        "rearX": -80,
+        "leadX": 85.88
       },
       "anchors": {
         "head": [
-          35.878,
-          234.445
+          25.193,
+          225.568
         ],
         "hip": [
-          5.522,
-          136.955
+          4.193,
+          144.828
         ],
         "butt": [
-          -15.949,
-          132.537
+          -24.807,
+          126.828
         ],
         "vent": [
-          -20.367,
-          132.537,
+          -24.807,
+          126.828,
           -1,
           0
         ]
@@ -61,39 +61,39 @@
       "id": "walk_stop_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 266,
-      "height": 294,
+      "width": 342,
+      "height": 390,
       "pivot": {
-        "x": 108.5,
-        "y": 290
+        "x": 154.487,
+        "y": 386
       },
-      "visibleHeight": 286,
-      "scale": 1,
+      "visibleHeight": 291.084,
+      "scale": 0.762,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -78.0,
+        "anchorX": -80,
         "anchorY": 0,
-        "rearX": -78.0,
-        "leadX": 113.0
+        "rearX": -80,
+        "leadX": 94.117
       },
       "anchors": {
         "head": [
-          33.577,
-          230.534
+          21.329,
+          221.084
         ],
         "hip": [
-          13.254,
-          132.537
+          0.329,
+          142.631
         ],
         "butt": [
-          -8.217,
-          128.119
+          -28.671,
+          124.631
         ],
         "vent": [
-          -12.635,
-          128.119,
+          -28.671,
+          124.631,
           -1,
           0
         ]
@@ -104,39 +104,39 @@
       "id": "walk_stop_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 267,
-      "height": 296,
+      "width": 339,
+      "height": 397,
       "pivot": {
-        "x": 144.5,
-        "y": 288
+        "x": 172.489,
+        "y": 393
       },
-      "visibleHeight": 288,
-      "scale": 1,
+      "visibleHeight": 299.141,
+      "scale": 0.769,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 80,
+        "anchorX": 79.6,
         "anchorY": 0,
-        "rearX": -113.5,
-        "leadX": 80
+        "rearX": -98.424,
+        "leadX": 79.6
       },
       "anchors": {
         "head": [
-          -2.942,
-          227.597
+          1.932,
+          229.141
         ],
         "hip": [
-          -13.254,
-          134.746
+          -19.068,
+          146.579
         ],
         "butt": [
-          -34.725,
-          130.328
+          -48.068,
+          128.579
         ],
         "vent": [
-          -39.143,
-          130.328,
+          -48.068,
+          128.579,
           -1,
           0
         ]
@@ -147,39 +147,39 @@
       "id": "walk_stop_04",
       "file": "004.png",
       "celNumber": 4,
-      "width": 292,
-      "height": 301,
+      "width": 429,
+      "height": 473,
       "pivot": {
-        "x": 167.5,
-        "y": 296
+        "x": 226.25,
+        "y": 469
       },
-      "visibleHeight": 293,
-      "scale": 1,
+      "visibleHeight": 294.345,
+      "scale": 0.633,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 80.0,
+        "anchorX": 79.6,
         "anchorY": 0,
-        "rearX": -136.5,
-        "leadX": 80.0
+        "rearX": -108.085,
+        "leadX": 79.6
       },
       "anchors": {
         "head": [
-          -12.002,
-          235.215
+          -7.684,
+          224.345
         ],
         "hip": [
-          -5.522,
-          139.164
+          -28.684,
+          144.229
         ],
         "butt": [
-          -26.993,
-          134.746
+          -57.684,
+          126.229
         ],
         "vent": [
-          -31.411,
-          134.746,
+          -57.684,
+          126.229,
           -1,
           0
         ]
@@ -190,39 +190,39 @@
       "id": "walk_stop_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 272,
-      "height": 304,
+      "width": 317,
+      "height": 397,
       "pivot": {
-        "x": 109.0,
-        "y": 300
+        "x": 149.263,
+        "y": 393
       },
-      "visibleHeight": 296,
-      "scale": 1,
+      "visibleHeight": 295.64,
+      "scale": 0.76,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -78.0,
+        "anchorX": -80,
         "anchorY": 0,
-        "rearX": -78.0,
-        "leadX": 118.0
+        "rearX": -80,
+        "leadX": 79.22
       },
       "anchors": {
         "head": [
-          36.184,
-          238.747
+          21.1,
+          225.64
         ],
         "hip": [
-          0,
-          141.373
+          0.1,
+          144.864
         ],
         "butt": [
-          -21.471,
-          136.955
+          -28.9,
+          126.864
         ],
         "vent": [
-          -25.889,
-          136.955,
+          -28.9,
+          126.864,
           -1,
           0
         ]

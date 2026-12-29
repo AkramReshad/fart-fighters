@@ -211,6 +211,48 @@ test('a jump punch on the release tick leaves the grenade clear of Kira’s boot
   assert.ok(next.y > shot.y && Math.hypot(next.x - shot.x, next.y - shot.y) < 20, 'jump after hitstop');
 });
 
+test('jump punch eases out of the tuck before the landing reach', () => {
+  const match = fight(1, 600), { fighter, actor, state } = match;
+  play(match, B.U);
+  for (let t = 0; t < 18; t++) play(match);
+  play(match, B.P);
+
+  const expected = new Map([
+    [11, ['airActive', 1, 0]], [28, ['airPunch', 6, 0]],
+    [29, ['airPunch', 6, 6]], [30, ['airPunch', 6, 12]],
+    [31, ['jump', 5, 0]], [32, ['jump', 5, 0]]
+  ]);
+  for (let t = 1; t <= 32; t++, play(match)) {
+    assert.equal(fighter.mv, 'jp');
+    assert.equal(fighter.t, t);
+    if (!expected.has(t)) continue;
+    const { clip, number, lift } = actor.pose;
+    assert.deepEqual([clip, number, lift], expected.get(t), 'jump punch tick ' + t);
+    const copy = sim.snapshot(state), peer = anim.makeActor(kira);
+    anim.advance(peer, copy.f[0], copy);
+    assert.deepEqual(peer.pose, actor.pose, 'rejoined jump punch tick ' + t);
+  }
+  assert.equal(fighter.y, sim.GY);
+  assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.lift], ['jump', 6, 0]);
+});
+
+test('a late jump punch keeps its tuck when it lands before the reach', () => {
+  const match = fight(1, 600), { fighter, actor } = match;
+  play(match, B.U);
+  for (let t = 0; t < 20; t++) play(match);
+  play(match, B.P);
+  for (let t = 1; t < 29; t++) play(match);
+
+  for (const tick of [29, 30]) {
+    assert.equal(fighter.t, tick);
+    assert.equal(fighter.mv, 'jp');
+    assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.lift], ['airPunch', 6, 0]);
+    play(match);
+  }
+  assert.equal(fighter.y, sim.GY);
+  assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.lift], ['jump', 6, 0]);
+});
+
 test('Rocket Jump carries the airborne pose into the first controllable air attack', () => {
   const match = fight(1, 600);
   const { fighter, actor } = match;

@@ -5,7 +5,7 @@
   "scale": 1.4,
   "density": 0.9,
   "pixelsPerUnit": 1,
-  "strideLength": 40,
+  "strideLength": 48,
   "atlasReady": [
     "webp",
     "astc",

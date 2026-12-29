@@ -18,39 +18,39 @@
       "id": "walk_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 221,
-      "height": 285,
+      "width": 280,
+      "height": 341,
       "pivot": {
-        "x": 113.5,
-        "y": 281
+        "x": 135.887,
+        "y": 337
       },
-      "visibleHeight": 277,
-      "scale": 1,
+      "visibleHeight": 279,
+      "scale": 0.8378378378378378,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -88.297,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 70.5
+        "rearX": -88.297,
+        "leadX": 79.689
       },
       "anchors": {
         "head": [
-          -10.593,
-          221.45
+          18,
+          235
         ],
         "hip": [
           0,
-          127.875
+          135.024
         ],
         "butt": [
-          -26.505,
-          124
+          -42,
+          123
         ],
         "vent": [
-          -30.38,
-          124,
+          -42,
+          123,
           -1,
           0
         ]
@@ -61,38 +61,39 @@
       "id": "walk_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 204,
-      "height": 279,
+      "width": 275,
+      "height": 341,
       "pivot": {
-        "x": 123.3,
-        "y": 275
+        "x": 135.887,
+        "y": 337
       },
-      "visibleHeight": 271,
-      "scale": 1,
+      "visibleHeight": 279,
+      "scale": 0.8378378378378378,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -100.8,
+        "anchorX": -87.878,
         "anchorY": 0,
-        "rearX": -100.8
+        "rearX": -87.878,
+        "leadX": 53.716
       },
       "anchors": {
         "head": [
-          -5.688,
-          216.229
+          35,
+          235
         ],
         "hip": [
-          -3.875,
-          124.969
+          0,
+          135.024
         ],
         "butt": [
-          -30.38,
-          121.094
+          -42,
+          123
         ],
         "vent": [
-          -34.255,
-          121.094,
+          -42,
+          123,
           -1,
           0
         ]
@@ -103,38 +104,39 @@
       "id": "walk_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 257,
-      "height": 280,
+      "width": 300,
+      "height": 340,
       "pivot": {
-        "x": 143.1,
-        "y": 276
+        "x": 135.887,
+        "y": 336
       },
-      "visibleHeight": 272,
-      "scale": 1,
+      "visibleHeight": 278.162,
+      "scale": 0.8378378378378377,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -111.6,
+        "anchorX": -87.459,
         "anchorY": 0,
-        "rearX": -111.6
+        "rearX": -87.459,
+        "leadX": 83.041
       },
       "anchors": {
         "head": [
-          -5.412,
-          218.577
+          40,
+          235
         ],
         "hip": [
-          -5.812,
-          125.938
+          0,
+          134.592
         ],
         "butt": [
-          -32.318,
-          122.063
+          -42,
+          123
         ],
         "vent": [
-          -36.192,
-          122.063,
+          -42,
+          123,
           -1,
           0
         ]
@@ -145,38 +147,39 @@
       "id": "walk_04",
       "file": "004.png",
       "celNumber": 4,
-      "width": 265,
-      "height": 292,
+      "width": 311,
+      "height": 340,
       "pivot": {
-        "x": 141.2,
-        "y": 288
+        "x": 135.964,
+        "y": 336
       },
-      "visibleHeight": 284,
-      "scale": 1,
+      "visibleHeight": 278,
+      "scale": 0.8373493975903614,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -115.2,
+        "anchorX": -87.892,
         "anchorY": 0,
-        "rearX": -115.2
+        "rearX": -87.892,
+        "leadX": 101.768
       },
       "anchors": {
         "head": [
-          9.221,
-          226.997
+          46,
+          235
         ],
         "hip": [
-          -3.875,
-          136.788
+          0,
+          134.544
         ],
         "butt": [
-          -30.38,
-          132.913
+          -42,
+          123
         ],
         "vent": [
-          -34.255,
-          132.913,
+          -42,
+          123,
           -1,
           0
         ]
@@ -187,39 +190,39 @@
       "id": "walk_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 263,
-      "height": 278,
+      "width": 375,
+      "height": 396,
       "pivot": {
-        "x": 108.5,
-        "y": 274
+        "x": 158.776,
+        "y": 392
       },
-      "visibleHeight": 270,
-      "scale": 1,
+      "visibleHeight": 278,
+      "scale": 0.7074742268041238,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 118,
+        "anchorX": 117.953,
         "anchorY": 0,
-        "rearX": -87.5,
-        "leadX": 118
+        "rearX": -87.922,
+        "leadX": 117.953
       },
       "anchors": {
         "head": [
-          26.218,
-          214.793
+          56,
+          235
         ],
         "hip": [
-          17.438,
-          122.063
+          0,
+          132.864
         ],
         "butt": [
-          -9.067,
-          118.188
+          -42,
+          123
         ],
         "vent": [
-          -12.942,
-          118.188,
+          -42,
+          123,
           -1,
           0
         ]
@@ -230,38 +233,39 @@
       "id": "walk_06",
       "file": "006.png",
       "celNumber": 6,
-      "width": 251,
-      "height": 279,
+      "width": 352,
+      "height": 391,
       "pivot": {
-        "x": 108.8,
-        "y": 275
+        "x": 160.841,
+        "y": 387
       },
-      "visibleHeight": 271,
-      "scale": 1,
+      "visibleHeight": 278,
+      "scale": 0.7140992167101827,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 107.2,
+        "anchorX": 97.945,
         "anchorY": 0,
-        "leadX": 107.2
+        "rearX": -88.078,
+        "leadX": 97.945
       },
       "anchors": {
         "head": [
-          18.963,
-          215.72
+          41,
+          233
         ],
         "hip": [
-          11.625,
-          123.031
+          0,
+          132.384
         ],
         "butt": [
-          -14.88,
-          119.156
+          -42,
+          123
         ],
         "vent": [
-          -18.755,
-          119.156,
+          -42,
+          123,
           -1,
           0
         ]
@@ -272,38 +276,39 @@
       "id": "walk_07",
       "file": "007.png",
       "celNumber": 7,
-      "width": 229,
-      "height": 293,
+      "width": 294,
+      "height": 341,
       "pivot": {
-        "x": 97.1,
-        "y": 289
+        "x": 135.887,
+        "y": 337
       },
-      "visibleHeight": 285,
-      "scale": 1,
+      "visibleHeight": 279,
+      "scale": 0.8378378378378378,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 96.4,
+        "anchorX": 91,
         "anchorY": 0,
-        "leadX": 96.4
+        "rearX": -90.392,
+        "leadX": 91
       },
       "anchors": {
         "head": [
-          13.189,
-          227.685
+          27,
+          236
         ],
         "hip": [
-          5.813,
-          135.237
+          0,
+          135.024
         ],
         "butt": [
-          -20.692,
-          131.362
+          -42,
+          123
         ],
         "vent": [
-          -24.567,
-          131.362,
+          -42,
+          123,
           -1,
           0
         ]
@@ -314,39 +319,39 @@
       "id": "walk_08",
       "file": "008.png",
       "celNumber": 8,
-      "width": 230,
-      "height": 286,
+      "width": 281,
+      "height": 344,
       "pivot": {
-        "x": 100.2,
-        "y": 282
+        "x": 135.887,
+        "y": 340
       },
-      "visibleHeight": 278,
-      "scale": 1,
+      "visibleHeight": 281.514,
+      "scale": 0.8378378378378377,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 92.8,
+        "anchorX": 80.527,
         "anchorY": 0,
-        "rearX": -78.2,
-        "leadX": 92.8
+        "rearX": -86.622,
+        "leadX": 80.527
       },
       "anchors": {
         "head": [
-          18.579,
-          223.277
+          33,
+          234
         ],
         "hip": [
-          1.938,
-          128.844
+          0,
+          136.224
         ],
         "butt": [
-          -24.567,
-          124.969
+          -42,
+          123
         ],
         "vent": [
-          -28.442,
-          124.969,
+          -42,
+          123,
           -1,
           0
         ]

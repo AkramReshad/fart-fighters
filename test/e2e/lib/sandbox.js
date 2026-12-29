@@ -114,7 +114,8 @@ function cloneRepoSandbox(t, opts = {}) {
 
   if (includeTest && fs.existsSync(path.join(REPO_ROOT, 'test'))) {
     fs.mkdirSync(path.join(dir, 'test'), { recursive: true });
-    for (const f of ['animation.html', 'fighter-render.html', 'motion-check.js', 'footwork-check.js', 'strike-check.js', 'voices.js']) {
+    for (const f of ['animation.html', 'fighter-render.html', 'motion-check.js', 'footwork-check.js',
+      'strike-check.js', 'guard-continuity.js', 'model-continuity.js', 'voices.js']) {
       const p = path.join(REPO_ROOT, 'test', f);
       if (fs.existsSync(p)) fs.copyFileSync(p, path.join(dir, 'test', f));
     }

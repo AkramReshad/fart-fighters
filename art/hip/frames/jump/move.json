@@ -18,59 +18,58 @@
       "id": "jump_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 242,
-      "height": 266,
+      "width": 281,
+      "height": 322,
       "pivot": {
-        "x": 104,
-        "y": 262
+        "x": 144.606,
+        "y": 318
       },
-      "visibleHeight": 258,
-      "scale": 1,
+      "visibleHeight": 255.181,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -76.5,
+        "anchorX": -94.823,
         "anchorY": 0,
-        "rearX": -76.5,
-        "leadX": 90.5
+        "rearX": -94.823,
+        "leadX": 61.358
       },
       "anchors": {
         "head": [
-          26.771,
-          207.757
+          22.226,
+          221.717
         ],
         "hip": [
-          0,
-          104.896
+          16.168,
+          90.041
         ],
         "butt": [
-          -27.075,
-          100.938
+          -17.586,
+          85.706
         ],
         "vent": [
-          -31.033,
-          100.938,
+          -17.586,
+          85.706,
           -1,
           0
         ]
       },
-      "smear": false
+      "smear": false,
+      "scale": 0.853448
     },
     {
       "id": "jump_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 186,
-      "height": 295,
+      "width": 281,
+      "height": 375,
       "pivot": {
-        "x": 78.67,
-        "y": 291
+        "x": 145.368,
+        "y": 371
       },
-      "visibleHeight": 287,
-      "scale": 1,
+      "visibleHeight": 288.52,
       "dx": 0,
-      "lift": 8,
+      "lift": 2,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -78,40 +77,40 @@
       },
       "anchors": {
         "head": [
-          21.72,
-          230.176
+          22.502,
+          254.288
         ],
         "hip": [
-          0,
-          142.5
+          -13.881,
+          120.77
         ],
         "butt": [
-          -27.075,
-          138.542
+          -74.01,
+          116.77
         ],
         "vent": [
-          -31.033,
-          138.542,
+          -74.01,
+          116.77,
           -1,
           0
         ]
       },
-      "smear": false
+      "smear": false,
+      "scale": 0.887755
     },
     {
       "id": "jump_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 182,
-      "height": 282,
+      "width": 267,
+      "height": 323,
       "pivot": {
-        "x": 73.92,
-        "y": 278
+        "x": 126.059,
+        "y": 319
       },
-      "visibleHeight": 274,
-      "scale": 1,
+      "visibleHeight": 267.105,
       "dx": 0,
-      "lift": 18,
+      "lift": 20,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -119,40 +118,40 @@
       },
       "anchors": {
         "head": [
-          26.003,
-          219.45
+          4.51,
+          234.3
         ],
         "hip": [
-          0,
-          142.5
+          2.098,
+          123.295
         ],
         "butt": [
-          -27.075,
-          138.542
+          -55.167,
+          119.295
         ],
         "vent": [
-          -31.033,
-          138.542,
+          -55.167,
+          119.295,
           -1,
           0
         ]
       },
-      "smear": false
+      "smear": false,
+      "scale": 0.847953
     },
     {
       "id": "jump_04",
       "file": "004.png",
       "celNumber": 4,
-      "width": 208,
-      "height": 263,
+      "width": 226,
+      "height": 292,
       "pivot": {
-        "x": 86.47,
-        "y": 259
+        "x": 110.092,
+        "y": 288
       },
-      "visibleHeight": 255,
-      "scale": 1,
+      "visibleHeight": 261,
       "dx": 0,
-      "lift": 32,
+      "lift": 38,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -160,20 +159,20 @@
       },
       "anchors": {
         "head": [
-          30.101,
-          203.732
+          19.061,
+          225.622
         ],
         "hip": [
-          0,
-          148.438
+          -17.081,
+          116.1
         ],
         "butt": [
-          -27.075,
-          144.479
+          -84.634,
+          112.1
         ],
         "vent": [
-          -31.033,
-          144.479,
+          -84.634,
+          112.1,
           -1,
           0
         ]
@@ -184,14 +183,13 @@
       "id": "jump_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 221,
-      "height": 280,
+      "width": 254,
+      "height": 329,
       "pivot": {
-        "x": 99.45,
-        "y": 276
+        "x": 124.743,
+        "y": 325
       },
-      "visibleHeight": 272,
-      "scale": 1,
+      "visibleHeight": 272.5,
       "dx": 0,
       "lift": 16,
       "footPlant": {
@@ -201,20 +199,20 @@
       },
       "anchors": {
         "head": [
-          28.215,
-          217.298
+          7.756,
+          238.755
         ],
         "hip": [
-          0,
-          138.542
+          0.761,
+          127.318
         ],
         "butt": [
-          -27.075,
-          134.583
+          -70.241,
+          123.318
         ],
         "vent": [
-          -31.033,
-          134.583,
+          -70.241,
+          123.318,
           -1,
           0
         ]
@@ -225,16 +223,15 @@
       "id": "jump_06_fall",
       "file": "006.png",
       "celNumber": 6,
-      "width": 207,
-      "height": 289,
+      "width": 253,
+      "height": 323,
       "pivot": {
-        "x": 107.1,
-        "y": 285
+        "x": 125.121,
+        "y": 319
       },
-      "visibleHeight": 281,
-      "scale": 1,
+      "visibleHeight": 280.946,
       "dx": 0,
-      "lift": 4,
+      "lift": 0,
       "footPlant": {
         "planted": "none",
         "anchorX": null,
@@ -242,68 +239,69 @@
       },
       "anchors": {
         "head": [
-          11.227,
-          224.958
+          26.332,
+          246.486
         ],
         "hip": [
-          0,
-          132.604
+          -27.048,
+          127.524
         ],
         "butt": [
-          -27.075,
-          128.646
+          -76.811,
+          123.524
         ],
         "vent": [
-          -31.033,
-          128.646,
+          -76.811,
+          123.524,
           -1,
           0
         ]
       },
-      "smear": false
+      "smear": false,
+      "scale": 0.891892
     },
     {
       "id": "jump_07",
       "file": "007.png",
       "celNumber": 7,
-      "width": 246,
-      "height": 270,
+      "width": 306,
+      "height": 373,
       "pivot": {
-        "x": 110.8,
-        "y": 266
+        "x": 148.147,
+        "y": 369
       },
-      "visibleHeight": 262,
-      "scale": 1,
+      "visibleHeight": 272.437,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -82.8,
+        "anchorX": -89.485,
         "anchorY": 0,
-        "rearX": -82.8,
-        "leadX": 87.2
+        "rearX": -89.485,
+        "leadX": 79.411
       },
       "anchors": {
         "head": [
-          22.106,
-          210.883
+          20.279,
+          240.22
         ],
         "hip": [
-          0,
-          108.854
+          13.062,
+          106.924
         ],
         "butt": [
-          -27.075,
-          104.896
+          -74.918,
+          102.873
         ],
         "vent": [
-          -31.033,
-          104.896,
+          -74.918,
+          102.873,
           -1,
           0
         ]
       },
-      "smear": false
+      "smear": false,
+      "scale": 0.78739
     }
   ],
   "timeline": [
@@ -314,11 +312,7 @@
       "phase": "anticipation",
       "footPlantTick": false,
       "brakeTick": false,
-      "dust": false,
-      "squashStretch": {
-        "sx": 0.93,
-        "sy": 1.07
-      }
+      "dust": false
     },
     {
       "tick": 1,
@@ -328,11 +322,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": true,
-      "runtimeLift": 0,
-      "squashStretch": {
-        "sx": 0.93,
-        "sy": 1.07
-      }
+      "runtimeLift": 0
     },
     {
       "tick": 2,
@@ -381,11 +371,7 @@
       "phase": "recovery",
       "footPlantTick": true,
       "brakeTick": false,
-      "dust": true,
-      "squashStretch": {
-        "sx": 1.07,
-        "sy": 0.93
-      }
+      "dust": true
     }
   ],
   "boxes": {

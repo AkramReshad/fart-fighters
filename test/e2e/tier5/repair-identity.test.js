@@ -69,7 +69,8 @@ test('T5 repair preserves flipped facing and exact neighbors across pack and rep
 
 test('T5 repair and registration reject a shared PNG before changing either pose', (t) => {
   const { tmp, artDir, moveDir, moveJsonPath, readMove, opts } = copyGuardSource(t);
-  const raw = path.join(moveDir, '003.png');
+  const move = readMove();
+  const raw = path.join(moveDir, move.poses.find(pose => pose.id === 'guard_05').file);
   const candidate = registerFrame({ ...opts, input: raw, dryRun: true });
   const sharedName = 'shared_guard.png';
   const targetPng = path.join(moveDir, sharedName);
@@ -79,7 +80,6 @@ test('T5 repair and registration reject a shared PNG before changing either pose
   pixels[firstInk - 3] ^= 1;
   fs.writeFileSync(targetPng, encodePng(w, h, pixels));
 
-  const move = readMove();
   const targetIndex = move.poses.findIndex(pose => pose.id === opts.pose);
   const aliasIndex = move.poses.findIndex(pose => pose.id === 'guard_04');
   const alias = move.poses[aliasIndex];
@@ -106,12 +106,12 @@ test('T5 repair and registration reject a shared PNG before changing either pose
 test('T5 generation and registration preserve an existing index-derived cel slot', (t) => {
   const { tmp, artDir, moveDir, moveJsonPath, readMove, opts } = copyGuardSource(t);
   const move = readMove();
-  const target = move.poses[1];
-  const other = move.poses[3];
-  other.celNumber = 2;
+  const target = move.poses.find(pose => pose.id === opts.pose);
+  const other = move.poses.find(pose => pose.celNumber === 4);
   delete target.celNumber;
-  move.poses[1] = other;
-  move.poses[3] = target;
+  move.poses = move.poses.filter(pose => pose !== target && pose !== other);
+  move.poses.splice(1, 0, { ...other, celNumber: 2 });
+  move.poses.splice(3, 0, target);
   fs.writeFileSync(moveJsonPath, JSON.stringify(move));
   validateFighterDir(artDir, { allowPartial: true, expectedId: 'wiz' });
 
@@ -121,7 +121,7 @@ test('T5 generation and registration preserve an existing index-derived cel slot
   assert.equal(manifest.jobs[0].celNumber, 4);
   assert.equal(manifest.jobs[0].registeredOutputPath, path.join(moveDir, target.file));
 
-  registerFrame({ ...opts, input: path.join(moveDir, '003.png') });
+  registerFrame({ ...opts, input: path.join(moveDir, other.file) });
   const updated = readMove();
   assert.deepEqual(updated.poses.map(pose => pose.id), move.poses.map(pose => pose.id));
   assert.equal(Object.hasOwn(updated.poses[3], 'celNumber'), false);

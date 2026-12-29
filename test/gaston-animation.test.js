@@ -3,6 +3,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { readSheet } = require('../tools/webp-sheet.js');
 
 const context = vm.createContext({});
 context.window = context;
@@ -48,6 +49,166 @@ function effects({ actor, f }) {
   actor.art.foreground(ctx, { ...actor, art }, f);
   return calls;
 }
+
+function floorSpans(image, { actor, f, state }, backLimit = -Infinity) {
+  const pose = actor.pose, drawing = actor.art.drawing(pose);
+  const { rect: [left, top, width, height, pivotX, pivotY], density, number } = drawing;
+  const { sx, sy } = anim.effects(actor, f, state.frame, false);
+  const rootX = Math.round(f.x + f.f * pose.dx), rootY = Math.round(f.y - pose.lift);
+  const feet = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  for (let row = 0; row < height; row++) {
+    const y = rootY + ((row + .5) / density - pivotY) * sy;
+    if (y < sim.GY - 7 || y > sim.GY + 1) continue;
+    for (let col = 0; col < width; col++) {
+      if (!image.visible(left + col, top + row)) continue;
+      const offset = ((col + .5) / density - pivotX) * sx * Math.sign(number);
+      const x = rootX + f.f * offset;
+      const fromRoot = (x - f.x) * f.f;
+      if (fromRoot < backLimit) continue;
+      const foot = feet[fromRoot < 0 ? 0 : 1];
+      foot[0] = Math.min(foot[0], x);
+      foot[1] = Math.max(foot[1], x);
+    }
+  }
+  return feet;
+}
+
+function trailingGlove(image, { actor, f }) {
+  const { rect: [left, top, width, height, pivotX, pivotY], density } = actor.art.drawing(actor.pose);
+  const { dx, lift } = actor.pose;
+  const rootX = Math.round(f.x + f.f * dx), rootY = Math.round(f.y - lift);
+  let bottom = -1;
+  const ink = [];
+  for (let row = height - 1; row >= 0; row--) {
+    if (bottom >= 0 && row < bottom - 2) break;
+    for (let col = 0; col < width; col++) {
+      const x = rootX + f.f * ((col + .5) / density - pivotX);
+      if ((x - f.x) * f.f >= -65 || !image.visible(left + col, top + row)) continue;
+      const index = ((top + row) * image.w + left + col) * 4;
+      const [r, g, b] = image.pixels.subarray(index, index + 3);
+      if (r >= 145 && g >= 135 && b >= 110 && r - b <= 78) {
+        if (bottom < 0) bottom = row;
+        ink.push(x);
+      }
+    }
+  }
+  assert.ok(ink.length, 'missing the painted trailing glove');
+  return { y: rootY + (bottom + .5) / density - pivotY, span: [Math.min(...ink), Math.max(...ink)] };
+}
+
+function assertSameSupport(previous, next, label) {
+  const shift = Math.abs((previous[0] + previous[1] - next[0] - next[1]) / 2);
+  const overlap = Math.min(previous[1], next[1]) - Math.max(previous[0], next[0]);
+  assert.ok(shift <= 3 && overlap >= 12, `${label} shifted the contact patch by ${shift}`);
+}
+
+test('Gaston loads his jump over the painted guard boots before lifting off', () => {
+  const image = readSheet(join(__dirname, '../src/gas.webp'), 160);
+  for (const face of [1, -1]) {
+    const fight = duel(430, face), { state, actor, f } = fight;
+    function paintedTop() {
+      const { rect } = actor.art.drawing(actor.pose);
+      const { sy } = anim.effects(actor, f, state.frame, false);
+      return Math.round(f.y - actor.pose.lift) - rect[5] * sy;
+    }
+    fight.step();
+    const guard = floorSpans(image, fight);
+    const guardTop = paintedTop();
+    sim.step(state, B.U, 0);
+    anim.advance(actor, f, state);
+    assert.equal(f.y, sim.GY);
+    assert.equal(f.t, 1);
+    assert.equal(actor.art.drawing(actor.pose).poseId, 'jump_01');
+    assert.equal(actor.head.x, f.x + face * 9);
+    const load = floorSpans(image, fight);
+    const loadTop = paintedTop();
+    assert.ok(Math.abs(loadTop - guardTop) <= 16, 'the grounded load snapped the upper body');
+    for (let foot = 0; foot < 2; foot++) {
+      const overlap = Math.min(guard[foot][1], load[foot][1]) - Math.max(guard[foot][0], load[foot][0]);
+      assert.ok(overlap >= 10, `facing ${face}, foot ${foot} lost its guard patch on takeoff`);
+    }
+    const restored = sim.snapshot(state), peer = anim.makeActor(gaston);
+    anim.advance(peer, restored.f[0], restored);
+    assert.deepEqual(peer.pose, actor.pose);
+    sim.step(state, 0, 0);
+    anim.advance(actor, f, state);
+    assert.ok(f.y < sim.GY);
+    assert.equal(actor.art.drawing(actor.pose).poseId, 'jump_02');
+    assert.ok(paintedTop() <= loadTop, 'the upper body dropped at liftoff');
+  }
+});
+
+test('Gaston loads his sweep over the rear boot before transferring to the palm', () => {
+  const image = readSheet(join(__dirname, '../src/gas.webp'), 160);
+  for (const face of [1, -1]) {
+    const fight = duel(148, face), { state, actor, f, step } = fight;
+    step();
+    step(B.D | B.K);
+    step();
+    assert.equal(f.mv, 'sweep');
+    assert.equal(f.t, 1);
+    const [load] = floorSpans(image, fight, -70);
+    let reaching;
+    for (let tick = 2; tick <= 4; tick++) {
+      step();
+      assert.equal(f.t, tick);
+      assertSameSupport(load, floorSpans(image, fight, -70)[0], `facing ${face}, sweep load tick ${tick}`);
+      if (tick === 3) reaching = trailingGlove(image, fight);
+    }
+    const snapshot = sim.snapshot(state), peer = anim.makeActor(gaston);
+    anim.advance(peer, snapshot.f[0], snapshot);
+    assert.deepEqual(peer.pose, actor.pose);
+    const plantedPalm = trailingGlove(image, fight);
+    step();
+    const bearingPalm = trailingGlove(image, fight);
+    assert.ok(reaching.y < sim.GY - 8 && plantedPalm.y >= sim.GY - 3 && bearingPalm.y >= sim.GY - 3,
+      'the trailing palm failed to plant before taking the rear boot’s weight');
+    assertSameSupport(plantedPalm.span, bearingPalm.span, `facing ${face}, sweep entry palm`);
+    while (f.t < 8) step();
+    assert.deepEqual([actor.pose.clip, actor.pose.number, actor.pose.dx], ['sweep', 4, 0]);
+    assert.ok(state.ev.some(event => event.k === 'hit'), `facing ${face}, low sweep lost first active contact`);
+  }
+});
+
+test('Gaston gathers his sweep into the low rise on the existing support', () => {
+  const image = readSheet(join(__dirname, '../src/gas.webp'), 160);
+  for (const face of [1, -1]) for (const holdLow of [false, true]) {
+    const fight = duel(430, face), { state, actor, f, step } = fight;
+    step(B.D | B.K);
+    while (f.mv === 'sweep' && f.t < 22) step();
+    assert.equal(f.t, 22);
+    const plantedPalm = trailingGlove(image, fight);
+    step();
+    assert.equal(f.t, 23);
+    const bracedPalm = trailingGlove(image, fight);
+    assert.ok(plantedPalm.y >= sim.GY - 3 && bracedPalm.y >= sim.GY - 3, 'the palm left before the rear boot replanted');
+    assertSameSupport(plantedPalm.span, bracedPalm.span, `facing ${face}, sweep withdrawal palm`);
+    const [replanted] = floorSpans(image, fight, -66);
+    for (let tick = 24; tick <= 27; tick++) {
+      step();
+      assert.equal(f.t, tick);
+      assertSameSupport(replanted, floorSpans(image, fight, -66)[0], `facing ${face}, sweep withdrawal tick ${tick}`);
+      if (tick === 24) assert.ok(trailingGlove(image, fight).y < sim.GY - 8, 'the hand stayed down after transferring weight');
+    }
+    while (f.mv === 'sweep' && f.t < 28) step();
+    assert.equal(f.t, 28);
+    let [rear] = floorSpans(image, fight), previousHead = actor.head.y;
+    for (let t = 29; t <= 31; t++) {
+      step(holdLow ? B.D : 0);
+      const [next] = floorSpans(image, fight);
+      const footShift = Math.abs((rear[0] + rear[1] - next[0] - next[1]) / 2);
+      assert.ok(footShift <= 8, `facing ${face}, hold ${holdLow}, tick ${t}: rear boot moved ${footShift}`);
+      assert.ok(Math.abs(actor.head.y - previousHead) <= 36, 'recovery skipped its gather at tick ' + t);
+      rear = next;
+      previousHead = actor.head.y;
+    }
+    assert.equal(f.st, 'idle');
+    assert.equal(f.t, 0);
+    const snap = sim.snapshot(state), peer = anim.makeActor(gaston);
+    anim.advance(peer, snap.f[0], snap, anim.footworkHint(actor));
+    assert.deepEqual(peer.pose, actor.pose);
+  }
+});
 
 test('a held direction starts a fresh step after rising, landing or changing sides', () => {
   for (const [action, gap] of [['rise', 420], ['land', 610], ['cross', 190]]) {
@@ -200,6 +361,7 @@ test('the somersault turns upside down and stops emitting on the landing tick', 
     let inverted = false, landed = false;
     for (let t = 0; t < 44; t++) {
       step();
+      if (f.mv === 'gas_ss' && f.t === 1) assert.equal(actor.head.x - f.x, face * 50);
       if (sim.airborne(f)) {
         const [blade] = effects(match);
         assert.equal(blade.x, actor.butt.x);

@@ -18,39 +18,39 @@
       "id": "jab_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 232,
-      "height": 287,
+      "width": 321,
+      "height": 397,
       "pivot": {
-        "x": 114.5,
-        "y": 283
+        "x": 156.672,
+        "y": 393
       },
       "visibleHeight": 279,
-      "scale": 1,
+      "scale": 0.7172236503856041,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -87.983,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 79
+        "rearX": -87.983,
+        "leadX": 81.281
       },
       "anchors": {
         "head": [
-          -6.478,
-          223.341
+          11,
+          238
         ],
         "hip": [
           0,
-          129.813
+          135.024
         ],
         "butt": [
-          -26.505,
-          125.938
+          -42,
+          123
         ],
         "vent": [
-          -30.38,
-          125.938,
+          -42,
+          123,
           -1,
           0
         ]
@@ -61,39 +61,39 @@
       "id": "jab_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 241,
-      "height": 283,
+      "width": 299,
+      "height": 341,
       "pivot": {
-        "x": 112,
-        "y": 279
+        "x": 143.747,
+        "y": 337
       },
-      "visibleHeight": 275,
-      "scale": 1,
+      "visibleHeight": 264.5,
+      "scale": 0.7942942942942943,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -89.157,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 86
+        "rearX": -89.157,
+        "leadX": 83.602
       },
       "anchors": {
         "head": [
-          10.102,
-          219.645
+          23,
+          221
         ],
         "hip": [
-          -3.875,
-          125.938
+          0,
+          128.064
         ],
         "butt": [
-          -30.38,
-          122.063
+          -42,
+          123
         ],
         "vent": [
-          -34.255,
-          122.063,
+          -42,
+          123,
           -1,
           0
         ]
@@ -104,39 +104,39 @@
       "id": "jab_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 244,
-      "height": 280,
+      "width": 299,
+      "height": 340,
       "pivot": {
-        "x": 113.5,
-        "y": 276
+        "x": 143.49,
+        "y": 336
       },
-      "visibleHeight": 272,
-      "scale": 1,
+      "visibleHeight": 263,
+      "scale": 0.7921686746987951,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -88.715,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 80.5
+        "rearX": -88.715,
+        "leadX": 83.581
       },
       "anchors": {
         "head": [
-          13.836,
-          217.744
+          26,
+          221
         ],
         "hip": [
-          7.75,
-          124
+          0,
+          127.344
         ],
         "butt": [
-          -18.755,
-          120.125
+          -42,
+          123
         ],
         "vent": [
-          -22.63,
-          120.125,
+          -42,
+          123,
           -1,
           0
         ]
@@ -147,39 +147,39 @@
       "id": "jab_04_smear",
       "file": "004_smear.png",
       "celNumber": 4,
-      "width": 263,
-      "height": 280,
+      "width": 331,
+      "height": 340,
       "pivot": {
-        "x": 113.5,
-        "y": 276
+        "x": 146.194,
+        "y": 336
       },
-      "visibleHeight": 272,
-      "scale": 1,
+      "visibleHeight": 258,
+      "scale": 0.7771084337349398,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -89.13,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 80
+        "rearX": -89.13,
+        "leadX": 83.777
       },
       "anchors": {
         "head": [
-          27.208,
-          216.22
+          30,
+          214
         ],
         "hip": [
-          13.563,
-          124
+          0,
+          124.944
         ],
         "butt": [
-          -12.942,
-          120.125
+          -42,
+          123
         ],
         "vent": [
-          -16.817,
-          120.125,
+          -42,
+          123,
           -1,
           0
         ]
@@ -190,39 +190,39 @@
       "id": "jab_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 280,
-      "height": 280,
+      "width": 331,
+      "height": 340,
       "pivot": {
-        "x": 112.5,
-        "y": 276
+        "x": 146.194,
+        "y": 336
       },
-      "visibleHeight": 272,
-      "scale": 1,
+      "visibleHeight": 258,
+      "scale": 0.7771084337349398,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -89.13,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 78
+        "rearX": -89.13,
+        "leadX": 83.777
       },
       "anchors": {
         "head": [
-          33.163,
-          215.864
+          30,
+          214
         ],
         "hip": [
-          13.563,
-          124
+          0,
+          124.944
         ],
         "butt": [
-          -12.942,
-          120.125
+          -42,
+          123
         ],
         "vent": [
-          -16.817,
-          120.125,
+          -42,
+          123,
           -1,
           0
         ]
@@ -233,39 +233,39 @@
       "id": "jab_06",
       "file": "006.png",
       "celNumber": 6,
-      "width": 266,
-      "height": 283,
+      "width": 299,
+      "height": 340,
       "pivot": {
-        "x": 113,
-        "y": 279
+        "x": 143.49,
+        "y": 336
       },
-      "visibleHeight": 275,
-      "scale": 1,
+      "visibleHeight": 263,
+      "scale": 0.7921686746987951,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -88.715,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 77
+        "rearX": -88.715,
+        "leadX": 83.581
       },
       "anchors": {
         "head": [
-          25.511,
-          218.575
+          26,
+          221
         ],
         "hip": [
-          7.75,
-          125.938
+          0,
+          127.344
         ],
         "butt": [
-          -18.755,
-          122.063
+          -42,
+          123
         ],
         "vent": [
-          -22.63,
-          122.063,
+          -42,
+          123,
           -1,
           0
         ]
@@ -276,39 +276,39 @@
       "id": "jab_07",
       "file": "007.png",
       "celNumber": 7,
-      "width": 270,
-      "height": 285,
+      "width": 298,
+      "height": 340,
       "pivot": {
-        "x": 115,
-        "y": 281
+        "x": 143.591,
+        "y": 336
       },
-      "visibleHeight": 277,
-      "scale": 1,
+      "visibleHeight": 264,
+      "scale": 0.7951807228915663,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -89.133,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 80
+        "rearX": -89.133,
+        "leadX": 83.422
       },
       "anchors": {
         "head": [
-          -8.269,
-          221.888
+          18,
+          219
         ],
         "hip": [
-          3.875,
-          127.875
+          0,
+          127.824
         ],
         "butt": [
-          -22.63,
-          124
+          -42,
+          123
         ],
         "vent": [
-          -26.505,
-          124,
+          -42,
+          123,
           -1,
           0
         ]
@@ -319,39 +319,39 @@
       "id": "jab_08",
       "file": "008.png",
       "celNumber": 8,
-      "width": 231,
-      "height": 286,
+      "width": 287,
+      "height": 341,
       "pivot": {
-        "x": 112.5,
-        "y": 282
+        "x": 137.563,
+        "y": 337
       },
-      "visibleHeight": 278,
-      "scale": 1,
+      "visibleHeight": 275.5,
+      "scale": 0.8273273273273273,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -90,
+        "anchorX": -88.162,
         "anchorY": 0,
-        "rearX": -90,
-        "leadX": 80.5
+        "rearX": -88.162,
+        "leadX": 82.267
       },
       "anchors": {
         "head": [
-          -4.987,
-          223.44
+          17,
+          235
         ],
         "hip": [
-          1.938,
-          128.844
+          0,
+          133.344
         ],
         "butt": [
-          -24.567,
-          124.969
+          -42,
+          123
         ],
         "vent": [
-          -28.442,
-          124.969,
+          -42,
+          123,
           -1,
           0
         ]

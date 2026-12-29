@@ -20,26 +20,26 @@
         "clip": "leap",
         "number": 1
       },
-      "width": 280,
-      "height": 408,
+      "width": 308,
+      "height": 480,
       "pivot": {
-        "x": 161.43,
-        "y": 404
+        "x": 160.248,
+        "y": 476
       },
-      "visibleHeight": 249,
+      "visibleHeight": 290,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "both",
-        "anchorX": -34.505,
+        "anchorX": -64.665,
         "anchorY": 0,
-        "rearX": -34.505,
-        "leadX": 35.838
+        "rearX": -64.665,
+        "leadX": 60.674
       },
       "anchors": {
         "head": [
-          50,
-          222.1
+          9,
+          263.1
         ],
         "hip": [
           0,

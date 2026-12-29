@@ -5,6 +5,21 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const SHARED_MOTION = ['sim.js', 'cels.js', 'emissions.js', 'stance.js', 'anim.js', 'fx.js', 'main.js'];
+
+function scriptDigest(code) {
+  return createHash('sha256').update(code.replace(/\r\n?/g, '\n')).digest('hex');
+}
+
+function renderScriptBlock(file, code, roster) {
+  const shared = SHARED_MOTION.includes(file);
+  const fighter = roster.includes(file.replace(/(?:-meta)?\.js$/, ''));
+  const evidence = shared || fighter
+    ? ` data-ff-motion="${file}" data-ff-sha256="${scriptDigest(code)}"${shared ? ' data-ff-shared' : ''}`
+    : '';
+  return `<script${evidence}>\n${code.replace(/<\/script/gi, '<\\/script')}\n</script>\n`;
+}
+
 function generation(image, source) {
   return createHash('sha256').update(image).update(source.replace(/\r\n/g, '\n')).digest('hex');
 }
@@ -169,4 +184,4 @@ function publishHosted(dir, ids, render) {
   }
 }
 
-module.exports = { generation, publish, embed, publishHosted, verifyLineupCoverage };
+module.exports = { generation, publish, embed, publishHosted, verifyLineupCoverage, SHARED_MOTION, scriptDigest, renderScriptBlock };

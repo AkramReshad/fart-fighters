@@ -12,14 +12,22 @@ const { spawn, spawnSync } = require('node:child_process');
 const vm = require('node:vm');
 const { withFighterSourceRead } = require('../fighter-registration.js');
 const { listWriteContenders } = require('../write-contenders.js');
+const { renderScriptBlock } = require('../fighter-atlas.js');
+const { REVIEW_MEDIA, digest, validCapturedMotion } = require('./motion-inputs.js');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const DEFAULT_MOVES = ['walk_fwd', 'walk_back', 'walk_stop', 'jab', 'kick', 'specials'];
+const DEFAULT_MOVES = [
+  'guard', 'walk_fwd', 'walk_back', 'walk_stop', 'jump', 'jab', 'jab2', 'kick', 'cp', 'sweep', 'jp', 'jk', 'specials'
+];
 const ALLOWED_MOVES = new Set([
   'walk_fwd', 'walk_back', 'walk_stop', 'jab', 'kick', 'specials',
   'guard', 'idle', 'jump',
   'walk', 'retreat', 'jab2', 'cp', 'sweep', 'jp', 'jk', 'sn', 'ss', 'sd', 'sb', 'sx'
 ]);
+const SOLE_MASK_FORMAT = 'alpha160-640x10-msb-v1';
+const SOLE_MASK_MOVES = new Set(['walk_fwd', 'walk_back', 'jump', 'jp', 'jk', 'cp', 'sweep']);
+const SOLE_MASK_BYTES = 640 * 10 / 8;
+const SOLE_MASK_BASE64_LENGTH = Math.ceil(SOLE_MASK_BYTES / 3) * 4;
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -77,7 +85,7 @@ function resolveCoveredMoves(rootDir, fighter) {
 }
 
 function readCoveredMoves(artDir) {
-  const fallback = ['walk_fwd', 'walk_back', 'walk_stop', 'jab', 'kick', 'guard', 'jump', 'specials'];
+  const fallback = [...DEFAULT_MOVES];
   const fighterJsonPath = path.join(artDir, 'fighter.json');
   if (!fs.existsSync(fighterJsonPath)) return fallback;
   try {
@@ -214,7 +222,6 @@ function buildStandaloneHtmlInMemory(rootDir) {
     ...roster.flatMap(id => [id + '-frames.js', id + '-meta.js', id + '.js']),
     'anim.js', 'font.js', 'fx.js', 'stages.js', 'audio.js', 'net.js', 'touch.js', 'main.js'
   ];
-  const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
   let scripts = '<script>window.FF = window.FF || {}; FF.BUILD = "standalone";</script>\n';
   for (const f of order) {
     let code = null;
@@ -227,7 +234,7 @@ function buildStandaloneHtmlInMemory(rootDir) {
     }
     if (code === null) code = readSrc(f);
     if (code === null) continue;
-    scripts += '<script>\n' + esc(code) + '\n</script>\n';
+    scripts += renderScriptBlock(f, code, roster);
   }
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n</head>\n<body>\n' + page + scripts + '</body>\n</html>\n';
 }
@@ -376,10 +383,13 @@ function startMp41xEncoder(outMp4, opts = {}) {
   const ffmpegBin = opts.ffmpegBin || 'ffmpeg';
   const tmpMp4 = makeTempMp4Path(outMp4);
   const args = opts.args || [
+    '-filter_threads', '1',
+    '-filter_complex_threads', '1',
     '-y',
     '-f', 'image2pipe',
     '-vcodec', 'png',
     '-framerate', '60',
+    '-threads', '1',
     '-i', 'pipe:0',
     '-an',
     '-vf', 'crop=1280:720:0:0',
@@ -387,6 +397,7 @@ function startMp41xEncoder(outMp4, opts = {}) {
     '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart',
     '-f', 'mp4',
+    '-threads', '1',
     tmpMp4
   ];
   const proc = spawn(ffmpegBin, args, { stdio: ['pipe', 'ignore', 'pipe'] });
@@ -534,7 +545,62 @@ async function remuxMp4025x(mp41x, mp4025x, signal) {
   }
 }
 
-function buildMoveSidecar(fighter, move, ref, { frames, actorMatte }, onionTicks) {
+function validHeadCenter(center) {
+  if (!Array.isArray(center) || center.length !== 2) return false;
+  const [x, y] = center;
+  return Number.isFinite(x) && x >= 0 && x < 640 && Number.isFinite(y) && y >= 0 && y < 720;
+}
+
+function validateSoleMasks(captured, airborneTake) {
+  const { fighter, slot, soleMaskFormat, frames } = captured;
+  if (soleMaskFormat === undefined) return;
+  if (soleMaskFormat !== SOLE_MASK_FORMAT || !SOLE_MASK_MOVES.has(slot) || !Array.isArray(frames) || !frames.length) {
+    throw Error(`Invalid sole mask contract for ${fighter} ${slot}`);
+  }
+  for (const frame of frames) {
+    const location = `${fighter} ${slot} tick ${frame.tick}`;
+    const hasBodyTransform = frame.bodyScaleX !== undefined || frame.bodyPivotX !== undefined;
+    if (airborneTake && hasBodyTransform && (!Number.isFinite(frame.bodyScaleX) || frame.bodyScaleX <= 0
+        || !Number.isFinite(frame.bodyPivotX))) {
+      throw Error(`Invalid horizontal body transform for ${location}`);
+    }
+    if (typeof frame.grounded !== 'boolean') throw Error(`Missing grounded state for ${location}`);
+    if (!frame.grounded && frame.soleMask === undefined) continue;
+    const encoded = frame.soleMask;
+    const bytes = typeof encoded === 'string' && encoded.length === SOLE_MASK_BASE64_LENGTH
+      ? Buffer.from(encoded, 'base64') : null;
+    if (bytes?.length !== SOLE_MASK_BYTES || bytes.toString('base64') !== encoded) {
+      throw Error(`Invalid sole mask for ${location}. Expected ${SOLE_MASK_BYTES} bytes in canonical base64.`);
+    }
+    if (frame.grounded && airborneTake && !hasBodyTransform && bytes.some(value => value !== 0)) {
+      throw Error(`Missing horizontal body transform for grounded soles at ${location}`);
+    }
+  }
+}
+
+function buildMoveSidecar(fighter, move, ref, captured, onionTicks, reviewMedia) {
+  const { frames, actorMatte, atlasGeneration, captureMode, facing, wall, modelContinuity, motionInputs, soleMaskFormat } = captured;
+  if (captured.fighter !== fighter || captured.ref !== ref || captured.slot !== move) {
+    throw Error(`Rendered capture scope does not match ${fighter} ${move} against ${ref}`);
+  }
+  if (!/^[a-f0-9]{64}$/.test(atlasGeneration) || !['built', 'draft'].includes(captureMode) ||
+      !['left', 'right'].includes(facing) || ![null, 'self', 'rival'].includes(wall)) {
+    throw Error(`Missing runtime capture provenance for ${fighter} ${move}`);
+  }
+  if (!validCapturedMotion(motionInputs, fighter, ref) || motionInputs.candidate.atlasGeneration !== atlasGeneration) {
+    throw Error(`Missing loaded motion inputs for ${fighter} ${move} against ${ref}`);
+  }
+  if (move === 'guard' && (modelContinuity?.schemaVersion !== 1 || modelContinuity.fighter !== fighter ||
+      !Number.isInteger(modelContinuity.checks) || modelContinuity.checks < 1 ||
+      !modelContinuity.metrics || !Array.isArray(modelContinuity.failures))) {
+    throw Error(`Invalid rendered model continuity report for ${fighter} ${move}`);
+  }
+  const airborneTake = ['jump', 'jp', 'jk'].includes(move);
+  validateSoleMasks(captured, airborneTake);
+  if (airborneTake && frames.some(frame => !Number.isFinite(frame.renderRootY) ||
+      !Number.isFinite(frame.renderScaleY) || frame.renderScaleY <= 0)) {
+    throw Error(`Missing rendered vertical transform for ${fighter} ${move}`);
+  }
   if (actorMatte && (move !== 'specials' || actorMatte.encoding !== 'zlib-bitmask-v1'
       || actorMatte.width !== 1280 || actorMatte.height !== 720
       || frames.some(frame => typeof frame.actorMatte !== 'string' || !frame.actorMatte || frame.actorMatte.length > 154000))) {
@@ -545,16 +611,46 @@ function buildMoveSidecar(fighter, move, ref, { frames, actorMatte }, onionTicks
     fighter,
     move,
     ref,
+    atlasGeneration,
+    captureMode,
+    motionInputs,
+    reviewMedia,
+    facing,
+    wall,
     onionTicks,
+    ...(modelContinuity && { modelContinuity }),
+    ...(move === 'specials' && {
+      specialMoves: captured.specialMoves,
+      referenceSpecialMoves: captured.referenceSpecialMoves
+    }),
     ...(actorMatte && { actorMatte }),
+    ...(soleMaskFormat && { soleMaskFormat }),
     ticks: (frames || []).map(f => ({
       tick: f.tick,
       moveTick: Number.isInteger(f.moveTick) ? f.moveTick : (Number.isInteger(f.frame) ? f.frame : f.tick),
       cel: stripPoseKey(f),
       poseId: f.poseId || null,
       poseMove: f.poseMove || null,
+      rootY: f.rootY,
+      grounded: f.grounded,
+      activeMove: f.activeMove,
+      actionTick: f.actionTick,
+      strikeActive: f.strikeActive,
+      ...(validHeadCenter(f.headCenter) && { headCenter: f.headCenter }),
+      ...(soleMaskFormat && f.grounded && { soleMask: f.soleMask }),
+      ...(soleMaskFormat && airborneTake && f.bodyScaleX !== undefined
+        && { bodyScaleX: f.bodyScaleX, bodyPivotX: f.bodyPivotX }),
+      ...(airborneTake && { renderRootY: f.renderRootY, renderScaleY: f.renderScaleY }),
       ...(f.panels && { panels: f.panels }),
-      ...(actorMatte && { segment: f.move, actorMatte: f.actorMatte })
+      ...(move === 'specials' && {
+        segment: f.move,
+        state: f.state,
+        referenceActiveMove: f.referenceActiveMove,
+        referenceActionTick: f.referenceActionTick,
+        referenceState: f.referenceState,
+        referenceGrounded: f.referenceGrounded
+      }),
+      ...(actorMatte && { actorMatte: f.actorMatte })
     }))
   };
 }
@@ -714,13 +810,17 @@ function withCapturePublication(outDir, publish) {
   }
 }
 
-function publishMoveEvidence(outDir, stagedDir, files, sidecar) {
+function publishMoveEvidence(outDir, stagedDir, files, sidecar, requireFullCoverage) {
   const { fighter, move, ref } = sidecar;
   withCapturePublication(outDir, backupDir => {
     const previousMeta = assertCaptureScope(outDir, { fighter, ref });
     const nextDir = path.join(backupDir, 'next');
     fs.renameSync(stagedDir, nextDir);
-    const metadata = { schemaVersion: 1, fighter, ref, moves: { ...previousMeta?.moves, [move]: sidecar } };
+    const metadata = {
+      schemaVersion: 1, fighter, ref,
+      ...((requireFullCoverage || previousMeta?.requireFullCoverage === true) && { requireFullCoverage: true }),
+      moves: { ...previousMeta?.moves, [move]: sidecar }
+    };
     fs.writeFileSync(path.join(nextDir, CAPTURE_META), JSON.stringify(metadata, null, 2) + '\n');
 
     const onionPattern = new RegExp(`^${fighter}_${move}_onion_t\\d+\\.png$`);
@@ -864,6 +964,7 @@ async function runCapture(options = {}) {
   }
   const moves = options.moves || DEFAULT_MOVES;
   validateMoves(moves);
+  const requireFullCoverage = DEFAULT_MOVES.every(move => moves.includes(move));
   const outDir = path.resolve(options.outDir || path.join(rootDir, 'artifacts', 'qc', fighter));
   fs.mkdirSync(outDir, { recursive: true });
   discardAbandonedEncodings(outDir);
@@ -999,13 +1100,16 @@ async function runCapture(options = {}) {
         const stripFile = `${prefix}_strip.png`;
         fs.writeFileSync(path.join(stagedDir, stripFile), Buffer.from(stripB64, 'base64'));
 
-        const sidecar = buildMoveSidecar(fighter, move, ref, finalMeta, onionTicks);
+        const reviewMedia = Object.fromEntries(Object.entries(REVIEW_MEDIA).map(([key, suffix]) => (
+          [key, digest(fs.readFileSync(path.join(stagedDir, prefix + suffix)))]
+        )));
+        const sidecar = buildMoveSidecar(fighter, move, ref, finalMeta, onionTicks, reviewMedia);
         const metaFile = `${prefix}_meta.json`;
         fs.writeFileSync(path.join(stagedDir, metaFile), JSON.stringify(sidecar, null, 2) + '\n');
 
         if (errors.length) throw Error(`Browser errors during ${move}: ${errors.join('; ')}`);
         signal?.throwIfAborted?.();
-        publishMoveEvidence(outDir, stagedDir, [mp41x, mp4025x, ...onionFiles, stripFile, metaFile], sidecar);
+        publishMoveEvidence(outDir, stagedDir, [mp41x, mp4025x, ...onionFiles, stripFile, metaFile], sidecar, requireFullCoverage);
         results.push({
           move,
           totalTicks: finalMeta.frames.length,
@@ -1054,8 +1158,11 @@ if (require.main === module) {
 module.exports = {
   ALLOWED_MOVES,
   DEFAULT_MOVES,
+  SOLE_MASK_FORMAT,
+  SOLE_MASK_MOVES,
   assertCapturePublished,
   assertCaptureScope,
+  buildMoveSidecar,
   runCapture,
   parseCli,
   selectOnionTicks,

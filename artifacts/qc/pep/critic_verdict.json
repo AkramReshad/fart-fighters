@@ -6,7 +6,7 @@
   "threshold": 4,
   "verdict": "PASS",
   "scores": {
-    "foot_lock": 5,
+    "foot_lock": 4,
     "leg_alternation": 4,
     "hip_head_arc": 4,
     "volume_consistency": 4,
@@ -14,7 +14,49 @@
     "weight_vs_reference": 4
   },
   "flaggedTicks": [],
+  "specialReview": [
+    {
+      "videoTick": 168,
+      "observation": "Pep is already airborne in the neighboring blast/drive exposures. At air:4 and through the next frames, the body continues a readable airborne arc without a visible vertical pop. The hip-displacement alert does not correspond to an apparent discontinuity in the timed images."
+    },
+    {
+      "videoTick": 361,
+      "observation": "The neighboring frames remain in the same back-facing fire:10 pose. The head silhouette and scale remain visually stable. The face-based scale alert is not supported by this rear view."
+    }
+  ],
   "reviewSource": "imported",
-  "reviewEvidence": "ef486e6b7e7622da2a648890512356b3f703ea09bf7d4f785b107b17e940577a",
-  "notes": "Directly reviewed current q88/m5/sns100 1x and 0.25x side-by-side captures for walk_fwd, walk_back, walk_stop, jab, kick, and specials against Rex, plus jump and guard. Foot plants remain aligned to the numbered ruler, walk cycles alternate cleanly, and strike contact and recovery remain readable. Costume identity, body volume, and key-pose silhouettes remain stable at game speed. The current five pose reports all pass with no flagged ticks. The broad sx green jet/wave is intentional and remains behind a readable full-body pose around ticks 285–294. Current actor-only matte analysis reports zero strict-green hits across the clip. The wide drive-to-air transition remains continuous with full framing, clear limb separation, and no anatomical break. The final specials comparison is clean at the Rex hook sequence around ticks 180–190. The previous gray veil around Rex is absent, while the hook pose and return remain readable. Pep’s left-panel frames and all other movement sidecars are unchanged from the approved candidate evidence. The updated comparison preserves the approved foot plants, silhouette, and timing."
+  "reviewEvidence": "c5985460376fa804329a44e82dae7a32b2a07a5cf2c1cf92353c04f5eb3023b4",
+  "notes": "Inspected the 13 current two-panel exposure sheets chronologically, including first and last exposures, loop seams, attacks, walk variants, transitions, and both panels. Jab and jab2 contacts, the airborne kick arc, CP and sweep support, and recovery poses show readable limb continuity and stable volume. The specials recoil-to-landing at source ticks 236–241 progresses from fire:7 into fall:2 and then grounded drive:1, with no abrupt vertical pop. Stage Rope Break excerpts and fixed-tick traces show the attack and recovery in both facings, including mirrored hit positions and grounded return. The normal-speed paired report verifies that all 453 specials frames were displayed at 60 Hz. Native callback traces cover 30 scenes without missed Pep exposures. These sources establish sampled chronological appearance, file presentation, and recorded game-tick coverage. They do not establish unaided continuous human playback.",
+  "captureProof": {
+    "schemaVersion": 2,
+    "mediaSha256": "4b21eab24297df58dd0c982bfef4fc1d09854750b86ce8ab6db17f385723b381",
+    "atlasGeneration": "4563994cb7f70475c36955382c692771dacfd91ed039f2dc4237e26d0c76db96",
+    "captureMode": "built",
+    "facing": "right",
+    "wall": null,
+    "motionInputs": {
+      "candidate": {
+        "id": "pep",
+        "atlasGeneration": "4563994cb7f70475c36955382c692771dacfd91ed039f2dc4237e26d0c76db96",
+        "controllerSha256": "6be5d57de992c1224f07ad6e5cd5230d1e22a592251dad907d6e0b52e0237463",
+        "moveMetaSha256": null
+      },
+      "reference": {
+        "id": "rex",
+        "atlasGeneration": "556a38a263f2ada69d28df2d06e5a4f43b73539997001ea8d9c0fe0e0c5ecc72",
+        "controllerSha256": "0452a4491d33ee87081e0807026182c1a975b250702afffbc39f2f2db690978a",
+        "moveMetaSha256": null
+      },
+      "shared": {
+        "sim.js": "7ad0c20c6e83e46230e9456aef57ec2c8cfab4a4221b55774cec79b4d33638a4",
+        "cels.js": "dd384716c5a441ff6a6052d19a50abf39779daebdd1d869959329ddc107324ec",
+        "emissions.js": "8121652b97e5e7cc2d9420a05824da4ed8be2ef0736cc70ff1fb37b5d8f0edf6",
+        "stance.js": "da2b5d741476c7b16c5933fceaeef67d2041c2c05238487001ecc7e5ef1db40e",
+        "anim.js": "41d14b4c8b8c0cbe71d6970e2f51e40ca3f9fbcffbc162fd1d7e37823074d1ab",
+        "fx.js": "8ce8881682dc8e86a046fb1e444ffefc6655243a0dbe1486c8e9bc6830cf98bb",
+        "main.js": "ef5d3756a5dd5cec388ee91672946d8e1c65288ede5769732210c85e0983d20c"
+      }
+    },
+    "complete": true
+  }
 }

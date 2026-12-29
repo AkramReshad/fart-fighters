@@ -23,10 +23,13 @@
   const tuck = sheet('tuck', [[8,1],[12,2],[16,3],[26,4],[36,5],[44,6]]);
   const crouch = sheet('crouch', [[0,3],[11,4],[19,5],[27,4],[31,3],[38,6]]);
   const low = sheet('low', [[0,1],[3,5],[4,3],[8,5],[11,6]]);
+  // The palm plants before the rear boot leaves.
+  // On withdrawal, the rear boot replants before the hand lifts away.
   const sweep = sequence([
-    [0,'sweep',1],[3,'slide',1],[4,'sweep',2],[5,'slide',2],[6,'slide',3],[7,'sweep',3],
+    [0,'sweep',1],[2,'sweep',1,11],[3,'slide',1,-26],[4,'sweepTransfer',1],[5,'slide',2],[6,'slide',3],[7,'sweep',3],
     [8,'sweep',4],[13,'sweep',3],[15,'slide',4],[17,'slide',3],[18,'slide',2],[19,'slide',5],
-    [21,'sweep',5],[23,'sweep',2],[24,'slide',1],[25,'slide',6],[27,'sweep',6]
+    [21,'sweep',5],[23,'sweepTransfer',2],[24,'slide',1,-24],[25,'slide',6,-9],[27,'sweep',6],
+    [29,'crouch',3,4],[30,'crouch',2,-8]
   ]);
   const diveHand = sheet('diveHand', [[1,1],[3,2],[5,3],[8,4],[15,5],[23,3],[25,2],[27,6]]);
   const diveBoot = sheet('diveBoot', [[1,1],[3,2],[6,3],[10,4],[18,5],[25,2],[28,6]]);
@@ -155,6 +158,7 @@
       }
       case 'cp': case 'sweep':
         if (t < 2 && !motion.low) return cel('crouch', t + 1);
+        if (f.mv === 'sweep' && t >= 30 && (f.in & sim.B.D)) return crouch(0);
         return f.mv === 'cp' ? low(t) : sweep(t);
       case 'jp': case 'jk':
         if (t >= 30) return f.vy < 10 ? tuck(26) : f.vy < 14 ? cel('leap', 5) : tuck(45);
@@ -290,6 +294,7 @@
   // Right-facing reference ink. Offsets are in stage units from the pivot,
   // x towards the opponent, y above ground, measured at the visible seam.
   const vents = {
+    sweepTransfer: [[-53,151],[-51,151]],
     riposte: [[-35,153],[3,136],[55,132],[77,133],[55,136],[38,141]],
     crescent: [[37,152],[64,148],[61,157],[60,155],[61,147],[49,145]],
     flight: [[-38,66],[-48,127],[-66,123],[-78,127],[-81,116],[-68,149]],
@@ -349,6 +354,7 @@
     dud: [-8,-2,28,-6,-22,-16]
   };
   const headPoints = {
+    sweepTransfer: [[-21,175.1],[-19,175.1]],
     fall: [[-108,88],[-106,75],[-112,61],[-119,59]],
     flung: [[-55,267],[-97,224],[-110,145],[-112,104],[-109,69],[-117,39]],
     flight: [[50,175],[40,255],[40,230],[44,219],[39,193],[89,142]],
@@ -368,8 +374,10 @@
   function locate(actor, f) {
     const p = actor.pose, index = Math.abs(p.number) - 1;
     const root = f.x + p.dx * f.f, direction = f.f * Math.sign(p.number);
-    const frame = frames[p.clip][index];
-    const head = headPoints[p.clip]?.[index];
+    const { rect: frame, poseMove, poseId } = actor.art.drawing(p);
+    const head = poseMove === 'jump' && poseId === 'jump_01'
+      ? actor.art.meta.moves.jump.poses.find(key => key.id === poseId).anchors.head
+      : headPoints[p.clip]?.[index];
     actor.head.x = root + direction * (head ? head[0] : heads[p.clip]?.[index] ?? -10);
     actor.head.y = f.y - (head ? head[1] : frame[5] - 29) - p.lift;
     actor.butt = ventPoint(p, f.x, f.y, f.f);

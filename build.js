@@ -14,7 +14,7 @@ for (const file of ['cels.js', 'emissions.js', 'stance.js', ...drawn.map(id => i
   if (code === null) throw Error('Missing fighter renderer src/' + file);
   renderers.set(file, code);
 }
-const { embed, publishHosted } = require('./tools/fighter-atlas.js');
+const { embed, publishHosted, renderScriptBlock } = require('./tools/fighter-atlas.js');
 const atlasIds = [...drawn, 'impact', 'lineup'];
 function atlasScripts(directory) {
   return new Map(atlasIds.map(id => [id + '-frames.js', embed(src(''), id, directory, { strictLineup: true })]));
@@ -35,7 +35,7 @@ function scripts(kind, atlases = embedded) {
     const file = kind === 'artifact' && f === 'net.js' ? 'net-room.js' : f;
     const code = atlases.get(file) ?? renderers.get(file) ?? read(src(file));
     if (code === null) { if (!file.endsWith('-meta.js')) console.warn('! missing src/' + file + ' (' + kind + ')'); continue; }
-    out += '<script>\n' + esc(code) + '\n</script>\n';
+    out += renderScriptBlock(file, code, drawn);
   }
   return out;
 }

@@ -11,46 +11,46 @@
   ],
   "clip": "walk",
   "pixelsPerUnit": 1,
-  "strideLength": 33,
+  "strideLength": 39,
   "cycleTicks": 16,
   "poses": [
     {
       "id": "walk_01",
       "file": "001.png",
       "celNumber": 1,
-      "width": 259,
-      "height": 316,
+      "width": 253,
+      "height": 353,
       "pivot": {
-        "x": 130,
-        "y": 312
+        "x": 117.487,
+        "y": 348
       },
-      "visibleHeight": 308,
-      "scale": 1,
+      "visibleHeight": 304,
+      "scale": 0.881,
       "dx": 0,
       "lift": 0,
       "footPlant": {
-        "planted": "both",
-        "anchorX": -77.5,
+        "planted": "rear",
+        "anchorX": -74.887,
         "anchorY": 0,
-        "rearX": -77.5,
-        "leadX": 97.5
+        "rearX": -74.887,
+        "leadX": 82.841
       },
       "anchors": {
         "head": [
-          -0.131,
-          249.614
+          18,
+          221.419
         ],
         "hip": [
           0,
-          146.216
+          146.143
         ],
         "butt": [
-          -22.559,
-          141.575
+          -29,
+          115.119
         ],
         "vent": [
-          -27.201,
-          141.575,
+          -29,
+          115.119,
           -1,
           0
         ]
@@ -61,39 +61,38 @@
       "id": "walk_02",
       "file": "002.png",
       "celNumber": 2,
-      "width": 272,
-      "height": 310,
+      "width": 235,
+      "height": 351,
       "pivot": {
-        "x": 124.64,
-        "y": 306
+        "x": 115.558,
+        "y": 346
       },
-      "visibleHeight": 302,
-      "scale": 1,
+      "visibleHeight": 309,
+      "scale": 0.901,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -86.64,
+        "anchorX": -75.276,
         "anchorY": 0,
-        "rearX": -86.64,
-        "leadX": 70.86
+        "rearX": -75.276
       },
       "anchors": {
         "head": [
-          -7.395,
-          245.653
+          18,
+          226.399
         ],
         "hip": [
-          -4.642,
-          142.735
+          0,
+          148.523
         ],
         "butt": [
-          -27.201,
-          138.093
+          -29,
+          115.099
         ],
         "vent": [
-          -31.843,
-          138.093,
+          -29,
+          115.099,
           -1,
           0
         ]
@@ -104,38 +103,38 @@
       "id": "walk_03",
       "file": "003.png",
       "celNumber": 3,
-      "width": 289,
-      "height": 312,
+      "width": 239,
+      "height": 350,
       "pivot": {
-        "x": 144.29,
-        "y": 308
+        "x": 118,
+        "y": 345
       },
-      "visibleHeight": 304,
-      "scale": 1,
+      "visibleHeight": 309,
+      "scale": 0.904,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -95.79,
+        "anchorX": -66.86,
         "anchorY": 0,
-        "rearX": -95.79
+        "rearX": -66.86
       },
       "anchors": {
         "head": [
-          -24.513,
-          247.959
+          18,
+          226.396
         ],
         "hip": [
-          -6.963,
-          143.896
+          0,
+          148.52
         ],
         "butt": [
-          -29.522,
-          139.254
+          -29,
+          115.096
         ],
         "vent": [
-          -34.164,
-          139.254,
+          -29,
+          115.096,
           -1,
           0
         ]
@@ -146,39 +145,39 @@
       "id": "walk_04",
       "file": "004.png",
       "celNumber": 4,
-      "width": 312,
-      "height": 326,
+      "width": 272,
+      "height": 348,
       "pivot": {
-        "x": 171.86,
-        "y": 322
+        "x": 118.812,
+        "y": 343
       },
-      "visibleHeight": 318,
-      "scale": 1,
+      "visibleHeight": 306.5,
+      "scale": 0.901,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "rear",
-        "anchorX": -100.36,
+        "anchorX": -70.146,
         "anchorY": 0,
-        "rearX": -100.36,
-        "leadX": 114.14
+        "rearX": -70.146,
+        "leadX": 100.683
       },
       "anchors": {
         "head": [
-          -27.009,
-          261.009
+          18,
+          223.899
         ],
         "hip": [
-          -4.642,
-          156.115
+          0,
+          147.323
         ],
         "butt": [
-          -27.201,
-          151.473
+          -29,
+          115.099
         ],
         "vent": [
-          -31.843,
-          151.473,
+          -29,
+          115.099,
           -1,
           0
         ]
@@ -189,39 +188,39 @@
       "id": "walk_05",
       "file": "005.png",
       "celNumber": 5,
-      "width": 271,
-      "height": 318,
+      "width": 419,
+      "height": 485,
       "pivot": {
-        "x": 129.5,
-        "y": 314
+        "x": 172.262,
+        "y": 480
       },
-      "visibleHeight": 310,
-      "scale": 1,
+      "visibleHeight": 309,
+      "scale": 0.648,
       "dx": 0,
       "lift": 0,
       "footPlant": {
-        "planted": "lead",
-        "anchorX": 112.5,
+        "planted": "rear",
+        "anchorX": -64.302,
         "anchorY": 0,
-        "rearX": -96,
-        "leadX": 112.5
+        "rearX": -64.302,
+        "leadX": 123.236
       },
       "anchors": {
         "head": [
-          -5.056,
-          244.446
+          18,
+          226.652
         ],
         "hip": [
-          20.888,
-          139.254
+          0,
+          148.776
         ],
         "butt": [
-          -1.671,
-          134.612
+          -29,
+          115.352
         ],
         "vent": [
-          -6.313,
-          134.612,
+          -29,
+          115.352,
           -1,
           0
         ]
@@ -232,38 +231,39 @@
       "id": "walk_06",
       "file": "006.png",
       "celNumber": 6,
-      "width": 280,
-      "height": 310,
+      "width": 265,
+      "height": 345,
       "pivot": {
-        "x": 145.64,
-        "y": 306
+        "x": 133.146,
+        "y": 337
       },
-      "visibleHeight": 302,
-      "scale": 1,
+      "visibleHeight": 304,
+      "scale": 0.902,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 103.36,
+        "anchorX": 81.055,
         "anchorY": 0,
-        "leadX": 103.36
+        "rearX": -103.871,
+        "leadX": 81.055
       },
       "anchors": {
         "head": [
-          -9.442,
-          247.423
+          18,
+          218.692
         ],
         "hip": [
-          13.925,
-          140.414
+          0,
+          143.416
         ],
         "butt": [
-          -8.634,
-          135.772
+          -29,
+          112.392
         ],
         "vent": [
-          -13.276,
-          135.772,
+          -29,
+          112.392,
           -1,
           0
         ]
@@ -274,38 +274,39 @@
       "id": "walk_07",
       "file": "007.png",
       "celNumber": 7,
-      "width": 281,
-      "height": 326,
+      "width": 289,
+      "height": 412,
       "pivot": {
-        "x": 155.29,
-        "y": 322
+        "x": 137.57,
+        "y": 407
       },
-      "visibleHeight": 318,
-      "scale": 1,
+      "visibleHeight": 307,
+      "scale": 0.76,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 94.21,
+        "anchorX": 81.256,
         "anchorY": 0,
-        "leadX": 94.21
+        "rearX": -83.262,
+        "leadX": 81.256
       },
       "anchors": {
         "head": [
-          -19.493,
-          263.674
+          18,
+          224.54
         ],
         "hip": [
-          6.963,
-          154.421
+          0,
+          147.704
         ],
         "butt": [
-          -15.596,
-          149.779
+          -29,
+          115.24
         ],
         "vent": [
-          -20.238,
-          149.779,
+          -29,
+          115.24,
           -1,
           0
         ]
@@ -316,39 +317,39 @@
       "id": "walk_08",
       "file": "008.png",
       "celNumber": 8,
-      "width": 255,
-      "height": 318,
+      "width": 256,
+      "height": 344,
       "pivot": {
-        "x": 133.36,
-        "y": 314
+        "x": 116,
+        "y": 339
       },
-      "visibleHeight": 310,
-      "scale": 1,
+      "visibleHeight": 306,
+      "scale": 0.911,
       "dx": 0,
       "lift": 0,
       "footPlant": {
         "planted": "lead",
-        "anchorX": 89.64,
+        "anchorX": 89.25,
         "anchorY": 0,
-        "rearX": -68.86,
-        "leadX": 89.64
+        "rearX": -56.464,
+        "leadX": 89.25
       },
       "anchors": {
         "head": [
-          -15.236,
-          255.952
+          18,
+          223.389
         ],
         "hip": [
-          2.321,
-          147.377
+          0,
+          147.073
         ],
         "butt": [
-          -20.238,
-          142.735
+          -29,
+          115.089
         ],
         "vent": [
-          -24.88,
-          142.735,
+          -29,
+          115.089,
           -1,
           0
         ]
@@ -375,7 +376,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 4.125
+      "distance": 4.5
     },
     {
       "tick": 4,
@@ -385,7 +386,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 8.25
+      "distance": 8.9
     },
     {
       "tick": 6,
@@ -395,7 +396,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 12.375
+      "distance": 13
     },
     {
       "tick": 8,
@@ -405,7 +406,7 @@
       "footPlantTick": true,
       "brakeTick": false,
       "dust": true,
-      "distance": 16.5
+      "distance": 20.1
     },
     {
       "tick": 10,
@@ -415,7 +416,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 20.625
+      "distance": 24.4
     },
     {
       "tick": 12,
@@ -425,7 +426,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 24.75
+      "distance": 29.3
     },
     {
       "tick": 14,
@@ -435,7 +436,7 @@
       "footPlantTick": false,
       "brakeTick": false,
       "dust": false,
-      "distance": 28.875
+      "distance": 34.3
     }
   ],
   "boxes": {

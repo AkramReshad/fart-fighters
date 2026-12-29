@@ -1,5 +1,16 @@
 (function () {
-  const { sheet, sequence } = FF.cels;
+  const { cel, sheet, sequence } = FF.cels;
+  const { GY } = FF.sim;
+
+  const recoverAir = play => (tick, fighter) => {
+    if (tick <= 22 || !(fighter?.vy > 0)) return play(tick);
+    const clearance = GY - fighter.y;
+    if (clearance > 77) return play(tick);
+    if (clearance > 55) return cel('jump', 6, 0, -4);
+    if (clearance > 33) return cel('jump', 9, 0, 5);
+    if (clearance > 14) return cel('jump', 9);
+    return cel('jump', 8, 0, 2);
+  };
   FF.stance.register('sku', {
     steps: [[0,'guard',1,0],[6,'stride',2,1],[13,'balance',4,2],[21,'transfer',3,0],[28,'transfer',4,44],[35,'transfer',5,46],[41,'transfer',6,46],[46,'guard',1,46]],
     brakes: [[0,'guard',4,0,0],[3,'guard',4,0.5,-1],[9.5,'balance',5,11.5,-0.5],[17,'transfer',5,19.5,0],[24.5,'balance',4,28,-0.5],[31.5,'balance',5,39.5,0.5],[38,'balance',5,40,-0.5],[43.5,'guard',4,46,0]],
@@ -19,6 +30,12 @@
     mask: (r, g, b) => Math.min((b-g-5)/12,(r-g-6)/14),
     tint: [0.1,1,0.85],
     normal: {
+      jp: recoverAir(sequence([[0,'air',5],[3,'air',6],[5,'air',7],[14,'contact',6],
+        [23,'air',6],[25,'air',8],[29,'air',4,0,-10]])),
+      jk: recoverAir(sequence([[0,'air',9],[3,'air',10],[4,'air',10,0,-10],[5,'air',10,0,-21],
+        [6,'contact',7,0,7],[16,'air',11,0,7],[24,'air',11,0,13],[25,'air',10,0,-22],
+        [26,'air',10,0,-16],[27,'air',12,0,-30],[28,'air',12,0,-24],[29,'air',12,0,-20],
+        [30,'air',4,0,-10]])),
       kick: sheet('kick', [[0,1],[4,2],[6,3],[8,5],[14,3],[17,6],[20,1]])
     },
     charge: sequence([[0,'fire',1],[6,'fire',2],[11,'fire',3],[18,'ambush',1],[26,'blackout',1],[33,'blackout',2]]),

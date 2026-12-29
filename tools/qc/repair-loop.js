@@ -9,14 +9,18 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const { ALLOWED_MOVES } = require('./capture.js');
+const { ALLOWED_MOVES, DEFAULT_MOVES } = require('./capture.js');
 const {
   VISUAL_ASSERTIONS,
   evaluateCritic,
+  isCaptureCoverageFlag,
+  isRenderedCapture,
   normalizeVerdict,
   readOptionalTelemetry,
-  repairPassBlocker,
+  reviewCapturedVerdict,
   requireCriticApiEnv,
+  requiresFullCoverage,
+  snapshotReviewInputs,
   withCriticPublication
 } = require('./critic.js');
 const { API_ENV_KEYS, writeFileAtomic } = require('../gen-common.js');
@@ -200,7 +204,9 @@ function runRepairLoop(options = {}) {
 
   if (currentVerdict.verdict === 'PASS' && reviewed) {
     const reviewBlocker = withCriticPublication(outDir, () => {
-      const blocker = repairPassBlocker(qcDir, currentVerdict, readOptionalTelemetry(telemetryPath), { strictVisual });
+      const currentTelemetry = readOptionalTelemetry(telemetryPath);
+      const inputs = snapshotReviewInputs(qcDir, currentVerdict, currentTelemetry);
+      const blocker = reviewCapturedVerdict(qcDir, currentVerdict, currentTelemetry, { strictVisual, rootDir }, inputs);
       if (!blocker) writeVerdict(currentVerdict);
       return blocker;
     });
@@ -223,11 +229,20 @@ function runRepairLoop(options = {}) {
     );
 
   for (let iter = 1; iter <= maxIters; iter++) {
+    const flaggedTicks = currentVerdict.flaggedTicks.filter(flag => (
+      !isCaptureCoverageFlag(flag) && (flag.tickSource !== 'modelSimulation' || flag.poseMove)
+    ));
+    if (!flaggedTicks.length) {
+      if (currentVerdict.flaggedTicks.some(isCaptureCoverageFlag)) {
+        return finish('FAIL', { unrepairable: true }, `QC capture coverage failed for ${fighter}. Record the affected take again.`);
+      }
+      return finish('FAIL', { unrepairable: true }, `Rendered model issues for ${fighter} need source drawing identification.`);
+    }
     const iterDir = path.join(rootDir, 'artifacts', 'repair', fighter, `iter_${iter}`);
     fs.mkdirSync(iterDir, { recursive: true });
     const iterRepairDir = mode === 'api' ? fs.mkdtempSync(path.join(iterDir, 'run-')) : iterDir;
     const iterVerdictPath = path.join(iterRepairDir, 'input_verdict.json');
-    fs.writeFileSync(iterVerdictPath, JSON.stringify(currentVerdict, null, 2) + '\n');
+    fs.writeFileSync(iterVerdictPath, JSON.stringify({ ...currentVerdict, flaggedTicks }, null, 2) + '\n');
 
     const sourceState = mode === 'manifest' && repairedDir ? captureFighterSourceState(artDir) : null;
     const repairRes = repairFrame({
@@ -285,9 +300,19 @@ function runRepairLoop(options = {}) {
     if (hasBrowserHarness && appliedCount > 0) {
       captureSkipped = false;
       const sanitizedEnv = buildSanitizedChildEnv(process.env);
+      const existingMoves = existingCaptureMoves(qcDir, fighter, telemetry);
       captureMoves = mapFlaggedMovesToCaptureMoves(
-        currentVerdict.flaggedTicks, repairRes.jobs, existingCaptureMoves(qcDir, fighter, telemetry)
+        currentVerdict.flaggedTicks, repairRes.jobs, existingMoves
       );
+      const captureMeta = readOptionalTelemetry(path.join(qcDir, 'capture_meta.json'));
+      const renderedTake = Object.values(captureMeta?.moves ?? {}).find(isRenderedCapture);
+      if (renderedTake) {
+        // Repacking changes the generation shared by every retained take.
+        const fullCoverage = requiresFullCoverage(captureMeta, existingMoves);
+        strictVisual ||= fullCoverage;
+        captureMoves = [...new Set([...captureMoves, ...existingMoves, ...(fullCoverage ? DEFAULT_MOVES : [])])]
+          .filter(move => ALLOWED_MOVES.has(move));
+      }
       const previousClips = captureMoves.flatMap(move => ['1x', '025x'].map(speed => {
         const clip = path.join(qcDir, `${fighter}_${move}_${speed}.mp4`);
         return [clip, fs.statSync(clip, { throwIfNoEntry: false })];
@@ -295,6 +320,10 @@ function runRepairLoop(options = {}) {
       const captureScript = fs.existsSync(path.join(rootDir, 'tools', 'qc', 'capture.js'))
         ? path.join(rootDir, 'tools', 'qc', 'capture.js')
         : path.join(REPO_ROOT, 'tools', 'qc', 'capture.js');
+      const scenario = [];
+      if (renderedTake?.facing === 'left') scenario.push('--left');
+      if (renderedTake?.wall === 'self') scenario.push('--wall=self');
+      if (renderedTake?.wall === 'rival') scenario.push('--wall');
       const capRes = spawnSync(process.execPath, [
         captureScript,
         fighter,
@@ -302,7 +331,8 @@ function runRepairLoop(options = {}) {
         '--moves', captureMoves.join(','),
         '--out-dir', qcDir,
         '--draft',
-        '--root', rootDir
+        '--root', rootDir,
+        ...scenario
       ], { encoding: 'utf8', cwd: rootDir, env: sanitizedEnv, timeout: 180000 });
       if (capRes.error || capRes.signal !== null || capRes.status !== 0) {
         const details = [
@@ -335,7 +365,15 @@ function runRepairLoop(options = {}) {
       strictVisual ||= VISUAL_ISSUE_RE.test(currentVerdict.notes ?? '')
         || currentVerdict.flaggedTicks.some(ft => VISUAL_ISSUE_RE.test(ft.issue));
       if (strictVisual) telArgs.push('--strict-visual');
-      const telRes = spawnSync('uv', telArgs, { encoding: 'utf8', cwd: rootDir, env: sanitizedEnv, timeout: 180000 });
+      // A strict 13-take packet took about 335s on one core. Allow for startup and all five montage segments.
+      const segmentCount = captureMoves.length + (captureMoves.includes('specials') ? 4 : 0);
+      const telemetryTimeoutMs = (135 + 45 * segmentCount) * 1000;
+      const telRes = spawnSync('uv', telArgs, {
+        encoding: 'utf8', cwd: rootDir, env: sanitizedEnv, timeout: telemetryTimeoutMs
+      });
+      if (telRes.error?.code === 'ETIMEDOUT') {
+        throw Error(`Pose telemetry timed out after ${telemetryTimeoutMs / 1000}s during repair iteration ${iter} (${captureMoves.length} takes)`);
+      }
       if (telRes.error) {
         throw Error(`Pose telemetry failed to launch: ${telRes.error.message}`);
       }
@@ -381,8 +419,15 @@ function runRepairLoop(options = {}) {
       envFile: options.envFile,
       out: outPath
     });
+    if (evaluated.reviewBlocker) {
+      iterations.push({
+        iter, jobsCount: repairRes.jobsCount, appliedCount, captureSkipped, status: 'AWAITING_REVIEW'
+      });
+      currentVerdict = null;
+      return finish('AWAITING_REVIEW', { manifestPath: evaluated.manifestPath, reviewBlocker: evaluated.reviewBlocker });
+    }
     currentVerdict = evaluated.verdict;
-    if (!evaluated.reviewBlocker) publishedVerdict = currentVerdict;
+    publishedVerdict = currentVerdict;
 
     iterations.push({
       iter,
@@ -393,10 +438,7 @@ function runRepairLoop(options = {}) {
       flaggedTicksCount: currentVerdict.flaggedTicks.length
     });
 
-    if (currentVerdict.verdict === 'PASS') {
-      if (!evaluated.reviewBlocker) return finish('PASS');
-      return finish('AWAITING_REVIEW', { manifestPath: prepareReview(), reviewBlocker: evaluated.reviewBlocker });
-    }
+    if (currentVerdict.verdict === 'PASS') return finish('PASS');
     if (currentVerdict.flaggedTicks.length === 0) return finish('AWAITING_REVIEW', { manifestPath: evaluated.manifestPath });
   }
 

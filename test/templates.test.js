@@ -10,7 +10,7 @@ const zlib = require('node:zlib');
 
 const { encodePng, decodePng } = require('../tools/png.js');
 const { validateFighterDir } = require('../tools/validate-source.js');
-const { pack } = require('../tools/pack-fighter.js');
+const { createAtlas, pack, poseToSpec, trimPng } = require('../tools/pack-fighter.js');
 const { exportFighterToPng } = require('../tools/export-webp-to-png.js');
 const {
   ARCHETYPE_SPECS,
@@ -1163,7 +1163,7 @@ test('11. full 6-move incremental registration preserves jab/kick hitboxes in re
   }
 });
 
-test('12. repair-frame and register-frame normalize M1 guard_01 scale and prioritize smear polarity on M1-exported rex and wiz', (t) => {
+test('12. repair and registration preserve stage calibration and smear polarity on M1-exported rex and wiz', (t) => {
   const quirkyJabTpl = JSON.parse(
     fs.readFileSync(path.join(ROOT, 'art', 'templates', 'quirky', 'jab', 'template.json'), 'utf8')
   );
@@ -1239,14 +1239,22 @@ test('12. repair-frame and register-frame normalize M1 guard_01 scale and priori
     const smearEntry = beforeMove.timeline.find(entry => entry.phase === 'smear');
     assert.ok(smearEntry, `${id}: exported jab must have a smear entry`);
     const targetPoseId = smearEntry.pose;
-    const { file: pngFile } = beforeMove.poses.find(pose => pose.id === targetPoseId);
+    const beforePose = beforeMove.poses.find(pose => pose.id === targetPoseId);
+    const pngFile = beforePose.file;
     const unflaggedHashes = new Map(
       beforeMove.poses
         .filter(p => p.id !== targetPoseId)
         .map(p => [p.file, sha256File(path.join(jabDir, p.file))])
     );
 
-    const celBuf = fs.readFileSync(path.join(jabDir, pngFile));
+    const celPath = path.join(jabDir, pngFile);
+    const celBuf = fs.readFileSync(celPath);
+    const fighterMeta = JSON.parse(fs.readFileSync(path.join(artDir, 'fighter.json'), 'utf8'));
+    const atlas = createAtlas(fighterMeta.density);
+    const beforeImage = decodePng(celBuf, { alphaCutoff: 64 });
+    const beforeCell = trimPng(beforeImage);
+    const beforeSpec = poseToSpec(beforeCell, beforePose, beforeMove, fighterMeta);
+    const beforeRect = atlas.add(beforeImage, beforeCell, beforeSpec);
     const wrappedPath = path.join(tmp, `${id}_${targetPoseId}_green.png`);
     fs.writeFileSync(wrappedPath, wrapOnGreen(celBuf, 1));
 
@@ -1261,9 +1269,20 @@ test('12. repair-frame and register-frame normalize M1 guard_01 scale and priori
     assert.equal(rep.updatedPose.id, targetPoseId);
     assert.equal(rep.updatedPose.file, pngFile);
     assert.equal(rep.updatedPose.smear, true);
-    assert.equal(rep.updatedPose.scale, 1);
+    assert.equal(rep.updatedPose.scale, beforeSpec[0] / beforeCell.height);
+    assert.equal(rep.updatedPose.visibleHeight, beforeSpec[0]);
+    assert.equal(rep.updatedPose.footPlant.planted, beforePose.footPlant.planted);
+    assert.equal(rep.updatedPose.footPlant.anchorX, beforePose.footPlant.anchorX);
+    assert.equal(rep.updatedPose.footPlant.anchorY, beforePose.footPlant.anchorY);
 
     const afterMove = JSON.parse(fs.readFileSync(moveJsonPath, 'utf8'));
+    const afterImage = decodePng(fs.readFileSync(celPath), { alphaCutoff: 64 });
+    const afterCell = trimPng(afterImage);
+    const afterSpec = poseToSpec(afterCell, rep.updatedPose, afterMove, fighterMeta);
+    const afterRect = atlas.add(afterImage, afterCell, afterSpec);
+    assert.deepEqual(afterRect.slice(2, 4), beforeRect.slice(2, 4), `${id}: packed drawing dimensions`);
+    assert.ok(Math.abs(afterRect[4] - beforeRect[4]) <= 1, `${id}: packed pivot x ${afterRect[4]} vs ${beforeRect[4]}`);
+    assert.ok(Math.abs(afterRect[5] - beforeRect[5]) <= 1, `${id}: packed pivot y ${afterRect[5]} vs ${beforeRect[5]}`);
     assert.deepEqual(afterMove.timeline, beforeMove.timeline);
     assert.deepEqual(afterMove.boxes, beforeMove.boxes);
     for (const [file, hash] of unflaggedHashes.entries()) {

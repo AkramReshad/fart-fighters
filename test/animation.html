@@ -13,13 +13,45 @@
 <script src="strike-check.js"></script>
 <script src="footwork-check.js"></script>
 <script src="motion-check.js"></script>
+<script src="guard-continuity.js"></script>
+<script src="model-continuity.js"></script>
 <script>
   const frame = document.querySelector('iframe');
   const q = new URLSearchParams(location.search);
 
+  function builtAtlasGeneration(id) {
+    // The embedded script in the loaded iframe retains the exact hash verified
+    // by the bundler. The local source can already be on a newer generation.
+    const declaration = 'FF.' + id + 'Frames =';
+    for (const element of frame.contentDocument.scripts) {
+      const source = element.textContent.slice(0, 300);
+      if (!source.includes(declaration)) continue;
+      const generation = source.match(/^\s*\/\/ Generation ([a-f0-9]{64})\r?\n/);
+      if (generation) return generation[1];
+    }
+    throw Error('Missing bundled atlas generation for ' + id);
+  }
+
+  function builtMotionFighter(id) {
+    const installedScript = file => frame.contentDocument.querySelector(`script[data-ff-motion="${file}"]`)?.dataset.ffSha256;
+    const controllerSha256 = installedScript(id + '.js');
+    if (!controllerSha256) throw Error('Missing bundled motion identity for ' + id + '. Rebuild the game before recording QC.');
+    return {
+      id,
+      atlasGeneration: builtAtlasGeneration(id),
+      controllerSha256,
+      moveMetaSha256: installedScript(id + '-meta.js') ?? null
+    };
+  }
+
+  async function qcDigest(bytes) {
+    const hash = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+  }
+
   // A draft overrides one registry entry in this iframe only. Use the roster's
   // canonical ID for every path, never a script URL from the query string.
-  async function loadDraft(FF, id) {
+  async function loadDraft(FF, id, recordMotion = false) {
     const doc = frame.contentDocument;
     async function load(file) {
       const response = await fetch('../src/' + file, { cache: 'no-store' });
@@ -32,9 +64,8 @@
     const script = (await metadata.text()).replace(/\r\n/g, '\n'), bitmap = await texture.blob();
     const line = script.indexOf('\n');
     const data = await new Blob([bitmap, script.slice(line + 1)]).arrayBuffer();
-    const bytes = await crypto.subtle.digest('SHA-256', data);
-    const digest = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
-    if (line < 0 || script.slice(0, line) !== '// Generation ' + digest) {
+    const atlasGeneration = await qcDigest(data);
+    if (line < 0 || script.slice(0, line) !== '// Generation ' + atlasGeneration) {
       throw Error('The draft changed while loading. Repack ' + id + ' and reload.');
     }
     function install(source) {
@@ -44,6 +75,7 @@
       element.remove();
     }
     const code = await controller.text();
+    let moveMeta = null;
     const previous = FF.cels.get(id);
     const url = URL.createObjectURL(bitmap);
     try {
@@ -53,7 +85,10 @@
       if (!FF[id + 'Meta']) {
         const moveMetadata = await fetch('../src/' + id + '-meta.js?optional=1', { cache: 'no-store' });
         if (!moveMetadata.ok && moveMetadata.status !== 404) throw Error('Cannot load src/' + id + '-meta.js');
-        if (moveMetadata.ok && moveMetadata.status !== 204) install(await moveMetadata.text());
+        if (moveMetadata.ok && moveMetadata.status !== 204) {
+          moveMeta = await moveMetadata.text();
+          install(moveMeta);
+        }
       }
       install(code);
       const active = FF.cels.get(id);
@@ -62,6 +97,14 @@
     } finally {
       URL.revokeObjectURL(url);
     }
+    if (!recordMotion) return null;
+    const digestScript = value => qcDigest(new TextEncoder().encode(value.replace(/\r\n?/g, '\n')));
+    return {
+      id,
+      atlasGeneration,
+      controllerSha256: await digestScript(code),
+      moveMetaSha256: moveMeta === null ? null : await digestScript(moveMeta)
+    };
   }
 
   // Capture the game canvas only. The review control stays outside the clip.
@@ -192,8 +235,11 @@
     let players;
     // Each entry is [first simulation tick, ticks held, simultaneous keys].
     const tap = (keys, tick = 0, ticks = 4) => [tick, ticks, keys];
-    const airTick = Number(q.get('airTick') ?? 24);
-    if (slot === 'jp' || slot === 'jk') {
+    const airAttack = slot === 'jp' || slot === 'jk';
+    const airborneTake = slot === 'jump' || airAttack;
+    // Leave enough flight for the full active window on the lightest jump.
+    const airTick = Number(q.get('airTick') ?? 19);
+    if (airAttack) {
       // Input 0 starts the jump. The landing tick clears an air move before
       // its first drawing, so allow presses through the preceding tick.
       const jump = sim.newMatch(ch, opponent, 0);
@@ -236,14 +282,6 @@
     }
     if (!actions.has(slot)) throw Error('Expected play=' + [...actions.keys()].join(' or '));
 
-    const specialSegments = specials ? [
-      { key: 'sn', inputs: [tap('H')], dur: Math.min(60, (sim.M[fighter.mv.sn]?.dur || 44) + 8) },
-      { key: 'ss', inputs: [tap(toward + 'H')], dur: Math.min(60, (sim.M[fighter.mv.ss]?.dur || 44) + 8) },
-      { key: 'sd', inputs: [tap('SH')], dur: Math.min(64, sim.M[fighter.mv.sd]?.le ? 56 : (sim.M[fighter.mv.sd]?.dur || 44) + 8) },
-      { key: 'sb', inputs: [tap(away + 'H')], dur: Math.min(64, (sim.M[fighter.mv.sb]?.dur || 44) + 8) },
-      { key: 'sx', inputs: [tap('T')], dur: Math.min(104, sim.M[fighter.mv.sx]?.le ? 92 : (sim.M[fighter.mv.sx]?.dur || 90) + 6) }
-    ] : null;
-
     let activeSegIdx = 0;
     const isWalkSlot = slot === 'walk' || slot === 'walk_fwd' || slot === 'retreat' || slot === 'walk_back' || slot === 'walk_stop';
     const isSpecialSlot = specials || ['sn', 'ss', 'sd', 'sb', 'sx'].includes(slot);
@@ -254,24 +292,84 @@
       rex: 175, gas: 150, vip: 215, kir: 205, tit: 166,
       wiz: 425, hip: 355, bee: 475, bot: 340, pep: 165, pin: 420, bri: 300, sku: 380, hon: 201, mag: 400
     };
+    // A second punch can only chain from a hit or block on the first jab.
     const defaultGap = slot === 'sb' ? signatureGap[fighter.id] ?? 420 :
-      round ? 480 : close ? 140 : wake || (!compareId && (move?.hit || move?.grabAt)) ? 104 : 420;
+      round ? 480 : close || slot === 'jab2' ? 140 : wake || (!compareId && (move?.hit || move?.grabAt)) ? 104 : 420;
     const gap = Number(q.get('gap') ?? defaultGap);
     if (!Number.isFinite(gap) || gap < 90 || gap > 1000) throw Error('Expected gap from 90 to 1000.');
     const health = Number(q.get('hp') ?? 100);
     if (!Number.isInteger(health) || health < 1 || health > 100) throw Error('Expected opponent hp from 1 to 100.');
-    // Give a solo strike a visible guard before startup. Delay both players
+    // Give the normals a visible guard before startup. Delay both players
     // together so a standing block won't walk out of range during the hold.
-    const lead = specials ? 0 : slot === 'sb' ? 30 : standingStrikes.some(s => s.name === slot) ? (compareId ? 6 : 30) : 0;
+    const normal = ['jab', 'jab2', 'kick', 'cp', 'sweep', 'jp', 'jk'].includes(slot);
+    const lead = slot === 'sb' ? 30 : normal ? (compareId ? 6 : 30) : 0;
     const guardFrom = move === sim.M.vip_sb ? lead + move.plant + 1 : lead;
+    const moveTicks = slot === 'jab2'
+      ? inputs.at(-1)[0] + sim.M.jab.hit[0].hs + move.dur + move.hit[0].hs
+      : move?.dur || 70;
+    const stage = stages.findIndex(scene => scene.id === (q.get('stage') || 'street'));
+    if (stage < 0) throw Error('Expected stage=' + stages.map(scene => scene.id).join(' or '));
+    const step = sim.step;
+    const specialSegments = specials ? planSpecialSegments() : null;
     const duration = specials
       ? specialSegments.reduce((sum, seg) => sum + seg.dur, 0)
       : slot === 'walk_fwd' || slot === 'walk_back' || slot === 'walk' || slot === 'retreat' ? 48
       : slot === 'walk_stop' ? 42
       : sequence ? inputs.at(-1)[0] + 90
-      : lead + (move?.dur || 70) + (compareId ? 14 : (move?.sup ? 125 : 65));
-    const stage = stages.findIndex(scene => scene.id === (q.get('stage') || 'street'));
-    if (stage < 0) throw Error('Expected stage=' + stages.map(scene => scene.id).join(' or '));
+      : lead + moveTicks + (compareId ? 14 : (move?.sup ? 125 : 65));
+    function setupFighters(state, initialMeter) {
+      const [a, b] = state.f;
+      a.f = left ? -1 : 1; b.f = -a.f;
+      b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
+      a.x = b.x - a.f * gap;
+      if (q.get('wall') === 'self') {
+        a.x = left ? sim.XR : sim.XL;
+        b.x = a.x + a.f * gap;
+      }
+      b.hp = health;
+      a.mt = initialMeter;
+    }
+
+    function guardInput(state) {
+      if (!guard || state.frame < guardFrom) return 0;
+      const away = state.f[0].x > state.f[1].x ? sim.B.L : sim.B.R;
+      return away | (guard === 'low' ? sim.B.D : 0);
+    }
+
+    function specialInput(buttons, frame) {
+      return frame < 4 ? buttons : 0;
+    }
+
+    function planSpecialSegments() {
+      const { B } = sim;
+      const ahead = left ? B.L : B.R, behind = left ? B.R : B.L;
+      const buttonsBySlot = { sn: B.S, ss: ahead | B.S, sd: B.D | B.S, sb: behind | B.S, sx: B.X };
+      // Measure the same initial positions, inputs and full meter as playback.
+      // Freezes and landing clocks count toward the take until both return.
+      return Object.entries(buttonsBySlot).map(([key, buttons]) => {
+        const takes = (refFighter ? [ch, compareCh] : [ch]).map(index => {
+          const state = sim.newMatch(index, opponent, stage);
+          state.phase = 'fight';
+          setupFighters(state, 100);
+          return { state, expected: sim.CH[index].mv[key], started: false, resting: 0 };
+        });
+        const settledTicks = 12, limit = 480;
+        for (let frame = 0; frame < limit; frame++) {
+          for (const take of takes) {
+            const { state } = take;
+            state.ev.length = 0;
+            step(state, specialInput(buttons, frame), guardInput(state));
+            const [f] = state.f;
+            take.started ||= f.mv === take.expected;
+            const idle = f.st === 'idle' || (state.phase === 'ko' && (f.st === 'win' || f.st === 'ko'));
+            take.resting = take.started && idle && f.y >= sim.GY && !f.mv && !state.stop ? take.resting + 1 : 0;
+          }
+          if (takes.every(take => take.resting >= settledTicks)) return { key, buttons, dur: frame + 1 };
+        }
+        const unresolved = takes.filter(take => take.resting < settledTicks).map(take => take.expected);
+        throw Error(`Specials montage did not reach and settle ${unresolved.join(', ')} within ${limit} ticks.`);
+      });
+    }
 
     if (showRuler) {
       const doc = frame.contentDocument;
@@ -294,6 +392,14 @@
     let refState = null, refActor = null;
     let candStartX = 640, refStartX = 640, candCam = 0, refCam = 0;
     let panelTransforms = null;
+    let candidateHeadCenter;
+    let candidateSoleMask, candidateBodyTransform;
+    const soleMaskFormat = manual && compareId && ['walk_fwd', 'walk_back', 'jump', 'jp', 'jk', 'cp', 'sweep'].includes(slot)
+      ? 'alpha160-640x10-msb-v1' : null;
+    const soleContext = soleMaskFormat
+      ? new OffscreenCanvas(640, 10).getContext('2d', { willReadFrequently: true })
+      : null;
+    const emptySoleMask = soleContext ? btoa('\0'.repeat(800)) : undefined;
     const matteFormat = manual && specials && compareId
       ? { encoding: 'zlib-bitmask-v1', width: 1280, height: 720 }
       : null;
@@ -303,16 +409,12 @@
       : null;
     const qcHistory = [];
 
-    function activeInputs() {
-      return specials ? specialSegments[activeSegIdx].inputs : inputs;
-    }
-
     // The iframe may run several steps per render. Queue the next keys while
     // still on the simulation clock, including the steps frozen on contact.
     function queueKeys(tick) {
       game.keys.clear();
       tick -= lead;
-      for (const [start, length, keys] of activeInputs()) {
+      for (const [start, length, keys] of inputs) {
         if (tick < start || tick >= start + length) continue;
         for (const key of keys) game.keys.add('Key' + key);
       }
@@ -361,27 +463,16 @@
       playing = game.S;
       if (round) players = [cpu.create(2, seeded(+seeds[0])), cpu.create(1, seeded(+seeds[1]))];
       else playing.phase = 'fight';
-      const [a, b] = game.S.f;
-      a.f = left ? -1 : 1; b.f = -a.f;
-      b.x = q.has('wall') ? (left ? sim.XL : sim.XR) : 640 + a.f * gap / 2;
-      a.x = b.x - a.f * gap;
-      if (q.get('wall') === 'self') {
-        a.x = left ? sim.XR : sim.XL;
-        b.x = a.x + a.f * gap;
-      }
-      b.hp = health;
-      a.mt = specials ? 100 : meter(Math.max(30, move?.cost || 0));
+      setupFighters(playing, specials ? 100 : meter(Math.max(30, move?.cost || 0)));
+      const [a] = playing.f;
       candStartX = a.x;
       candCam = initialPanelCam(candStartX, 0, compareId ? 640 : 1280);
 
       if (compareCh >= 0) {
         refState = sim.newMatch(compareCh, opponent, stage);
         refState.phase = 'fight';
-        const [ra, rb] = refState.f;
-        ra.f = a.f; rb.f = b.f;
-        ra.x = a.x; rb.x = b.x;
-        rb.hp = health;
-        ra.mt = specials ? 100 : meter(Math.max(30, sim.M[refFighter.mv[slot] || slot]?.cost || 0));
+        setupFighters(refState, specials ? 100 : meter(Math.max(30, sim.M[refFighter.mv[slot] || slot]?.cost || 0)));
+        const [ra] = refState.f;
         refActor = anim.makeActor(compareCh);
         anim.advance(refActor, ra, refState);
         refStartX = ra.x;
@@ -393,9 +484,9 @@
       queueKeys(0);
     }
 
-    const step = sim.step;
     sim.step = (state, a, b) => {
       if (state === playing && interrupted) return;
+      if (state === playing && specials) a = specialInput(specialSegments[activeSegIdx].buttons, state.frame);
       const origA = a;
       if (state === playing && round) {
         a = players[0](state, 0);
@@ -406,8 +497,7 @@
       } else if (state === playing && slot === 'sb' && fighter.id === 'gas' && !q.has('miss') && state.frame === lead) {
         b = sim.B.K;
       } else if (state === playing && guard && state.frame >= guardFrom) {
-        b = state.f[0].x > state.f[1].x ? sim.B.L : sim.B.R;
-        if (guard === 'low') b |= sim.B.D;
+        b = guardInput(state);
       } else if (state === playing && slot === 'sb' && !q.has('miss') && !guard) {
         const t = state.frame - lead;
         if (fighter.id === 'bot' && t === -4) b = sim.B.S;
@@ -416,12 +506,7 @@
       step(state, a, b);
       if (state === playing) {
         if (refState) {
-          let refB = 0;
-          if (round) refB = b;
-          else if (guard && refState.frame >= guardFrom) {
-            refB = refState.f[0].x > refState.f[1].x ? sim.B.L : sim.B.R;
-            if (guard === 'low') refB |= sim.B.D;
-          }
+          const refB = round ? b : guardInput(refState);
           step(refState, origA, refB);
           anim.advance(refActor, refState.f[0], refState);
         }
@@ -444,6 +529,20 @@
 
     function readMattePixels(c, x, width) {
       return new Uint32Array(c.getImageData(x, 0, width, matteFormat.height).data.buffer);
+    }
+
+    function encodeSoleMask(actor, bodyOptions, transform) {
+      const floor = Math.round(transform.d * sim.GY + transform.f);
+      soleContext.resetTransform();
+      soleContext.clearRect(0, 0, 640, 10);
+      soleContext.setTransform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f - floor + 10);
+      anim.drawActor(soleContext, actor, bodyOptions);
+      const pixels = soleContext.getImageData(0, 0, 640, 10).data;
+      const bits = new Uint8Array(800);
+      for (let i = 0; i < 6400; i++) {
+        if (pixels[i * 4 + 3] >= 160) bits[i >> 3] |= 1 << (7 - (i & 7));
+      }
+      return btoa(String.fromCharCode(...bits));
     }
 
     async function encodeActorMatte(canvas) {
@@ -526,6 +625,11 @@
         c.translate(cam, 0);
         // The encoder crops from the backing canvas origin without resizing.
         const transform = manual ? c.getTransform() : null;
+        const trackCandidate = transform && panelLeft === 0;
+        if (trackCandidate) {
+          candidateHeadCenter = candidateBodyTransform = undefined;
+          candidateSoleMask = f.y >= sim.GY ? emptySoleMask : undefined;
+        }
         const cleanPanel = cleanMatte && c.getImageData(panelLeft, 0, panelW, matteFormat.height);
         fx.drawProjectiles(c, stateObj, 0);
         const at = actor.presentation;
@@ -536,7 +640,30 @@
           c.ellipse(Math.round(at?.x ?? f.x), sim.GY + 6, Math.max(18, 62 * sim.CH[f.ch].sc * (1 - h / 520)), Math.max(4, 12 * sim.CH[f.ch].sc * (1 - h / 520)), 0, 0, Math.PI * 2);
           c.fill();
         }
-        const sampleBody = cleanPanel && (bodyOptions => {
+        const sampleBody = cleanPanel || trackCandidate ? bodyOptions => {
+          if (trackCandidate) {
+            const dx = bodyOptions.face * pose.dx;
+            const rootX = (at?.x ?? f.x) + dx, rootY = bodyOptions.y - pose.lift;
+            const scaleX = Number.isFinite(sx) && sx > 0 ? sx : 1;
+            const scaleY = Number.isFinite(sy) && sy > 0 ? sy : 1;
+            const pivotX = Math.round(bodyOptions.x + dx), pivotY = Math.round(rootY);
+            if (airborneTake) {
+              const bodyPivotX = transform.transformPoint({ x: pivotX, y: pivotY }).x;
+              if (Number.isFinite(bodyPivotX)) candidateBodyTransform = { bodyPivotX, bodyScaleX: scaleX };
+            }
+            if (actor.pose && Number.isFinite(actor.head?.x) && Number.isFinite(actor.head?.y)) {
+              // The controller's anchor already follows the presented position
+              // and the cel's facing. Scale it about the renderer's rounded pivot.
+              const x = pivotX + (actor.head.x - rootX) * scaleX;
+              const y = pivotY + (actor.head.y - rootY) * scaleY;
+              const point = transform.transformPoint({ x, y });
+              if (point.x >= 0 && point.x < panelW && point.y >= 0 && point.y < 720) {
+                candidateHeadCenter = [point.x, point.y];
+              }
+            }
+            if (candidateSoleMask) candidateSoleMask = encodeSoleMask(actor, bodyOptions, transform);
+          }
+          if (!cleanPanel) return;
           // Isolate the same sprite over its panel backdrop before any effects.
           cleanMatte.putImageData(cleanPanel, panelLeft, 0);
           cleanMatte.save();
@@ -551,7 +678,7 @@
             before: new Uint32Array(cleanPanel.data.buffer),
             after: readMattePixels(cleanMatte, panelLeft, panelW)
           });
-        });
+        } : undefined;
         drawActorAndEffects(c, actor, f, pose, sx, sy, shudderX, sampleBody);
         fx.drawProjectiles(c, stateObj, 1);
         c.restore();
@@ -562,7 +689,10 @@
         c.textBaseline = 'top';
         c.fillText(label, panelLeft + 14, 14);
         c.restore();
-        return transform && { xOffset: transform.e, xScale: transform.a };
+        return transform && {
+          xOffset: transform.e, xScale: transform.a,
+          ...(airborneTake && { yOffset: transform.f, yScale: transform.d })
+        };
       };
 
       const candCelTag = candDrawing ? ` · ${candDrawing.clip}:${candDrawing.number}` : '';
@@ -625,7 +755,18 @@
         candPose: candDrawing ? `${candDrawing.clip}:${candDrawing.number}:${candPose.dx}:${candPose.lift}` : '',
         refX: rf0 ? (refActor.presentation?.x ?? rf0.x) : null,
         refPose: refDrawing ? `${refDrawing.clip}:${refDrawing.number}` : null,
+        ...(specials && rf0 && {
+          referenceAction: {
+            referenceActiveMove: rf0.mv || null,
+            referenceActionTick: rf0.mv ? rf0.t : null,
+            referenceState: rf0.st,
+            referenceGrounded: rf0.y >= sim.GY
+          }
+        }),
         panels: panelTransforms,
+        headCenter: candidateHeadCenter,
+        soleMask: candidateSoleMask,
+        bodyTransform: candidateBodyTransform,
         camL: candCam,
         startX: candStartX,
         f0: structuredClone(f0),
@@ -784,6 +925,9 @@
           return window.__ffQc.getMeta();
         },
         getMeta() {
+          if (slot === 'guard' && qcEnv.capture && !qcEnv.modelContinuity) {
+            qcEnv.modelContinuity = measureModelContinuity(FF, ch);
+          }
           return {
             fighter: fighter.id,
             ref: refFighter ? refFighter.id : null,
@@ -792,7 +936,16 @@
             width: 1280,
             height: 720,
             gy: sim.GY,
+            ...qcEnv.capture,
+            ...(slot === 'guard' && qcEnv.modelContinuity && { modelContinuity: qcEnv.modelContinuity }),
+            ...(specials && {
+              specialMoves: Object.fromEntries(specialSegments.map(({ key }) => [key, fighter.mv[key]])),
+              ...(refFighter && {
+                referenceSpecialMoves: Object.fromEntries(specialSegments.map(({ key }) => [key, refFighter.mv[key]]))
+              })
+            }),
             ...(matteFormat && { actorMatte: matteFormat }),
+            ...(soleMaskFormat && { soleMaskFormat }),
             frames: qcHistory.map(e => ({
               tick: e.tick,
               move: e.move,
@@ -801,10 +954,26 @@
               poseId: e.poseId,
               poseMove: e.poseMove,
               candX: e.candX,
+              rootY: e.f0.y,
+              grounded: e.f0.y >= sim.GY,
+              activeMove: e.f0.mv || null,
+              actionTick: e.f0.mv ? e.f0.t : null,
+              strikeActive: e.f0.st === 'atk' && !!sim.M[e.f0.mv]?.hit?.some(h => e.f0.t >= h.a[0] && e.f0.t <= h.a[1]),
+              ...(specials && { state: e.f0.st, ...e.referenceAction }),
+              ...(airborneTake && e.panels?.candidate && {
+                // Remove stage travel while keeping the authored cel lift
+                // and atlas pivot offsets visible in the measured hip path.
+                renderRootY: e.panels.candidate.yOffset + e.panels.candidate.yScale
+                  * Math.round(e.actor.presentation?.y ?? e.f0.y),
+                renderScaleY: e.panels.candidate.yScale * e.sy
+              }),
               candPose: e.candPose,
               refX: e.refX,
               refPose: e.refPose,
               panels: e.panels,
+              ...(e.headCenter && { headCenter: e.headCenter }),
+              ...(e.soleMask && { soleMask: e.soleMask }),
+              ...e.bodyTransform,
               ...(e.actorMatte && { actorMatte: e.actorMatte })
             }))
           };
@@ -956,10 +1125,17 @@
       compareCh = sim.CH.findIndex(c => c.id === compareId);
       if (compareCh < 0) throw Error('Unknown comparison fighter. Choose ' + sim.CH.map(c => c.id).join(', '));
     }
-    if (q.has('draft')) {
-      await loadDraft(FF, fighter.id);
-      if (compareId && q.get('draft') === 'both') await loadDraft(FF, compareId);
-    }
+    const draft = q.has('draft');
+    const captureTake = q.has('manual') && compareId;
+    const draftCandidate = draft ? await loadDraft(FF, fighter.id, captureTake) : null;
+    const draftReference = draft && compareId && q.get('draft') === 'both' && compareId !== fighter.id
+      ? await loadDraft(FF, compareId, captureTake) : null;
+    const motionInputs = captureTake ? {
+      candidate: draftCandidate ?? builtMotionFighter(fighter.id),
+      reference: (compareId === fighter.id ? draftCandidate : draftReference) ?? builtMotionFighter(compareId),
+      shared: Object.fromEntries([...frame.contentDocument.querySelectorAll('script[data-ff-shared]')]
+        .map(script => [script.dataset.ffMotion, script.dataset.ffSha256]))
+    } : null;
     const ids = new Set([fighter.id]);
     if (compareId) ids.add(compareId);
     if (q.has('play') || compareId || q.has('ruler')) {
@@ -968,6 +1144,15 @@
       ids.add(rival);
     }
     await cels.load(ids);
+    if (q.has('model-continuity')) {
+      const report = document.createElement('pre');
+      const { checks, failures } = measureModelContinuity(FF, ch);
+      report.textContent = failures.length
+        ? 'FAIL — ' + failures.map(({ move, pose, tick, issue }) => move + ' ' + pose + ' t' + tick + ' ' + issue).join('\n')
+        : 'PASS — ' + fighter.name + ' • ' + checks + ' model continuity checks';
+      document.body.replaceChildren(report);
+      return;
+    }
     if (q.has('motion')) {
       const report = document.createElement('pre');
       const nodes = [report];
@@ -1032,6 +1217,13 @@
         compareCh,
         showRuler: Boolean(compareId || q.has('ruler')),
         manual: q.has('manual'),
+        capture: captureTake ? {
+          captureMode: draft ? 'draft' : 'built',
+          atlasGeneration: motionInputs.candidate.atlasGeneration,
+          motionInputs,
+          facing: q.has('left') ? 'left' : 'right',
+          wall: q.get('wall') === 'self' ? 'self' : q.has('wall') ? 'rival' : null
+        } : null,
         rafControl
       });
     }

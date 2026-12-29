@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { readSheet } = require('../../../tools/webp-sheet.js');
@@ -39,6 +40,22 @@ function jumpMetadata(id) {
   return FF[`${id}Meta`].moves.jump;
 }
 
+function jumpSource(id) {
+  const file = path.join(REPO_ROOT, 'art', id, 'frames', 'jump', 'move.json');
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function authoredLanding(id) {
+  const { timeline } = jumpSource(id);
+  const contact = timeline.findIndex(entry => entry.footPlantTick);
+  assert.ok(contact > 0, `${id}: no authored touchdown`);
+  const firstTick = timeline[contact].tick;
+  return timeline.slice(contact).flatMap(({ tick, duration, pose, runtimeLift }) =>
+    Array.from({ length: duration }, (_, hold) => ({
+      tick: tick - firstTick + hold, pose, lift: runtimeLift ?? 0
+    })));
+}
+
 function rearX(row, pose) {
   return row.x + row.f * (row.pose.dx + Math.sign(row.drawing.number) * pose.footPlant.rearX);
 }
@@ -52,16 +69,25 @@ function assertRejoin({ state, f, actor }, label) {
   return fresh;
 }
 
+function assertLandingExposure(fight, row, exposure, id) {
+  const label = `${id}: recovery tick ${exposure.tick}`;
+  assert.deepEqual([row.st, row.y, row.t], ['idle', GY, exposure.tick], label);
+  assert.deepEqual([row.drawing.poseMove, row.drawing.poseId], ['jump', exposure.pose], label);
+  assert.equal(row.pose.lift, exposure.lift, label);
+  const restored = assertRejoin(fight, `${label} after a rejoin`);
+  assert.equal(restored.landTick, fight.actor.landTick, `${label} restored the landing effect`);
+}
+
 function verticalBounds({ y, pose, drawing }, sy = 1) {
   const [, , , height, , pivotY] = drawing.rect;
   const top = Math.round(y - pose.lift) - pivotY * sy;
   return [top, top + height * sy / drawing.density];
 }
 
-test('each newer fighter exposes every authored air drawing around its actual apex and lands in its registered recovery drawing', () => {
+test('each newer fighter exposes its authored flight and every timed landing exposure', () => {
   const flights = [];
   for (const id of ROSTER_NEWER10) {
-    const { step } = duel(id);
+    const fight = duel(id), { step } = fight;
     const jump = jumpMetadata(id);
     const contact = jump.timeline.find(entry => entry.footPlantTick);
     const airborne = jump.timeline.filter(entry => entry.tick < contact.tick);
@@ -87,8 +113,15 @@ test('each newer fighter exposes every authored air drawing around its actual ap
     }
     const apex = rows.reduce((highest, row) => row.y < highest.y ? row : highest);
     assert.equal(apex.pose.number, airborne.find(entry => entry.phase === 'apex').cel, `${id}: apex drawing misses peak height`);
-    assert.equal(step().pose.number, contact.cel, `${id}: missing second recovery exposure`);
-    assert.equal(step().pose.clip, 'guard', `${id}: recovery should settle into guard`);
+
+    const landing = authoredLanding(id);
+    let row = touchdown;
+    for (const exposure of landing) {
+      assertLandingExposure(fight, row, exposure, id);
+      row = step();
+    }
+    assert.deepEqual([row.st, row.t, row.pose.clip], ['idle', landing.length, 'guard'],
+      `${id}: guard should begin immediately after the last recovery exposure`);
     flights.push(rows.length);
   }
   assert.ok(Math.max(...flights) - Math.min(...flights) >= 8, 'roster fixture must exercise different actual flight durations');
@@ -237,31 +270,50 @@ test('Big Shoe lands and straightens with continuous cels and both soles support
   }
 });
 
-test('a shortened flight retains the apex and lands without replaying takeoff', () => {
-  const fight = duel('mag');
-  fight.step(B.U);
-  fight.f.vy = -6.5;
-  const rows = [fight.advance()];
-  while (rows.at(-1).st === 'jump' && rows.length < 80) rows.push(fight.step());
-  const touchdown = rows.pop();
-  const jump = jumpMetadata('mag');
-  assert.equal(touchdown.st, 'idle');
-  assert.ok(rows.length < 20, 'short-hop fixture must return early');
-  assert.equal(rows.filter(row => row.pose.number === jump.timeline[0].cel).length, 1, 'ground takeoff pose leaked into the air');
-  const apex = rows.reduce((highest, row) => row.y < highest.y ? row : highest);
-  assert.equal(apex.pose.number, jump.timeline.find(entry => entry.phase === 'apex').cel);
-  assert.equal(rows.at(-1).pose.number, jump.timeline.at(-2).cel, 'short flight never reached the descent snap');
-  assert.equal(touchdown.pose.number, jump.timeline.at(-1).cel);
+test('Magmo keeps its apex and reaches every descent drawing in normal and shortened flights', () => {
+  const { timeline } = jumpSource('mag');
+  const contact = timeline.findIndex(entry => entry.footPlantTick);
+  const descent = timeline.slice(contact - 2, contact).map(entry => entry.pose);
+  const apexPose = timeline.find(entry => entry.phase === 'apex').pose;
+  const [firstLanding] = authoredLanding('mag');
+  for (const velocity of [null, -6.5, -4.5, -4]) {
+    const label = velocity === null ? 'mag normal jump' : `mag short hop at ${velocity}`;
+    const fight = duel('mag');
+    let row = fight.step(B.U);
+    if (velocity !== null) {
+      fight.f.vy = velocity;
+      row = fight.advance();
+    }
+    const rows = [];
+    while (row.st === 'jump' && rows.length < 80) {
+      rows.push(row);
+      row = fight.step();
+    }
+    const displayed = rows.map(frame => frame.drawing.poseId);
+    assert.equal(displayed.filter(pose => pose === timeline[0].pose).length, 1, `${label}: ground takeoff pose leaked into the air`);
+    const apex = rows.reduce((highest, frame) => frame.y < highest.y ? frame : highest);
+    assert.equal(apex.drawing.poseId, apexPose, `${label}: apex drawing misses peak height`);
+    assert.deepEqual([...new Set(displayed.filter(pose => descent.includes(pose)))], descent, `${label}: missing or reordered descent drawing`);
+    assert.equal(displayed.at(-1), descent.at(-1), `${label}: missing final reach before touchdown`);
+    if (velocity === null) {
+      const authored = timeline.slice(0, contact).flatMap(entry => Array(entry.duration).fill(entry.pose));
+      assert.deepEqual(displayed, authored, `${label}: changed full-duration flight exposures`);
+    } else {
+      assert.ok(rows.length < 20, `${label}: short-hop fixture must return early`);
+    }
+    assertLandingExposure(fight, row, firstLanding, label);
+  }
 });
 
 test('an air kick interrupts the jump exposure and landing can immediately lead into a different action', () => {
+  const [touchdown] = authoredLanding('bee');
   for (const [bits, state, move, clip] of [
     [B.P, 'atk', 'jab', 'jab'],
     [B.R, 'walk', null, 'walk'],
     [B.D, 'crouch', null, 'low'],
     [B.U, 'jump', null, 'jump']
   ]) {
-    const { step } = duel('bee');
+    const fight = duel('bee'), { step } = fight;
     step(B.U);
     for (let i = 0; i < 8; i++) step();
     let row = step(B.K);
@@ -269,8 +321,7 @@ test('an air kick interrupts the jump exposure and landing can immediately lead 
     assert.equal(row.mv, 'jk');
     assert.equal(row.pose.clip, 'air');
     for (let i = 0; row.st === 'atk' && i < 80; i++) row = step();
-    assert.equal(row.st, 'idle');
-    assert.equal(row.pose.number, jumpMetadata('bee').timeline.at(-1).cel);
+    assertLandingExposure(fight, row, touchdown, 'bee air kick');
 
     const next = step(bits);
     assert.equal(next.st, state);

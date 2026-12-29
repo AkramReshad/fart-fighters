@@ -12,7 +12,11 @@ const { isDeepStrictEqual } = require('node:util');
 const { writeFileAtomic } = require('../gen-common.js');
 const { maybeLoadEnv } = require('../load-env.js');
 const { listWriteContenders } = require('../write-contenders.js');
-const { ALLOWED_MOVES, assertCapturePublished, assertCaptureScope } = require('./capture.js');
+const {
+  ALLOWED_MOVES, DEFAULT_MOVES, SOLE_MASK_FORMAT, SOLE_MASK_MOVES, assertCapturePublished, assertCaptureScope
+} = require('./capture.js');
+const { REVIEW_MEDIA, isDigest, readMotionInputs } = require('./motion-inputs.js');
+const { ROSTER_ORIG5 } = require('./roster.js');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -34,7 +38,8 @@ const ALLOWED_FLAGGED_MOVES = new Set([
   'walk_back',
   'walk_stop',
   'idle',
-  'retreat'
+  'retreat',
+  'crouch', 'dash', 'hit', 'block', 'knockdown', 'throw'
 ]);
 const VALID_POSE_RE = /^[a-zA-Z0-9_:-]+$/;
 const FIGHTER_ID_RE = /^[a-z][a-z0-9]*$/;
@@ -46,9 +51,12 @@ const PUBLICATION_TIMEOUT_MS = 5000;
 const PENDING_REVIEW_TOOL = 'qc-critic-pending-review';
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const CORE_POSE_MOVES = new Set(['walk', 'walk_fwd', 'walk_back', 'retreat', 'walk_stop', 'jab', 'kick']);
+const LEGACY_REVIEW_MOVES = ['walk_fwd', 'walk_back', 'walk_stop', 'jab', 'kick', 'specials'];
 const POSE_ASSERTIONS = ['ankle_stance_lock_pass', 'hip_y_smooth_pass', 'stride_alternation_pass', 'head_scale_stable_pass'];
 const VISUAL_ASSERTIONS = ['chroma_green_clean_pass', 'palette_flicker_pass'];
 const VISUAL_FLAG_PREFIXES = ['Chroma-green fringe detected', 'Palette flicker detected'];
+const CAPTURE_COVERAGE_ASSERTION = 'capture_coverage_pass';
+const SPECIAL_LANDMARK_WARNINGS = /^(?:Stance ankle slide detected|Hip vertical discontinuity|Insufficient stride alternation|Head scale instability)\b/;
 
 function requireCriticApiEnv(options, rootDir) {
   const apiEnv = { ...process.env };
@@ -89,11 +97,25 @@ function buildCriticPrompt(fighter, reference, threshold) {
     `5. silhouette_readability: Are key poses, contact frames, and 1-frame smears readable at arcade speed?`,
     `6. weight_vs_reference: Does cadence (anticipation, snap, contact, follow-through) match the reference quality bar?`,
     ``,
+    `Watch each take at arcade speed and step through every distinct exposure, including the first and last ticks, loop seams, and guard, walk, jump, and attack transitions. Flag flaws even if they last a single tick.`,
+    `Track the same anatomy, head and facial features, costume, and equipment across those exposures. Flag abrupt changes in their size, shape, or volume, extra or missing hands or gear, or a hand or piece of equipment abruptly switching sides. Check the candidate in its own pose sequence as well as against the reference.`,
     `Return verdict "PASS" only if ALL 6 scores are >= ${threshold} and flaggedTicks is empty.`,
     `Whenever any flaw exists, list exact { move, tick, pose, issue } entries in flaggedTicks[].`,
     `Use move for the capture name. When the tick-to-pose summary maps the frame to a different source move, include that source as poseMove. Use the mapped source moveTick for tick when available.`,
     `If a telemetry flag has captureMove, use it for move and use the flag's move for poseMove.`
   ].join('\n');
+}
+
+function isCaptureCoverageFlag(flag) {
+  return flag?.check === CAPTURE_COVERAGE_ASSERTION;
+}
+
+function captureCoverageDetails(flag) {
+  if (!isCaptureCoverageFlag(flag)) return {};
+  return {
+    check: CAPTURE_COVERAGE_ASSERTION,
+    ...(Number.isInteger(flag.videoTick) && flag.videoTick >= 0 ? { videoTick: flag.videoTick } : {})
+  };
 }
 
 function sanitizeTelemetryFlag(ft) {
@@ -108,8 +130,15 @@ function sanitizeTelemetryFlag(ft) {
     pose,
     issue,
     ...(ALLOWED_FLAGGED_MOVES.has(ft?.poseMove) ? { poseMove: ft.poseMove } : {}),
-    ...(ALLOWED_MOVES.has(ft?.captureMove) ? { captureMove: ft.captureMove } : {})
+    ...(ALLOWED_MOVES.has(ft?.captureMove) ? { captureMove: ft.captureMove } : {}),
+    ...(ft.tickSource === 'modelSimulation' ? { tickSource: ft.tickSource } : {}),
+    ...captureCoverageDetails(ft)
   };
+}
+
+function validSpecialObservation(item) {
+  return isRecord(item) && Number.isSafeInteger(item.videoTick) && item.videoTick >= 0
+    && typeof item.observation === 'string' && item.observation.trim().length > 0;
 }
 
 function normalizeVerdict(raw, opts = {}) {
@@ -193,15 +222,26 @@ function normalizeVerdict(raw, opts = {}) {
         pose,
         issue,
         ...(item.poseMove != null ? { poseMove: item.poseMove } : {}),
-        ...(item.captureMove != null ? { captureMove: item.captureMove } : {})
+        ...(item.captureMove != null ? { captureMove: item.captureMove } : {}),
+        ...(item.tickSource === 'modelSimulation' ? { tickSource: item.tickSource } : {}),
+        ...captureCoverageDetails(item)
       };
     });
   }
 
+  let specialReview;
+  if (raw.specialReview !== undefined) {
+    if (!Array.isArray(raw.specialReview) || !raw.specialReview.every(validSpecialObservation)) {
+      throw Error('Critic verdict "specialReview" entries require a montage videoTick and a nonblank observation.');
+    }
+    specialReview = raw.specialReview.map(({ videoTick, observation }) => ({ videoTick, observation: observation.trim() }));
+  }
+
   const telemetryFailed = opts.telemetry?.assertions?.all_pass === false;
-  if (telemetryFailed) {
+  const captureFailures = opts.captureFailures ?? [];
+  if (telemetryFailed || captureFailures.length) {
     const known = new Set(flaggedTicks.map(ft => JSON.stringify(ft)));
-    for (const flag of opts.telemetry.flaggedTicks ?? []) {
+    for (const flag of [...(telemetryFailed ? opts.telemetry.flaggedTicks ?? [] : []), ...captureFailures]) {
       const normalized = sanitizeTelemetryFlag(flag);
       if (!normalized) continue;
       const key = JSON.stringify(normalized);
@@ -211,7 +251,8 @@ function normalizeVerdict(raw, opts = {}) {
     }
   }
   const anyBelowThreshold = RUBRIC_KEYS.some(k => scores[k] < threshold);
-  const verdict = raw.verdict === 'FAIL' || anyBelowThreshold || flaggedTicks.length > 0 || telemetryFailed ? 'FAIL' : 'PASS';
+  const verdict = raw.verdict === 'FAIL' || anyBelowThreshold || flaggedTicks.length > 0
+    || telemetryFailed || captureFailures.length ? 'FAIL' : 'PASS';
   const reviewEvidence = opts.reviewEvidence ?? raw.reviewEvidence;
 
   return {
@@ -223,6 +264,7 @@ function normalizeVerdict(raw, opts = {}) {
     verdict,
     scores,
     flaggedTicks,
+    ...(specialReview && { specialReview }),
     ...(typeof opts.reviewSource === 'string' ? { reviewSource: opts.reviewSource } : {}),
     ...(typeof reviewEvidence === 'string' && SHA256_RE.test(reviewEvidence) ? { reviewEvidence } : {}),
     ...(typeof raw.notes === 'string' && raw.notes.trim() ? { notes: raw.notes.trim() } : {})
@@ -280,13 +322,13 @@ function discoverQcMedia(qcDir, scope) {
     const fullPath = path.join(qcDir, name);
     if (name.endsWith('_025x.mp4')) {
       const stem = name.slice(0, -'_025x.mp4'.length);
-      if (isStaleRelativeToMp4(stem, fullPath)) continue;
+      if (!getSidecarForStem(stem)?.reviewMedia && isStaleRelativeToMp4(stem, fullPath)) continue;
       media.push({ kind: 'video_025x', mimeType: 'video/mp4', path: fullPath });
     } else if (name.endsWith('_1x.mp4')) {
       media.push({ kind: 'video_1x', mimeType: 'video/mp4', path: fullPath });
     } else if (name.endsWith('_strip.png')) {
       const stem = name.slice(0, -'_strip.png'.length);
-      if (isStaleRelativeToMp4(stem, fullPath)) continue;
+      if (!getSidecarForStem(stem)?.reviewMedia && isStaleRelativeToMp4(stem, fullPath)) continue;
       media.push({ kind: 'stride_strip', mimeType: 'image/png', path: fullPath });
     } else {
       const onionMatch = /^(.+)_onion_t(\d+)\.png$/.exec(name);
@@ -317,6 +359,61 @@ function telemetryMoves(telemetry) {
   return typeof telemetry.move === 'string' ? { [telemetry.move]: telemetry } : {};
 }
 
+function specialLandmarkWarnings(telemetry) {
+  const reports = telemetryMoves(telemetry);
+  if (!DEFAULT_MOVES.every(move => reports[move]?.move === move)) return [];
+  const { frameCount, flaggedTicks } = reports.specials;
+  if (!Number.isSafeInteger(frameCount) || !Array.isArray(flaggedTicks)) return [];
+  return flaggedTicks.filter(flag => (
+    !isCaptureCoverageFlag(flag) && typeof flag?.issue === 'string' && SPECIAL_LANDMARK_WARNINGS.test(flag.issue)
+    && Number.isSafeInteger(flag.videoTick) && flag.videoTick >= 0 && flag.videoTick < frameCount
+  )).sort((a, b) => a.videoTick - b.videoTick);
+}
+
+function specialReviewBlocker(verdict, telemetry) {
+  const required = [...new Set(specialLandmarkWarnings(telemetry).map(flag => flag.videoTick))];
+  if (!required.length) return null;
+  const observations = verdict.specialReview;
+  if (Array.isArray(observations) && observations.length === required.length && observations.every(validSpecialObservation)
+      && required.every(videoTick => observations.some(item => item.videoTick === videoTick))) return null;
+  return `Critic approval must include one specialReview observation for each alerted specials montage videoTick (${required.join(', ')}).`;
+}
+
+function isRenderedCapture(meta) {
+  return isRecord(meta) && (Object.hasOwn(meta, 'atlasGeneration')
+    || Object.hasOwn(meta, 'modelContinuity') || (Array.isArray(meta.onionTicks) && Array.isArray(meta.ticks)));
+}
+
+function requiresFullCoverage(captureMeta, moves) {
+  return captureMeta?.requireFullCoverage === true
+    || DEFAULT_MOVES.every(move => moves.has(move))
+    || (Object.values(captureMeta?.moves ?? {}).some(isRenderedCapture)
+      && LEGACY_REVIEW_MOVES.every(move => moves.has(move)));
+}
+
+function captureScenario(capture) {
+  return [capture?.atlasGeneration, capture?.captureMode, capture?.facing, capture?.wall, capture?.motionInputs];
+}
+
+function validCaptureScenario(capture) {
+  const [atlasGeneration, mode, facing, wall] = captureScenario(capture);
+  return typeof atlasGeneration === 'string' && SHA256_RE.test(atlasGeneration)
+    && ['built', 'draft'].includes(mode) && ['left', 'right'].includes(facing)
+    && [null, 'self', 'rival'].includes(wall);
+}
+
+function captureReviewEvidence({ fighter, reference, threshold }, proof, telemetry) {
+  return createHash('sha256').update(JSON.stringify([
+    fighter, reference, threshold, proof.schemaVersion, proof.mediaSha256, captureScenario(proof), proof.complete, telemetry
+  ])).digest('hex');
+}
+
+function capturedReviewMedia(reviewMedia, videoSha256, files, stem) {
+  return reviewMedia?.videoSha256 === videoSha256 && Object.entries(REVIEW_MEDIA).every(([key, suffix]) => (
+    isDigest(reviewMedia?.[key]) && (!files || files.get(stem + suffix)?.digest === reviewMedia[key])
+  ));
+}
+
 function snapshotReviewInputs(qcDir, { fighter, reference, threshold }, telemetry) {
   const captureMetaCandidate = path.join(qcDir, 'capture_meta.json');
   const revision = () => {
@@ -326,10 +423,6 @@ function snapshotReviewInputs(qcDir, { fighter, reference, threshold }, telemetr
   const initialRevision = revision();
   const media = discoverQcMedia(qcDir, { fighter, ref: reference });
   const captureMetaPath = initialRevision !== null ? captureMetaCandidate : null;
-  if (!media.some(item => item.mimeType === 'video/mp4')) {
-    return { media, captureMetaPath, files: new Map(), reviewEvidence: null };
-  }
-
   const names = new Set(media.map(item => path.basename(item.path)));
   if (captureMetaPath) names.add(path.basename(captureMetaPath));
   for (const move of ALLOWED_MOVES) {
@@ -348,11 +441,40 @@ function snapshotReviewInputs(qcDir, { fighter, reference, threshold }, telemetr
   assertCapturePublished(qcDir);
   if (revision() !== initialRevision) throw Error('QC capture evidence changed during review discovery. Retry review.');
   const reviewedInputs = [...files].map(([name, file]) => [name, file.digest]);
+  const captureMeta = files.get('capture_meta.json')?.json;
+  const sidecars = [...ALLOWED_MOVES].map(move => files.get(`${fighter}_${move}_meta.json`)?.json);
+  const rendered = sidecars.filter(isRenderedCapture);
+  const takes = new Set([...ALLOWED_MOVES].filter(move => files.has(`${fighter}_${move}_1x.mp4`)));
+  const incompleteMove = DEFAULT_MOVES.find(move => {
+    const stem = `${fighter}_${move}`;
+    const sidecar = files.get(`${stem}_meta.json`)?.json;
+    return !capturedReviewMedia(sidecar?.reviewMedia, files.get(`${stem}_1x.mp4`)?.digest, files, stem);
+  });
+  const fullCoverage = requiresFullCoverage(captureMeta, takes);
+  const realCapture = fullCoverage || rendered.length > 0;
+  const captureFailures = rendered.flatMap(meta => (
+    Array.isArray(meta.modelContinuity?.failures)
+      ? meta.modelContinuity.failures.map(failure => ({ ...failure, captureMove: meta.move, tickSource: 'modelSimulation' }))
+      : []
+  ));
+  const captureProof = realCapture ? {
+    schemaVersion: 2,
+    mediaSha256: createHash('sha256').update(JSON.stringify(reviewedInputs)).digest('hex'),
+    atlasGeneration: rendered[0]?.atlasGeneration ?? null,
+    captureMode: rendered[0]?.captureMode ?? null,
+    facing: rendered[0]?.facing,
+    wall: rendered[0]?.wall,
+    motionInputs: rendered[0]?.motionInputs,
+    complete: incompleteMove === undefined
+  } : null;
   const analyzedMoves = Object.keys(telemetryMoves(telemetry)).sort();
-  const reviewEvidence = createHash('sha256')
-    .update(JSON.stringify([fighter, reference, threshold, reviewedInputs, analyzedMoves]))
-    .digest('hex');
-  return { media, captureMetaPath, files, reviewEvidence };
+  let reviewEvidence = null;
+  if (media.some(item => item.mimeType === 'video/mp4')) {
+    reviewEvidence = captureProof
+      ? captureReviewEvidence({ fighter, reference, threshold }, captureProof, telemetry)
+      : createHash('sha256').update(JSON.stringify([fighter, reference, threshold, reviewedInputs, analyzedMoves])).digest('hex');
+  }
+  return { media, captureMetaPath, files, reviewEvidence, captureProof, captureFailures, fullCoverage, incompleteMove };
 }
 
 function isVisualTelemetryFlag(flag) {
@@ -373,29 +495,66 @@ function assertionsPass(report, { strictVisual, visualOnly = false }) {
     && report.flaggedTicks.length === 0;
 }
 
-function repairPassBlocker(qcDir, verdict, telemetry, { strictVisual = false, requiredMoves = [] } = {}, inputs) {
+function modelContinuityPass(proof, fighter) {
+  return proof?.schemaVersion === 1 && proof.fighter === fighter
+    && Number.isSafeInteger(proof.checks) && proof.checks > 0
+    && isRecord(proof.metrics) && Object.keys(proof.metrics).length > 0
+    && Array.isArray(proof.failures) && proof.failures.length === 0;
+}
+
+function matchingCaptureIdentity(report, capture) {
+  return isDeepStrictEqual(captureScenario(report), captureScenario(capture));
+}
+
+function validGroundedSoleProof(report, sidecar) {
+  const samples = report?.metrics?.sole_mask_grounded_samples;
+  if (report?.soleMaskFormat !== SOLE_MASK_FORMAT || !Number.isSafeInteger(report.frameCount)
+      || !Number.isSafeInteger(samples) || samples <= 0 || samples > report.frameCount) return false;
+  if ((report.move === 'walk_fwd' || report.move === 'walk_back') && samples !== report.frameCount) return false;
+  return !sidecar || (sidecar.soleMaskFormat === SOLE_MASK_FORMAT
+    && samples === sidecar.ticks.filter(tick => tick?.grounded === true).length);
+}
+
+function repairPassBlocker(qcDir, verdict, telemetry, { strictVisual = false, requiredMoves = [], rootDir = REPO_ROOT } = {}, inputs) {
+  const { fighter, reference } = verdict;
+  const { files, captureMetaPath, reviewEvidence, captureProof, captureFailures, fullCoverage, incompleteMove } =
+    inputs ?? snapshotReviewInputs(qcDir, verdict, telemetry);
+  if (captureFailures.length) return 'Current rendered model continuity failed.';
+  strictVisual ||= fullCoverage;
   if (!assertionsPass(telemetry, { strictVisual })) {
     return 'Current pose telemetry must pass all required assertions.';
   }
   const reports = telemetryMoves(telemetry);
   if (!Object.keys(reports).length) return 'Pose telemetry must identify the analyzed capture moves.';
 
-  const { fighter, reference } = verdict;
-  const { files, captureMetaPath, reviewEvidence } = inputs ?? snapshotReviewInputs(qcDir, verdict, telemetry);
   if (!reviewEvidence) return 'Current QC capture video is missing.';
   const captureMeta = files.get('capture_meta.json')?.json;
   if (captureMetaPath && (captureMeta?.fighter !== fighter || captureMeta.ref !== reference
       || !isRecord(captureMeta.moves) || Object.keys(captureMeta.moves).some(move => !ALLOWED_MOVES.has(move)))) {
     return 'Capture metadata must match the reviewed fighter, reference and move scope.';
   }
+  if (captureProof) {
+    if (fullCoverage && !captureProof.complete) {
+      return `Full QC requires current captures for all ${DEFAULT_MOVES.length} moves. ${incompleteMove} needs matched 1x, 0.25x, strip and tick sidecar evidence.`;
+    }
+    const currentMotion = readMotionInputs(rootDir, fighter, reference, { draft: captureProof.captureMode === 'draft' });
+    if (!captureMeta || !validCaptureScenario(captureProof)
+        || !currentMotion || captureProof.atlasGeneration !== currentMotion.candidate.atlasGeneration
+        || !isDeepStrictEqual(captureProof.motionInputs, currentMotion)) {
+      return 'Capture metadata must identify the current packed fighter generation and loaded motion inputs for both fighters.';
+    }
+    if (fullCoverage && telemetry.assertions[CAPTURE_COVERAGE_ASSERTION] !== true) {
+      return 'Full QC telemetry must prove rendered capture coverage.';
+    }
+  }
 
-  const poseMoves = new Set([...requiredMoves, ...Object.keys(reports)]);
+  const poseMoves = new Set([...requiredMoves, ...Object.keys(reports), ...(fullCoverage ? DEFAULT_MOVES : [])]);
   const scopedMoves = new Set([...poseMoves, ...Object.keys(captureMeta?.moves ?? {})]);
   for (const move of ALLOWED_MOVES) {
     const stem = `${fighter}_${move}`;
     if (files.has(`${stem}_1x.mp4`) || files.has(`${stem}_025x.mp4`) || files.has(`${stem}_meta.json`)) {
       scopedMoves.add(move);
-      if (CORE_POSE_MOVES.has(move)) poseMoves.add(move);
+      if (captureProof || CORE_POSE_MOVES.has(move)) poseMoves.add(move);
     }
   }
   const specialsExempt = [...poseMoves].some(move => move !== 'specials');
@@ -418,24 +577,124 @@ function repairPassBlocker(qcDir, verdict, telemetry, { strictVisual = false, re
         || report.captureEvidence?.sidecarSha256 !== sidecar.digest) {
       return `Pose telemetry for ${move} must match the current clip and tick sidecar.`;
     }
+    if (captureProof && (!matchingCaptureIdentity(meta, captureProof) || !matchingCaptureIdentity(report, meta))) {
+      return `Capture and pose telemetry for ${move} must match the reviewed generation and scenario.`;
+    }
+    if (fullCoverage && !isDeepStrictEqual(report.reviewMedia, meta.reviewMedia)) {
+      return `Pose telemetry for ${move} must identify all captured review media.`;
+    }
+    if (captureProof && report.assertions?.[CAPTURE_COVERAGE_ASSERTION] !== true) {
+      return `Pose telemetry for ${move} must prove rendered capture coverage.`;
+    }
+    if (fullCoverage && SOLE_MASK_MOVES.has(move) && !validGroundedSoleProof(report, meta)) {
+      return `Pose telemetry for ${move} must prove grounded sole masks from the current tick sidecar.`;
+    }
+    if (captureProof && move === 'guard' && (!modelContinuityPass(meta.modelContinuity, fighter)
+        || !isDeepStrictEqual(report.modelContinuity, meta.modelContinuity)
+        || report.assertions?.model_continuity_pass !== true
+        || (fullCoverage && telemetry.assertions.model_continuity_pass !== true))) {
+      return 'Guard pose telemetry must prove current rendered model continuity.';
+    }
     if (!assertionsPass(report, { strictVisual, visualOnly: move === 'specials' && specialsExempt })) {
       return `Pose telemetry for ${move} must pass all required assertions.`;
     }
   }
   if (verdict.reviewEvidence !== reviewEvidence) return 'Critic approval must identify the current review packet.';
+  return captureProof?.complete ? specialReviewBlocker(verdict, telemetry) : null;
+}
+
+function releaseMotionBlocker(rootDir, fighter, capture, reference = capture?.motionInputs?.reference?.id) {
+  const currentMotion = readMotionInputs(rootDir, fighter, reference);
+  if (!currentMotion || capture?.captureMode !== 'built'
+      || capture?.atlasGeneration !== currentMotion.candidate.atlasGeneration
+      || !isDeepStrictEqual(capture?.motionInputs, currentMotion)) {
+    const changed = currentMotion && Object.keys(currentMotion).filter(key => (
+      !isDeepStrictEqual(capture?.motionInputs?.[key], currentMotion[key])
+    ));
+    const detail = changed?.length ? ` (${changed.join(', ')} inputs differ)` : '';
+    return `Release requires current loaded motion inputs for both fighters${detail}.`;
+  }
   return null;
 }
 
-function buildTelemetrySummary(telemetry) {
+function releaseTelemetryBlocker(rootDir, fighter, telemetry, reference = telemetryMoves(telemetry).guard?.motionInputs?.reference?.id) {
+  const reports = telemetryMoves(telemetry);
+  const guard = reports.guard;
+  if (!assertionsPass(telemetry, { strictVisual: true })
+      || telemetry.assertions[CAPTURE_COVERAGE_ASSERTION] !== true
+      || telemetry.assertions.model_continuity_pass !== true) {
+    return 'Release requires passing pose, visual and rendered model continuity telemetry.';
+  }
+  const motionBlocker = releaseMotionBlocker(rootDir, fighter, guard, reference);
+  if (motionBlocker) return motionBlocker;
+  for (const move of DEFAULT_MOVES) {
+    const report = reports[move];
+    if (report?.move !== move || !validCaptureScenario(report) || report.captureMode !== 'built'
+        || !matchingCaptureIdentity(report, guard)
+        || !capturedReviewMedia(report.reviewMedia, report.captureEvidence?.videoSha256)
+        || !isDigest(report.captureEvidence?.sidecarSha256)
+        || report.assertions?.[CAPTURE_COVERAGE_ASSERTION] !== true
+        || !assertionsPass(report, { strictVisual: true, visualOnly: move === 'specials' })) {
+      return `Release requires passing ${move} telemetry for the current built fighter.`;
+    }
+    if (SOLE_MASK_MOVES.has(move) && !validGroundedSoleProof(report)) {
+      return `Release requires validated grounded sole masks for ${move}.`;
+    }
+  }
+  if (!modelContinuityPass(guard.modelContinuity, fighter) || guard.assertions?.model_continuity_pass !== true) {
+    return 'Release guard telemetry must prove rendered model continuity.';
+  }
+  return null;
+}
+
+function releaseReviewBlocker(rootDir, verdict, telemetry, fighter = verdict?.fighter) {
+  if (!isRecord(verdict) || verdict.fighter !== fighter || !ROSTER_ORIG5.includes(verdict.reference)) {
+    return 'Critic approval must identify the requested fighter and an original roster reference.';
+  }
+  if (verdict.verdict !== 'PASS' || !['imported', 'api'].includes(verdict.reviewSource)
+      || !Array.isArray(verdict.flaggedTicks) || verdict.flaggedTicks.length) {
+    return 'Critic approval requires an imported or API PASS with no flagged frames.';
+  }
+  if (!Number.isInteger(verdict.threshold) || verdict.threshold < 4 || verdict.threshold > 5
+      || RUBRIC_KEYS.some(key => !Number.isInteger(verdict.scores?.[key])
+        || verdict.scores[key] < verdict.threshold || verdict.scores[key] > 5)) {
+    return 'Critic approval requires a release threshold of at least 4 and passing scores for every rubric dimension.';
+  }
+  const blocker = releaseTelemetryBlocker(rootDir, fighter, telemetry, verdict.reference);
+  if (blocker) return blocker;
+  const proof = verdict.captureProof;
+  if (proof?.schemaVersion !== 2 || proof.complete !== true
+      || !matchingCaptureIdentity(proof, telemetryMoves(telemetry).guard)
+      || !SHA256_RE.test(proof.mediaSha256 ?? '')
+      || captureReviewEvidence(verdict, proof, telemetry) !== verdict.reviewEvidence) {
+    return 'Critic approval must identify all release captures and telemetry for the current built fighter.';
+  }
+  return specialReviewBlocker(verdict, telemetry);
+}
+
+function reviewCapturedVerdict(qcDir, verdict, telemetry, options, inputs) {
+  const reviewBlocker = verdict.verdict === 'PASS' && (options || inputs.captureProof)
+    ? repairPassBlocker(qcDir, verdict, telemetry, options, inputs)
+    : null;
+  if (!reviewBlocker && verdict.verdict === 'PASS' && inputs.captureProof) {
+    verdict.captureProof = inputs.captureProof;
+  }
+  return reviewBlocker;
+}
+
+function buildTelemetrySummary(telemetry, { complete = false } = {}) {
   if (!telemetry || typeof telemetry !== 'object') return null;
   const flaggedTicks = Array.isArray(telemetry.flaggedTicks) ? telemetry.flaggedTicks : null;
   if (isRecord(telemetry.moves)) {
     const moves = Object.entries(telemetry.moves);
     const specialsExempt = moves.some(([key, report]) => (report?.move ?? key) !== 'specials');
+    const specialCheck = flag => isVisualTelemetryFlag(flag) || isCaptureCoverageFlag(flag);
     const aggregateFlags = flaggedTicks?.filter(flag => (
-      !specialsExempt || (flag?.captureMove || flag?.move) !== 'specials' || isVisualTelemetryFlag(flag)
+      !specialsExempt || (flag?.captureMove || flag?.move) !== 'specials' || specialCheck(flag)
     ));
-    const flagKey = ft => JSON.stringify([ft?.move, ft?.tick, ft?.pose, ft?.issue, ft?.videoTick, ft?.captureMove, ft?.poseMove]);
+    const flagKey = ft => JSON.stringify([
+      ft?.move, ft?.tick, ft?.pose, ft?.issue, ft?.videoTick, ft?.captureMove, ft?.poseMove, ft?.check
+    ]);
     const aggregateFlagKeys = aggregateFlags && new Set(aggregateFlags.map(flagKey));
     const movesSummary = {};
     let assertions = telemetry.assertions;
@@ -443,24 +702,24 @@ function buildTelemetrySummary(telemetry) {
       if (!isRecord(m)) continue;
       const moveFlags = Array.isArray(m.flaggedTicks) ? m.flaggedTicks : [];
       if (specialsExempt && (m.move ?? k) === 'specials') {
-        const visualAssertions = Object.fromEntries(VISUAL_ASSERTIONS.filter(key => Object.hasOwn(m.assertions ?? {}, key))
-          .map(key => [key, m.assertions[key]]));
-        const visualFlags = moveFlags.filter(isVisualTelemetryFlag);
-        if (visualFlags.length || Object.keys(visualAssertions).length) {
+        const specialAssertions = Object.fromEntries([...VISUAL_ASSERTIONS, CAPTURE_COVERAGE_ASSERTION]
+          .filter(key => Object.hasOwn(m.assertions ?? {}, key)).map(key => [key, m.assertions[key]]));
+        const specialFlags = moveFlags.filter(specialCheck);
+        if (specialFlags.length || Object.keys(specialAssertions).length) {
           const metrics = Object.fromEntries(Object.entries(m.metrics ?? {}).filter(([key]) => (
             key.startsWith('chroma_green_') || key.startsWith('palette_flicker_')
           )));
-          movesSummary[k] = { assertions: visualAssertions, metrics, flaggedTicks: visualFlags };
+          movesSummary[k] = { assertions: specialAssertions, metrics, flaggedTicks: specialFlags };
         }
         // Legacy mixed reports dropped all special flags from the aggregate.
-        for (const flag of visualFlags) {
+        for (const flag of specialFlags) {
           if (aggregateFlagKeys && !aggregateFlagKeys.has(flagKey(flag))) {
             aggregateFlags.push(flag);
             aggregateFlagKeys.add(flagKey(flag));
           }
         }
-        const failed = Object.entries(visualAssertions).filter(([, passed]) => passed !== true);
-        if (visualFlags.length || failed.length) {
+        const failed = Object.entries(specialAssertions).filter(([, passed]) => passed !== true);
+        if (specialFlags.length || failed.length) {
           assertions = { ...assertions, ...Object.fromEntries(failed), all_pass: false };
         }
         continue;
@@ -468,13 +727,16 @@ function buildTelemetrySummary(telemetry) {
       movesSummary[k] = {
         assertions: m.assertions,
         metrics: m.metrics,
+        ...(m.modelContinuity && { modelContinuity: m.modelContinuity }),
         flaggedTicks: aggregateFlagKeys ? moveFlags.filter(ft => aggregateFlagKeys.has(flagKey(ft))) : moveFlags
       };
     }
+    const specialWarnings = complete ? specialLandmarkWarnings(telemetry) : [];
     return {
       assertions,
       metrics: telemetry.metrics,
       flaggedTicks: aggregateFlags ?? Object.values(movesSummary).flatMap(m => m.flaggedTicks),
+      ...(specialWarnings.length && { specialWarnings }),
       moves: movesSummary
     };
   }
@@ -513,13 +775,10 @@ function withCriticPublication(outDir, publish) {
   }
 }
 
-function publishApiReview(review, outPath, { mode, recovering = false }) {
+function publishApiReview(review, outPath, { mode, rootDir, recovering = false }) {
   const { manifest, response, qcDir, telemetryPath, requireTelemetry, repairPassOptions } = review;
   const { fighter, reference, threshold, reviewEvidence } = manifest;
-  const normalized = normalizeVerdict(JSON.parse(response), {
-    fighter, reference, threshold, reviewSource: 'api', reviewEvidence,
-    telemetry: requireTelemetry ? manifest.telemetrySummary : undefined
-  });
+  let normalized;
   const outDir = path.dirname(outPath);
   const manifestPath = path.join(outDir, 'critic-manifest.json');
   const reviewBlocker = withCriticPublication(outDir, () => {
@@ -528,19 +787,25 @@ function publishApiReview(review, outPath, { mode, recovering = false }) {
     if (currentInputs.reviewEvidence !== reviewEvidence) {
       throw Error('QC capture evidence changed during video review. Generate a fresh review packet.');
     }
-    const blocker = repairPassOptions && normalized.verdict === 'PASS'
-      ? repairPassBlocker(qcDir, normalized, currentTelemetry, repairPassOptions, currentInputs)
-      : null;
+    normalized = normalizeVerdict(JSON.parse(response), {
+      fighter, reference, threshold, reviewSource: 'api', reviewEvidence,
+      telemetry: requireTelemetry || currentInputs.captureProof ? manifest.telemetrySummary : undefined,
+      captureFailures: currentInputs.captureFailures
+    });
+    const scope = requireTelemetry || currentInputs.captureProof ? { ...repairPassOptions, rootDir } : undefined;
+    const blocker = reviewCapturedVerdict(qcDir, normalized, currentTelemetry, scope, currentInputs);
     if (recovering && blocker) throw Error(`Pending critic review could not be published. ${blocker}`);
     writeFileAtomic(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
     writeFileAtomic(path.join(outDir, 'critic_raw_response.json'), response);
     if (!blocker) writeFileAtomic(outPath, JSON.stringify(normalized, null, 2) + '\n');
     return blocker;
   });
-  return { mode, manifestPath, outPath, verdict: normalized, ...(reviewBlocker ? { reviewBlocker } : {}) };
+  return reviewBlocker
+    ? { mode, manifestPath, outPath, status: 'AWAITING_REVIEW', reviewBlocker }
+    : { mode, manifestPath, outPath, verdict: normalized };
 }
 
-function recoverPendingReview(review, { fighter, reference, threshold, qcDir, telemetryPath, outPath, mode }) {
+function recoverPendingReview(review, { fighter, reference, threshold, qcDir, telemetryPath, outPath, mode, rootDir }) {
   const { manifest, repairPassOptions } = review;
   const validRepairScope = isRecord(repairPassOptions) && typeof repairPassOptions.strictVisual === 'boolean'
     && Array.isArray(repairPassOptions.requiredMoves) && repairPassOptions.requiredMoves.every(move => ALLOWED_MOVES.has(move));
@@ -558,7 +823,7 @@ function recoverPendingReview(review, { fighter, reference, threshold, qcDir, te
       || qcDir !== review.qcDir || telemetryPath !== review.telemetryPath) {
     throw Error('Pending critic review scope does not match. Use the original fighter, QC directory and telemetry path.');
   }
-  return publishApiReview(review, outPath, { mode, recovering: true });
+  return publishApiReview(review, outPath, { mode, rootDir, recovering: true });
 }
 
 function evaluateCritic(options = {}) {
@@ -594,19 +859,35 @@ function evaluateCritic(options = {}) {
     if (raw?.tool === PENDING_REVIEW_TOOL) {
       return recoverPendingReview(raw, {
         fighter, reference: options.ref, threshold: options.threshold === undefined ? undefined : threshold,
-        qcDir, telemetryPath, outPath, mode
+        qcDir, telemetryPath, outPath, mode, rootDir
       });
     }
-    const normalized = normalizeVerdict(raw, { fighter, reference: options.ref, threshold, reviewSource: 'imported' });
-    withCriticPublication(path.dirname(outPath), () => writeFileAtomic(outPath, JSON.stringify(normalized, null, 2) + '\n'));
-    return { mode, outPath, verdict: normalized };
+    return withCriticPublication(path.dirname(outPath), () => {
+      const scope = { fighter, reference: options.ref ?? raw?.reference ?? reference, threshold };
+      const telemetry = readOptionalTelemetry(telemetryPath);
+      const inputs = snapshotReviewInputs(qcDir, scope, telemetry);
+      const verdict = normalizeVerdict(raw, {
+        ...scope, reviewSource: 'imported', captureFailures: inputs.captureFailures
+      });
+      const reviewBlocker = reviewCapturedVerdict(qcDir, verdict, telemetry,
+        inputs.captureProof ? { rootDir } : undefined, inputs);
+      if (reviewBlocker) return { mode, outPath, status: 'AWAITING_REVIEW', reviewBlocker };
+      writeFileAtomic(outPath, JSON.stringify(verdict, null, 2) + '\n');
+      return { mode, outPath, verdict };
+    });
   }
 
   const telemetry = readOptionalTelemetry(telemetryPath);
-  const telemetrySummary = buildTelemetrySummary(telemetry);
   const reviewScope = { fighter, reference, threshold };
-  const { media, captureMetaPath, reviewEvidence } = snapshotReviewInputs(qcDir, reviewScope, telemetry);
-  const prompt = buildCriticPrompt(fighter, reference, threshold);
+  const { media, captureMetaPath, reviewEvidence, captureProof } = snapshotReviewInputs(qcDir, reviewScope, telemetry);
+  const telemetrySummary = buildTelemetrySummary(telemetry, { complete: captureProof?.complete });
+  let prompt = buildCriticPrompt(fighter, reference, threshold);
+  if (telemetrySummary?.specialWarnings?.length) {
+    prompt += '\nInspect the specials montage at every unique videoTick in telemetrySummary.specialWarnings and inspect its neighboring frames. '
+      + 'videoTick is the zero-based frame index in the full montage. The tick field identifies a position in the source action. '
+      + 'For PASS include one specialReview entry { videoTick, observation } per alerted frame with a concrete visual observation. '
+      + 'Record any visible defect in flaggedTicks and return FAIL.';
+  }
   const manifest = {
     schemaVersion: 1,
     tool: 'qc-critic',
@@ -673,7 +954,7 @@ function evaluateCritic(options = {}) {
         requireTelemetry: Boolean(options.requireTelemetry),
         repairPassOptions: options.repairPassOptions
       };
-      return publishApiReview(review, outPath, { mode });
+      return publishApiReview(review, outPath, { mode, rootDir });
     } catch (error) {
       if (error.code !== 'CRITIC_PUBLICATION_BUSY') throw error;
       const pendingPath = `${runDir}.pending-review.json`;
@@ -722,7 +1003,10 @@ if (require.main === module) {
   try {
     const opts = parseCli(process.argv);
     const res = evaluateCritic(opts);
-    if (res.verdict) {
+    if (res.reviewBlocker) {
+      console.error(`CRITIC (${res.mode}): ${opts.fighter} -> ${res.status}. ${res.reviewBlocker}`);
+      process.exitCode = 1;
+    } else if (res.verdict) {
       console.log(`CRITIC (${res.mode}): ${res.verdict.fighter} vs ${res.verdict.reference} -> ${res.verdict.verdict} (${res.outPath})`);
     } else {
       console.log(`CRITIC (${res.mode}): ${opts.fighter} -> ${res.status} (${res.manifestPath})`);
@@ -742,7 +1026,14 @@ module.exports = {
   discoverQcMedia,
   buildTelemetrySummary,
   readOptionalTelemetry,
-  repairPassBlocker,
+  isCaptureCoverageFlag,
+  isRenderedCapture,
+  requiresFullCoverage,
+  snapshotReviewInputs,
+  reviewCapturedVerdict,
+  releaseMotionBlocker,
+  releaseTelemetryBlocker,
+  releaseReviewBlocker,
   requireCriticApiEnv,
   withCriticPublication,
   normalizeVerdict,

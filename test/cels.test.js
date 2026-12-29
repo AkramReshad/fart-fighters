@@ -374,6 +374,176 @@ test('a low guard stays down through a crossover and a restored crouch', () => {
   assert.deepEqual(fresh.pose, actor.pose);
 });
 
+test('PU 3000 returns from Skid Mark to guard before responding to crouch input', () => {
+  for (const input of [0, B.D]) {
+    const state = duel('bot'), f = state.f[1], actor = anim.makeActor(f.ch);
+    f.x = 1000;
+    sim.step(state, 0, B.L | B.S);
+    assert.equal(f.mv, 'bot_ss');
+    anim.advance(actor, f, state);
+    for (let t = 1; t < sim.M.bot_ss.dur; t++) {
+      sim.step(state, 0, 0);
+      anim.advance(actor, f, state);
+    }
+    assert.deepEqual([f.st, actor.pose.clip, actor.pose.number], ['atk', 'drive', 12]);
+
+    sim.step(state, 0, input);
+    anim.advance(actor, f, state);
+    assert.deepEqual([f.st, actor.pose.clip, actor.pose.number], ['idle', 'guard', 1]);
+
+    sim.step(state, 0, input);
+    anim.advance(actor, f, state);
+    assert.deepEqual([f.st, actor.pose.clip, actor.pose.number],
+      input ? ['crouch', 'low', 1] : ['idle', 'guard', 1]);
+  }
+});
+
+test('crouching punch and sweep still rise from their crouched recovery', () => {
+  for (const [move, input, lastCel] of [['cp', B.P, 3], ['sweep', B.K, 4]]) {
+    const state = duel('bot'), f = state.f[1], actor = anim.makeActor(f.ch);
+    f.x = 1000;
+    sim.step(state, 0, B.D | input);
+    assert.equal(f.mv, move);
+    anim.advance(actor, f, state);
+    for (let t = 1; t < sim.M[move].dur; t++) {
+      sim.step(state, 0, 0);
+      anim.advance(actor, f, state);
+    }
+    assert.deepEqual([f.st, actor.pose.clip, actor.pose.number], ['atk', 'low', lastCel]);
+
+    const rise = [];
+    for (let t = 0; t < 7; t++) {
+      sim.step(state, 0, 0);
+      anim.advance(actor, f, state);
+      rise.push([actor.pose.clip, actor.pose.number]);
+    }
+    assert.deepEqual(rise, [['low', 4], ['low', 4], ['low', 2], ['low', 2], ['low', 1], ['low', 1], ['guard', 1]], move);
+  }
+});
+
+test('crouching attacks descend from standing and stay low when entered from crouch', () => {
+  for (const [move, button, crouchedNextCel] of [['cp', B.P, 5], ['sweep', B.K, 3]]) {
+    for (const crouched of [false, true]) {
+      const state = duel('wiz'), f = state.f[1], actor = anim.makeActor(f.ch);
+      f.x = 1000;
+      for (let t = 0; t < 6; t++) {
+        sim.step(state, 0, crouched ? B.D : 0);
+        anim.advance(actor, f, state);
+      }
+
+      for (const [tick, cel] of (crouched ? [3, crouchedNextCel] : [1, 2]).entries()) {
+        sim.step(state, 0, B.D | (tick ? 0 : button));
+        anim.advance(actor, f, state);
+        const label = `${move}, ${crouched ? 'crouching' : 'standing'} entry, tick ${tick}`;
+        assert.deepEqual([f.mv, f.t], [move, tick], label);
+        assert.deepEqual([actor.pose.clip, actor.pose.number], ['low', cel], label);
+        const cold = restoredOpponent(state, actor).pose;
+        assert.deepEqual([cold.clip, cold.number], ['low', tick + 1], `${label}, cold snapshot`);
+      }
+    }
+  }
+});
+
+test('Gasdini’s air kick continues downward through retraction and clears the floor', () => {
+  const ch = CH.findIndex(fighter => fighter.id === 'wiz');
+  for (const [delay, expectedRecoveryTicks] of [[19, 4], [46, 0]]) {
+    const state = sim.newMatch(ch, 0, 1), [f] = state.f;
+    const actor = anim.makeActor(ch), crowns = [];
+    state.phase = 'fight';
+    let kicked = false;
+    for (let t = 0; t < 60; t++) {
+      sim.step(state, t === 0 ? B.U : t === delay ? B.K : 0, 0);
+      anim.advance(actor, f, state);
+      if (f.mv !== 'jk') continue;
+      kicked = true;
+      const { rect, density } = actor.art.drawing(actor.pose);
+      const top = Math.round(f.y - actor.pose.lift) - rect[5];
+      assert.ok(top + rect[3] / density <= sim.GY + 1, `jump-kick delay ${delay}, tick ${f.t}`);
+      if (f.t >= 26 && f.t <= 29) crowns.push(top);
+    }
+    assert.ok(kicked, `jump-kick delay ${delay} entered the attack`);
+    assert.equal(crowns.length, expectedRecoveryTicks, `jump-kick delay ${delay} recovery frames`);
+    assert.ok(crowns.every((y, i) => !i || y >= crowns[i - 1]),
+      `jump-kick delay ${delay} reversed the crown trajectory: ${crowns.join(', ')}`);
+  }
+});
+
+test('Brioche’s air kick folds into descent and clears the floor until landing', () => {
+  const ch = CH.findIndex(fighter => fighter.id === 'bri');
+  for (const [delay, foldFrames] of [[1, 6], [19, 6], [21, 4]]) {
+    const state = sim.newMatch(ch, 0, 1), [f] = state.f;
+    const actor = anim.makeActor(ch), crowns = [];
+    state.phase = 'fight';
+    let finalSole;
+    for (let tick = 0; tick < 60; tick++) {
+      sim.step(state, tick === 0 ? B.U : tick === delay ? B.K : 0, 0);
+      anim.advance(actor, f, state);
+      if (actor.landTick === 0) break;
+      if (f.mv !== 'jk' || f.t < 24) continue;
+      const { rect, density } = actor.art.drawing(actor.pose);
+      const originY = Math.round(f.y - actor.pose.lift);
+      if (f.t <= 29) crowns.push(originY - rect[5]);
+      finalSole = originY + rect[3] / density - rect[5];
+      assert.ok(finalSole <= sim.GY + 1, `jump-kick delay ${delay}, recovery tick ${f.t} penetrated the floor`);
+    }
+    assert.equal(actor.landTick, 0, `jump-kick delay ${delay} reached landing`);
+    assert.equal(crowns.length, foldFrames, `jump-kick delay ${delay} displayed the full available fold`);
+    assert.ok(crowns.every((y, i) => !i || y >= crowns[i - 1] - 2),
+      `jump-kick delay ${delay} reversed its crown trajectory: ${crowns.join(', ')}`);
+    if (delay >= 19) assert.ok(finalSole >= sim.GY - 5, `jump-kick delay ${delay} missed the landing pose`);
+  }
+});
+
+test('an unobstructed advance or retreat displays every authored stride drawing in order', () => {
+  function distinctCycle(drawings) {
+    const changes = drawings.filter((drawing, i) => i === 0 || drawing !== drawings[i - 1]);
+    if (changes.length > 1 && changes[0] === changes.at(-1)) changes.pop();
+    return changes;
+  }
+
+  for (const [ch, fighter] of CH.entries()) {
+    const art = cels.get(fighter.id);
+    if (!art.handlesMeta) continue;
+    const walk = art.meta.moves.walk;
+    const key = drawing => `${drawing.clip}:${drawing.number}`;
+    const authored = distinctCycle(Array.from(walk.timeline, entry => {
+      const pose = walk.poses.find(pose => pose.id === entry.pose);
+      return key(art.drawing({ clip: walk.clip, number: pose.flip ? -entry.cel : entry.cel }));
+    }));
+    for (const face of [1, -1]) for (const toward of [true, false]) {
+      const state = sim.newMatch(ch, ch, 1), [f, other] = state.f;
+      state.phase = 'fight';
+      f.x = sim.W / 2 - face * sim.W / 5;
+      other.x = sim.W - f.x;
+      f.f = face;
+      other.f = -face;
+      const start = f.x, direction = toward ? face : -face;
+      const expected = toward ? authored : authored.slice().reverse();
+      const actor = anim.makeActor(ch), complete = [[], []];
+      const label = `${fighter.name} ${toward ? 'advance' : 'retreat'} facing ${face > 0 ? 'right' : 'left'}`;
+      let travel = 0;
+      while (travel < 3 * walk.strideLength) {
+        sim.step(state, direction > 0 ? B.R : B.L, 0);
+        const next = (f.x - start) * direction;
+        assert.ok(f.st === 'walk' && next > travel, `${label} lost its unobstructed walk`);
+        travel = next;
+        anim.advance(actor, f, state);
+        const cycle = Math.floor(travel / walk.strideLength);
+        const drawing = art.drawing(actor.pose);
+        assert.ok(drawing.rect, `${label} drew an empty cel`);
+        complete[cycle - 1]?.push(key(drawing));
+      }
+      for (const [i, cycle] of complete.entries()) {
+        const displayed = distinctCycle(cycle);
+        const inOrder = expected.some((_, start) =>
+          displayed.every((drawing, offset) => drawing === expected[(start + offset) % expected.length]));
+        assert.ok(displayed.length === expected.length && inOrder,
+          `${label}, cycle ${i + 1}: expected ${expected.join(', ')}, displayed ${displayed.join(', ')}`);
+      }
+    }
+  }
+});
+
 test('an uninterrupted advance or retreat keeps its phase on rejoin', () => {
   for (const id of drawn) for (const side of [0, 1]) for (const direction of [B.R, B.L]) {
     const ch = CH.findIndex(c => c.id === id);

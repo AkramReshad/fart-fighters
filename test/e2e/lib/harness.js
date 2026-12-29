@@ -6,18 +6,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const { ROSTER_ORIG5, ROSTER_NEWER10, ROSTER_ALL } = require('../../../tools/qc/roster.js');
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const BROWSER_RUNTIME_MODULES = path.join(
   process.env.BROWSER_RUNTIME_DIR || path.join(os.homedir(), 'src', 'browser-runtime'), 'node_modules'
 );
 
-const ROSTER_ORIG5 = ['rex', 'gas', 'vip', 'kir', 'tit'];
-const ROSTER_NEWER10 = ['wiz', 'hip', 'bee', 'bot', 'pep', 'pin', 'bri', 'sku', 'hon', 'mag'];
-const ROSTER_ALL = [...ROSTER_ORIG5, ...ROSTER_NEWER10];
 const COVERED_MOVES = ['walk', 'walk-stop', 'guard', 'jump', 'jab', 'kick'];
 const ARCHETYPES = ['agile', 'standard', 'heavy', 'quirky'];
-const QC_MOVES = ['walk_fwd', 'walk_back', 'walk_stop', 'jab', 'kick', 'specials'];
+const QC_MOVES = [
+  'guard', 'walk_fwd', 'walk_back', 'walk_stop', 'jump', 'jab', 'jab2', 'kick', 'cp', 'sweep', 'jp', 'jk', 'specials'
+];
 const RUBRIC_KEYS = [
   'foot_lock',
   'leg_alternation',

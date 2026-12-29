@@ -1,4 +1,5 @@
 // node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]
+// node scripts/browser-use/motion.js fighter --stage
 // The full check exercises both builds. A focused check loads the local
 // draft over the standalone build, just like the artist's animation page.
 const { createServer } = require('node:http');
@@ -8,6 +9,8 @@ const { join, extname } = require('node:path');
 const { promisify } = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const root = join(__dirname, '../..');
+const usage = 'Usage: node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]\n' +
+  '   or: node scripts/browser-use/motion.js fighter --stage';
 
 function parseMotionCli(argv) {
   const positionals = [];
@@ -15,22 +18,28 @@ function parseMotionCli(argv) {
   let wantCheckNormals = false;
   let wantFeet = false;
   let allGates = false;
+  let stage = false;
   for (const arg of argv.slice(2)) {
     if (arg === '--check') wantCheck = true;
     else if (arg === '--check-normals') wantCheckNormals = true;
     else if (arg === '--feet') wantFeet = true;
     else if (arg === '--all-gates') allGates = true;
+    else if (arg === '--stage' && !stage) stage = true;
     else if (arg.startsWith('-')) {
-      throw Error('Usage: node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]');
+      throw Error(usage);
     } else {
       positionals.push(arg);
     }
   }
   const [fighter, explicitGroup] = positionals;
-  const group = explicitGroup ?? 'all';
+  const group = explicitGroup || 'all';
   const hasGateFlag = wantCheck || wantCheckNormals || wantFeet || allGates;
   if (positionals.length > 2 || (fighter !== undefined && !/^[a-z][a-z0-9]*$/.test(fighter))) {
-    throw Error('Usage: node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]');
+    throw Error(usage);
+  }
+  if (stage) {
+    if (!fighter || explicitGroup !== undefined || hasGateFlag) throw Error(usage);
+    return { fighter, group, gates: [{ name: 'stage', path: `/test/stage-motion.html?fighter=${fighter}`, selector: '#status' }] };
   }
   if (hasGateFlag && !fighter) {
     throw Error('Fighter ID is required when using --check, --check-normals, --feet, or --all-gates.');
@@ -40,12 +49,16 @@ function parseMotionCli(argv) {
   if (!fighter) {
     gates = [{ name: 'render', path: '/test/fighter-render.html', selector: '#status' }];
   } else if (allGates) {
-    gates = [
-      { name: 'motion', path: `/test/animation.html?fighter=${fighter}&draft&motion=${encodeURIComponent(group)}`, selector: 'body > pre' },
+    gates = [{ name: 'motion', path: `/test/animation.html?fighter=${fighter}&draft&motion=${encodeURIComponent(group)}`, selector: 'body > pre' }];
+    // The all motion group checks model continuity with its shared sampler.
+    if (group !== 'all') {
+      gates.push({ name: 'model-continuity', path: `/test/animation.html?fighter=${fighter}&draft&model-continuity`, selector: 'body > pre' });
+    }
+    gates.push(
       { name: 'feet', path: `/test/animation.html?fighter=${fighter}&draft&feet`, selector: 'body > pre' },
       { name: 'check', path: `/test/animation.html?fighter=${fighter}&draft&check`, selector: 'body > pre' },
       { name: 'check-normals', path: `/test/animation.html?fighter=${fighter}&draft&check=normals`, selector: 'body > pre' }
-    ];
+    );
   } else if (hasGateFlag) {
     gates = [];
     if (explicitGroup !== undefined) {
@@ -62,7 +75,9 @@ function parseMotionCli(argv) {
 
 function createMotionServer(fighter) {
   const files = new Set(['/test/animation.html', '/test/fighter-render.html', '/test/strike-check.js',
-    '/test/footwork-check.js', '/test/motion-check.js', '/test/voices.js', '/src/audio.js',
+    '/test/footwork-check.js', '/test/motion-check.js', '/test/guard-continuity.js',
+    '/test/model-continuity.js', '/test/voices.js', '/src/audio.js',
+    '/test/stage-motion.html', '/test/stage-motion.js',
     '/dist/fart-fighters.html', '/dist/artifact.html']);
   if (fighter) {
     for (const suffix of ['.js', '-frames.js', '-meta.js', '.webp']) files.add('/src/' + fighter + suffix);
@@ -102,7 +117,7 @@ async function check(gates, port, signal) {
     if (command !== 'clean') signal.throwIfAborted();
     // Let startup register its session before cleanup looks for it.
     const { stdout } = await run('browser-use', ['--json', command, workspace, ...args], {
-      cwd: root, timeout: command === 'wait' ? 130000 : 30000, killSignal: 'SIGKILL',
+      cwd: root, timeout: command === 'locator-read' ? 130000 : 30000, killSignal: 'SIGKILL',
       signal: command === 'open' || command === 'clean' ? undefined : signal
     });
     const result = JSON.parse(stdout);
@@ -117,8 +132,9 @@ async function check(gates, port, signal) {
       const { current } = await browser('open', url, '--no-summary');
       const page = ['--page', current.pageId];
       const matchPattern = gate.name === 'feet' || gate.name === 'check' ? 'PASS|FAIL' : '^(PASS|FAIL)';
-      await browser('wait', ...page, '--selector', `${gate.selector}:text-matches("${matchPattern}")`, '--timeout-ms', '120000');
-      const { value } = await browser('locator-read', ...page, '--selector', gate.selector, '--operation', 'innerText');
+      // The native locator waits for terminal text without capturing an ARIA summary.
+      const { value } = await browser('locator-read', ...page, '--selector',
+        `${gate.selector}:text-matches("${matchPattern}")`, '--operation', 'innerText', '--timeout-ms', '120000');
       if (!motionGatePassed(gate.name, value)) throw Error(gates.length > 1 ? `[${gate.name}] ${value}` : value);
       await browser('assert-no-page-errors', ...page);
       outputs.push({ name: gate.name, value });

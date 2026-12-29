@@ -22,6 +22,7 @@
   "legacySheets": "layout.json",
   "preserveLegacySlots": {
     "guard": [
+      3,
       9
     ]
   }

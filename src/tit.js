@@ -26,8 +26,9 @@
 
   const crouch = sheet('crouch', [[0, 1], [2, 2], [4, 4], [6, 3], [15, 6], [25, 4], [37, 5]]);
   const leap = sequence([
-    [0, 'crouch', 2], [2, 'crouch', 1], [3, 'jump', 2], [8, 'jump', 3],
-    [15, 'jump', 4], [35, 'jump', 5]
+    [0, 'crouch', 2], [2, 'crouch', 1], [3, 'jump', 2, 0, -8], [4, 'jump', 2, 0, -4],
+    [5, 'jump', 2], [8, 'jump', 3],
+    [15, 'jump', 4, 0, 18], [35, 'jump', 5]
   ]);
   const land = sequence([[0, 'jump', 6], [2, 'jump', 1], [4, 'crouch', 4], [6, 'crouch', 2]]);
   const dash = sheet('dash', [[0, 1], [2, 2], [4, 3], [7, 4], [10, 5], [13, 6]]);

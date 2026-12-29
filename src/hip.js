@@ -17,12 +17,15 @@
     mask: (r, g, b) => Math.min((g-r-12)/26,(b-r-4)/24),
     tint: [1,0.26,0.13],
     normal: {
-      kick: sheet('kick', [[0,1],[4,2],[6,3],[8,5],[14,3],[17,6],[20,1]])
+      kick: sheet('kick', [[0,1],[4,2],[6,3],[8,5],[14,3],[17,6],[20,1]]),
+      jp: sequence([[0,'air',5],[3,'air',6],[5,'air',7],[14,'contact',6],[23,'air',6],[25,'airRecovery',2],[27,'airRecovery',3]]),
+      jk: sequence([[0,'air',9,0,-18],[3,'airRecovery',4],[5,'airRecovery',1],[6,'contact',7],[16,'air',11],[25,'airRecovery',1],[27,'airRecovery',3]])
     },
+    victory: sequence([[0,'guard',2],[4,'guard',6],[10,'victory',1],[14,'victory',2],[19,'victory',3]]),
     charge: sheet('fire', [[0,1],[8,2],[16,3],[24,9],[32,10]]),
     specials: {
       hip_sn: sheet('fire', [[0,1],[5,2],[9,3],[13,4],[15,5],[21,4],[24,6],[31,2],[38,1]]),
-      hip_ss: sheet('drive', [[0,1],[4,2],[8,3],[11,4],[14,5],[17,7],[20,4],[23,5],[26,7],[30,8],[36,1],[42,2],[46,1]]),
+      hip_ss: sequence([[0,'drive',1],[4,'drive',2],[8,'drive',3],[11,'drive',4],[14,'drive',5],[17,'drive',7],[20,'drive',4],[23,'drive',5],[26,'drive',7],[30,'drive',8],[36,'drive',1],[42,'guard',4],[46,'guard',1]]),
       hip_sd: sequence([[0,'drive',1],[3,'drive',3],[6,'air',2],[11,'drive',9],[18,'drive',10],[24,'drive',11],[48,'drive',12],[53,'fall',9],[56,'fall',10],[60,'fall',11],[63,'fall',12]]),
       hip_sb: sheet('fire', [[0,1],[3,2],[7,3],[10,7],[13,8],[19,6],[23,3],[28,2],[34,1]]),
       hip_sx: sheet('fire', [[0,10],[8,7],[15,10],[22,4],[26,11],[39,5],[44,11],[55,5],[60,11],[73,5],[77,4],[81,12],[94,2],[99,1]])

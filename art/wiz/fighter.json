@@ -5,7 +5,7 @@
   "scale": 1.39,
   "density": 0.88,
   "pixelsPerUnit": 1,
-  "strideLength": 33,
+  "strideLength": 39,
   "atlasReady": [
     "webp",
     "astc",
@@ -22,6 +22,7 @@
   "legacySheets": "layout.json",
   "preserveLegacySlots": {
     "guard": [
+      3,
       9
     ]
   }

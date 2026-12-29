@@ -14,7 +14,40 @@
     "weight_vs_reference": 4
   },
   "flaggedTicks": [],
+  "specialReview": [],
   "reviewSource": "imported",
-  "reviewEvidence": "1568cca6c4fb1e6bc976ee2f4060cd266730659e0909ce5e026f5295d6541cf9",
-  "notes": "Reviewed the current comparison captures across movement, strikes, guard, jump, and the special, including 1x and 0.25x footage, the paired reference, representative onion skins and strips, and the five passing stage-space telemetry reports. Walk alternation and stop recovery read clearly. Jab and kick have distinct readable accents, while the jump lifts and lands cleanly. The staff stays readable through the special's casting poses and the separated projectile effects do not obscure the body. No visible defect warranted a flag."
+  "reviewEvidence": "70abf59bceef06d8929b339c44bdc6b0797a0b27026e58fd795adfc49fdef791",
+  "notes": "All 114 current PNG/MP4 files under sealed43/wiz are byte-identical to the previously published set. All 15 metadata/telemetry JSON files match after normalizing only the shared main.js digest and sidecar SHA-256 fields. The chronology, contact and recovery, guard/crouch transitions, staff continuity, planted feet and head/body volume remain consistent in the exact indexed comparison exposures. The prior tick-19 crouch-attack flag does not reproduce in the current native run: both facing directions present all 154 ticks, and right-facing low cel 6 is present at tick 19 before contact at tick 20. Across all 30 current Wiz native scenarios, 5,514 reference ticks matched 5,514 native draws with zero missed exposures, skipped draws, simulation differences, drawing differences or event mismatches. Native timing uses the 60 Hz refresh clock with 16.8 ms maximum measured draw intervals. Temporal judgments use the exact indexed frames and original durations. In-game recordings were not decoded as continuous live playback; their per-tick body data and native timing traces were inspected.",
+  "captureProof": {
+    "schemaVersion": 2,
+    "mediaSha256": "0153556783da3d87e4550774d1c30693be05caa5d4480cb75d203631a0946149",
+    "atlasGeneration": "abfa307edd1e046887f6c7ab3711413aabcb5e50f940fefc37345ac987436921",
+    "captureMode": "built",
+    "facing": "right",
+    "wall": null,
+    "motionInputs": {
+      "candidate": {
+        "id": "wiz",
+        "atlasGeneration": "abfa307edd1e046887f6c7ab3711413aabcb5e50f940fefc37345ac987436921",
+        "controllerSha256": "a0fa702a128d269e0ee6b9601d6e3b36ef47aa3ca898ec22d01c6307de9c1642",
+        "moveMetaSha256": null
+      },
+      "reference": {
+        "id": "vip",
+        "atlasGeneration": "7b2ebd0eae04ebca44b9440ddbc02977ae9752a571c52bf062060121cd073612",
+        "controllerSha256": "eca402f8fe058388ef8baea6715c4638c3c5b0dc39fb44913f09f75d16a4e195",
+        "moveMetaSha256": null
+      },
+      "shared": {
+        "sim.js": "7ad0c20c6e83e46230e9456aef57ec2c8cfab4a4221b55774cec79b4d33638a4",
+        "cels.js": "dd384716c5a441ff6a6052d19a50abf39779daebdd1d869959329ddc107324ec",
+        "emissions.js": "8121652b97e5e7cc2d9420a05824da4ed8be2ef0736cc70ff1fb37b5d8f0edf6",
+        "stance.js": "da2b5d741476c7b16c5933fceaeef67d2041c2c05238487001ecc7e5ef1db40e",
+        "anim.js": "41d14b4c8b8c0cbe71d6970e2f51e40ca3f9fbcffbc162fd1d7e37823074d1ab",
+        "fx.js": "8ce8881682dc8e86a046fb1e444ffefc6655243a0dbe1486c8e9bc6830cf98bb",
+        "main.js": "ef5d3756a5dd5cec388ee91672946d8e1c65288ede5769732210c85e0983d20c"
+      }
+    },
+    "complete": true
+  }
 }

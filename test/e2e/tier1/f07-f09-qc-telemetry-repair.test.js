@@ -113,19 +113,73 @@ test('T1-37 [F7] tools/qc/capture.js generates full stride/move strip PNG', (t) 
   assert.ok(img.width >= img.height * 2, `Stride strip must be horizontal multi-frame layout, got ${img.width}x${img.height}`);
 });
 
-test('T1-38 [F7] QC capture covers all 6 required move categories (walk_fwd, walk_back, walk_stop, jab, kick, specials)', (t) => {
+test('T1-38 [F7] Default QC capture records all thirteen required move categories', (t) => {
   if (!requirePhase(t, 'C')) return;
-  const outDir = path.join(require('node:os').tmpdir(), `ff-qc-all-${Date.now()}`);
+  const outDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ff-qc-all-'));
   t.after(() => fs.rmSync(outDir, { recursive: true, force: true }));
   const res = runNodeScript(
     path.join(REPO_ROOT, 'tools', 'qc', 'capture.js'),
-    ['rex', '--ref', 'vip', '--moves', QC_MOVES.join(','), '--out-dir', outDir]
+    ['rex', '--ref', 'vip', '--out-dir', outDir],
+    { timeout: 180000 }
   );
   assert.equal(res.status, 0, `qc/capture.js failed:\n${res.stdout}\n${res.stderr}`);
+  const capture = JSON.parse(fs.readFileSync(path.join(outDir, 'capture_meta.json'), 'utf8'));
+  const frames = fs.readFileSync(path.join(REPO_ROOT, 'src', 'rex-frames.js'), 'utf8');
+  const generation = /^\/\/ Generation ([0-9a-f]{64})/.exec(frames)?.[1];
+  assert.ok(generation, 'Rex needs a current packed atlas generation');
+  assert.equal(capture.requireFullCoverage, true);
+  assert.deepEqual(Object.keys(capture.moves).sort(), [...QC_MOVES].sort());
   for (const mv of QC_MOVES) {
     assert.ok(fs.existsSync(path.join(outDir, `rex_${mv}_1x.mp4`)), `Missing 1x MP4 for ${mv}`);
     assert.ok(fs.existsSync(path.join(outDir, `rex_${mv}_025x.mp4`)), `Missing 0.25x MP4 for ${mv}`);
     assert.ok(fs.existsSync(path.join(outDir, `rex_${mv}_strip.png`)), `Missing strip PNG for ${mv}`);
+    const sidecar = JSON.parse(fs.readFileSync(path.join(outDir, `rex_${mv}_meta.json`), 'utf8'));
+    assert.deepEqual(sidecar, capture.moves[mv], `${mv} metadata must match its tick sidecar`);
+    const { fighter, ref, move, captureMode, atlasGeneration, facing, wall } = sidecar;
+    assert.deepEqual({ fighter, ref, move, captureMode, atlasGeneration, facing, wall }, {
+      fighter: 'rex', ref: 'vip', move: mv, captureMode: 'built', atlasGeneration: generation, facing: 'right', wall: null
+    }, `${mv} must record the default built scenario`);
+  }
+
+  const guard = capture.moves.guard;
+  const firstCel = guard.ticks[0]?.cel;
+  const firstChange = guard.ticks.findIndex(tick => tick.cel !== firstCel);
+  assert.ok(firstCel && firstChange > 0 && guard.ticks.slice(firstChange).some(tick => tick.cel === firstCel),
+    'Guard must show a complete loop of rendered cels');
+  assert.ok(guard.ticks.every(tick => tick.grounded === true), 'Guard must stay grounded');
+  const model = guard.modelContinuity;
+  assert.equal(model?.schemaVersion, 1);
+  assert.equal(model.fighter, 'rex');
+  assert.ok(Number.isInteger(model.checks) && model.checks > 0 && model.metrics.guardEdges > 0,
+    'Guard must include actual rendered continuity checks');
+  assert.ok(Array.isArray(model.failures), 'Guard continuity must carry its findings');
+
+  const jump = capture.moves.jump.ticks;
+  const airborne = jump.filter(tick => tick.grounded === false);
+  assert.ok(new Set(airborne.map(tick => tick.cel)).size >= 2 && jump.at(-1)?.grounded === true,
+    'Jump must show distinct flight cels and a grounded landing');
+  assert.ok(airborne.some(tick => tick.rootY < jump.at(-1).rootY), 'Jump must rise above the floor');
+  for (const move of ['jab', 'jab2', 'kick', 'cp', 'sweep', 'jp', 'jk']) {
+    assert.ok(capture.moves[move].ticks.some(tick => tick.activeMove === move && tick.strikeActive === true),
+      `${move} must record its actual strike window`);
+  }
+
+  const specials = capture.moves.specials;
+  const segments = specials.ticks.filter((tick, i, ticks) => i === 0 || tick.segment !== ticks[i - 1].segment);
+  assert.deepEqual(segments.map(tick => tick.segment), ['sn', 'ss', 'sd', 'sb', 'sx']);
+  for (const [i, { tick, segment }] of segments.entries()) {
+    const samples = specials.ticks.slice(tick, segments[i + 1]?.tick);
+    const candidate = specials.specialMoves[segment];
+    const reference = specials.referenceSpecialMoves[segment];
+    assert.equal(candidate, `rex_${segment}`);
+    assert.equal(reference, `vip_${segment}`);
+    assert.ok(samples.some(t => t.activeMove === candidate && [0, 1].includes(t.actionTick)),
+      `${candidate} must start on camera`);
+    assert.ok(samples.some(t => t.referenceActiveMove === reference && [0, 1].includes(t.referenceActionTick)),
+      `${reference} must start on camera`);
+    assert.ok(samples.slice(-12).every(t => t.state === 'idle' && t.grounded && t.activeMove === null &&
+      t.referenceState === 'idle' && t.referenceGrounded && t.referenceActiveMove === null),
+      `${segment} must end with twelve ticks of grounded guard on both panels`);
   }
 });
 
