@@ -12,20 +12,30 @@ import argparse
 import base64
 import hashlib
 import json
+import marshal
 import math
 import os
+import platform
 import re
 import sys
 import tempfile
 import zlib
 from collections.abc import Iterable
 from functools import lru_cache
+from importlib import metadata
 from itertools import groupby
 from pathlib import Path, PureWindowsPath
+from types import CodeType, FunctionType
 
 import cv2
 import numpy as np
+import rtmlib
 from rtmlib import Wholebody
+
+if __package__:
+    from .pose_cache import PoseInferenceCache, json_bytes
+else:
+    from pose_cache import PoseInferenceCache, json_bytes
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1998,15 +2008,21 @@ def apply_visual_checks(
 
 def analyze_capture(mp4_path: Path, model: Wholebody, args: argparse.Namespace) -> dict:
     evidence = capture_evidence(mp4_path)
+    cache = getattr(args, "pose_cache", None)
+    clip = cache.for_clip(model, evidence["videoSha256"]) if cache is not None else None
     result = analyze_video(
-        mp4_path, model, args.move, args.side, args.min_det_rate, strict_visual=args.strict_visual
+        mp4_path, clip if clip is not None else model, args.move, args.side, args.min_det_rate,
+        strict_visual=args.strict_visual,
     )
     sidecar = read_move_sidecar(mp4_path, evidence["sidecarSha256"]) if evidence["sidecarSha256"] else {}
     if capture_evidence(mp4_path) != evidence:
         raise RuntimeError(f"Capture video or tick sidecar changed during analysis: {mp4_path}")
     result["captureEvidence"] = evidence
     apply_capture_checks(result, sidecar)
-    return apply_visual_checks(result, args.strict_visual)
+    apply_visual_checks(result, args.strict_visual)
+    if clip is not None:
+        clip.commit()
+    return result
 
 
 def full_capture_issues(directory: Path, moves: dict) -> list[dict]:
@@ -2081,25 +2097,117 @@ def write_json_atomic(out_path: Path, payload: dict) -> None:
         raise
 
 
-def create_pose_model(mode: str) -> Wholebody:
+def cache_code(code: CodeType) -> CodeType:
+    return code.replace(co_filename="", co_consts=tuple(
+        cache_code(value) if isinstance(value, CodeType) else value for value in code.co_consts
+    ))
+
+
+def loaded_rtmlib_code(model: Wholebody) -> list[tuple[str, str, str]]:
+    # Fingerprint the loaded methods and their rtmlib function dependencies as well as source
+    # files. An editable package can change on disk while a process still holds its old code.
+    pending = [
+        value for tool in (model.det_model, model.pose_model) for cls in type(tool).__mro__
+        for value in vars(cls).values() if isinstance(value, FunctionType)
+    ]
+    seen = set()
+    signatures = []
+    while pending:
+        function = pending.pop()
+        if function in seen:
+            continue
+        seen.add(function)
+        code = function.__code__
+        signature = hashlib.sha256(marshal.dumps(cache_code(code))).hexdigest()
+        signatures.append((function.__module__, function.__qualname__, signature))
+        for name in code.co_names:
+            value = function.__globals__.get(name)
+            if isinstance(value, FunctionType) and value.__module__.startswith("rtmlib."):
+                pending.append(value)
+    return sorted(signatures)
+
+
+def pose_model_identity(mode: str, model: Wholebody, checkpoint_digests: dict, ort) -> str | None:
+    try:
+        # Include package source so editable or patched installs also invalidate inference.
+        root = Path(rtmlib.__file__).parent
+        sources = []
+        for path in sorted(root.rglob("*.py")):
+            with path.open("rb") as file:
+                sources.append((path.relative_to(root).as_posix(), hashlib.file_digest(file, "sha256").hexdigest()))
+        if not sources:
+            return None
+        runtime = (
+            metadata.version("rtmlib"), sys.version, platform.uname(), sys.byteorder,
+            np.__version__, cv2.__version__, cv2.getBuildInformation(), cv2.getCPUFeaturesLine(), cv2.getNumThreads(),
+            ort.__version__, ort.get_build_info(),
+        )
+        models = []
+        for tool in (model.det_model, model.pose_model):
+            cls = type(tool)
+            config = {
+                name: getattr(tool, name, None) for name in (
+                    "model_input_size", "mean", "std", "backend", "device", "det_mode", "mode",
+                    "nms_thr", "score_thr", "to_openpose",
+                )
+            }
+            session = tool.session
+            models.append((
+                cls.__module__, cls.__qualname__, checkpoint_digests[id(session)], config,
+                session.get_providers(), session.get_provider_options(),
+            ))
+        return hashlib.sha256(json_bytes([
+            mode, runtime, sources, loaded_rtmlib_code(model), models, POSE_SESSION_SETTINGS,
+        ])).hexdigest()
+    except (OSError, LookupError, AttributeError, RuntimeError, TypeError, ValueError):
+        return None
+
+
+POSE_SESSION_SETTINGS = {
+    "intra_op_num_threads": 1,
+    "inter_op_num_threads": 1,
+    "session.intra_op.allow_spinning": "0",
+    "session.inter_op.allow_spinning": "0",
+}
+
+
+def create_pose_model(mode: str, *, identify: bool = False) -> Wholebody:
     import onnxruntime as ort
 
     # rtmlib creates both sessions itself without exposing SessionOptions.
     inference_session = ort.InferenceSession
+    checkpoint_digests = {}
 
     def bounded_session(path_or_bytes, sess_options=None, *args, **kwargs):
         options = sess_options if sess_options is not None else ort.SessionOptions()
-        options.intra_op_num_threads = 1
-        options.inter_op_num_threads = 1
-        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        options.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        for name, value in POSE_SESSION_SETTINGS.items():
+            if name.startswith("session."):
+                options.add_session_config_entry(name, value)
+            else:
+                setattr(options, name, value)
+        if identify:
+            try:
+                checkpoint = path_or_bytes if isinstance(path_or_bytes, bytes) else Path(path_or_bytes).read_bytes()
+                session = inference_session(checkpoint, options, *args, **kwargs)
+            except Exception:
+                # Some checkpoints need path-relative external tensors. Preserve the regular load
+                # path and skip caching if the exact bytes used cannot be established.
+                pass
+            else:
+                checkpoint_digests[id(session)] = hashlib.sha256(checkpoint).hexdigest()
+                return session
         return inference_session(path_or_bytes, options, *args, **kwargs)
 
     ort.InferenceSession = bounded_session
     try:
-        return Wholebody(mode=mode, backend="onnxruntime", device="cpu")
+        model = Wholebody(mode=mode, backend="onnxruntime", device="cpu")
     finally:
         ort.InferenceSession = inference_session
+    if identify and checkpoint_digests:
+        identity = pose_model_identity(mode, model, checkpoint_digests, ort)
+        if identity is not None:
+            model.pose_cache_identity = identity
+    return model
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2126,6 +2234,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--side", choices=["auto", "left", "right", "full"], default="auto")
     parser.add_argument("--model-mode", choices=["lightweight", "balanced", "performance"], default="lightweight")
     parser.add_argument("--min-det-rate", type=float, default=0.50)
+    parser.add_argument("--cache-dir", type=Path, default=REPO_ROOT / "artifacts" / "pose-cache",
+                        help="Raw pose inference cache directory (default: artifacts/pose-cache)")
+    parser.add_argument("--no-cache", action="store_true", help="Run all pose inference without reading or writing the cache")
     args = parser.parse_args(argv)
 
     raw_input = args.opt_input or args.pos_input
@@ -2144,6 +2255,7 @@ def main(argv: list[str] | None = None) -> int:
 
     capture_dir = input_path if input_path.is_dir() else input_path.parent
     ffmpeg_threads = os.environ.get("OPENCV_FFMPEG_THREADS")
+    args.pose_cache = PoseInferenceCache(None if args.no_cache else args.cache_dir)
     try:
         cv2.setNumThreads(0)
         os.environ["OPENCV_FFMPEG_THREADS"] = "1"
@@ -2154,7 +2266,7 @@ def main(argv: list[str] | None = None) -> int:
             full_capture = isinstance(published, dict) and published.get("requireFullCoverage") is True
         if full_capture:
             args.strict_visual = True
-        model = create_pose_model(args.model_mode)
+        model = create_pose_model(args.model_mode, identify=not args.no_cache)
         if input_path.is_dir():
             mp4s = sorted(input_path.glob("*_1x.mp4"))
             if not mp4s:
@@ -2244,6 +2356,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"POSE TELEMETRY ERROR: {exc}", file=sys.stderr)
         return 1
     finally:
+        print(args.pose_cache.summary(), file=sys.stderr)
         if ffmpeg_threads is None:
             os.environ.pop("OPENCV_FFMPEG_THREADS", None)
         else:

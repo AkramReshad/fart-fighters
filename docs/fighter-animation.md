@@ -349,7 +349,27 @@ uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy 
 
 [Pose telemetry](../tools/qc/pose_telemetry.py) needs `uv`, Python 3.12, `rtmlib`, `onnxruntime`, `numpy` and the capture videos and sidecars. It estimates hip, ankle and head landmarks on the candidate half of normal-speed clips and uses each tick's panel transform to compare planted feet in stage coordinates. It checks foot support, hip smoothness, stride alternation and head scale. For a full packet, it checks rendered coverage over all 13 takes. Every normal must show actual move activation from onset through consecutive action ticks, at least two distinct rendered cels and a live strike window, then recover to guard. The `jab2` preset uses a 140-unit setup distance, and coverage requires the actual jab then jab2 action sequence. Jump and air normals must show a full simulated ascent, descent, landing and recovery into guard, with rendered root and vertical scale measurements. Specials must show ordered segments `sn`, `ss`, `sd`, `sb`, `sx`, each with distinct active cels and actor-matte measurements. Full packets also validate current media, sidecars, loaded motion inputs and capture provenance. Run `--strict-visual` for release checks to gate chroma-green fringe and palette flicker. `specials` biomechanical landmark checks remain advisory because jets and projectiles can affect pose detection. If an actor matte is incomplete or truncated, analysis fails. Recapture the affected take with matching scenario settings.
 
-Review `pose_telemetry.json` for per-move assertions, per-tick measurements and `flaggedTicks`. Exit 0 means the aggregate passed. Exit 2 means an assertion failed and the report is available. A focused run with `--moves` replaces the report unless `--merge` is also supplied. On a full packet, `--moves ... --merge` revalidates retained media hashes and preserves other move results. Do not use a partial or failed merge as complete release evidence. If media changes during analysis, analysis rejects the report.
+Review `pose_telemetry.json` for per-move assertions, per-tick measurements and `flaggedTicks`. Exit 0 means the aggregate passed. Exit 2 means an assertion failed and the report is available. A focused run with `--moves` replaces the report unless `--merge` is also supplied. On a full packet, `--moves ... --merge` reanalyzes the selected takes, retains the other move results and revalidates their media hashes. For a fresh full analysis, omit both `--moves` and `--merge`. If media changes during analysis, analysis rejects the report.
+
+Pose telemetry caches raw detector and pose responses in `artifacts/pose-cache`, including automatic panel probes and portrait retries. Reuse depends on the video bytes, model weights and configuration, `rtmlib` implementation, runtime and exact inference inputs. Each analyzed take still decodes the clip and reruns measurements, visual checks, current assertions and capture evidence validation. The independent verdict and normal-speed player review still apply.
+
+Use `--cache-dir` to choose a cache location and `--no-cache` to disable reads and writes even when a cache path is supplied. Missing, invalid or unreadable entries trigger live inference. Cache writes are atomic and write failures leave telemetry usable. The cache allows up to 8 MiB per entry and prunes the oldest writes beyond 1,024 entries or 256 MiB.
+
+To compare cold and warm runs, use the same unchanged full capture and an empty cache directory. Separate `--out` paths leave the release report in place.
+
+```sh
+comparison_dir=$(mktemp -d)
+run_pose() {
+  uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
+    tools/qc/pose_telemetry.py --input artifacts/qc/pep --strict-visual \
+    --cache-dir "$comparison_dir/cache" "$@"
+}
+time run_pose --out "$comparison_dir/cold.json"
+time run_pose --out "$comparison_dir/warm.json"
+cmp "$comparison_dir/cold.json" "$comparison_dir/warm.json"
+```
+
+Compare elapsed time and the `POSE CACHE` summary on stderr. `hits` counts reused inference responses. `misses` totals the actual `detector_calls` and `pose_calls`. With all responses reusable, the warm run reports zero detector and pose calls. Expect matching exit statuses and byte-identical reports. To include an uncached report in the comparison, run `run_pose --no-cache --out "$comparison_dir/uncached.json"`.
 
 Stride cadence retains a one-tick extremum when the same authored cel recurs with a consistent measured ankle span. Isolated spikes do not extend the stride range. Crouch entry and recovery adjustments require a fixed simulated root, coherent hip and shoulder motion, and observed planted soles at controlled action-phase boundaries. Contact compression is accepted only when planted support and coherent motion corroborate it, with each correction bounded by the take's supported preparation.
 
@@ -357,7 +377,7 @@ Full captures include candidate-only `soleMaskFormat` and a `soleMask` on each g
 
 Full-packet acceptance requires passing `capture_coverage_pass`, `model_continuity_pass`, `ankle_stance_lock_pass`, `hip_y_smooth_pass`, `stride_alternation_pass`, `head_scale_stable_pass`, `chroma_green_clean_pass` and `palette_flicker_pass` assertions for their required scopes. `specials` pose-landmark checks remain advisory because effects and acrobatic poses can confuse detection. Its capture coverage and strict visual assertions still apply. Keep the raw head-scale ratio and CV in `head_scale_ratio_raw` and `head_scale_cv_raw`. An isolated head-size outlier is corrected only when distributed pixel matches support the same scale from frames before and after. `head_pixel_corroboration` records those matches. For crouching normals, `hip_contact_fold_ticks` records contact compression/release only when planted support and torso motion are supported, and each correction stays within the observed preparation range.
 
-For a quick single-take check followed by a complete report on the same unchanged captures, first run the selected move. This writes a diagnostic partial report and may fail the full-packet aggregate. Then merge every remaining take with strict visual checks. The retained `jk` report and the 12 reanalyzed takes make up the 13-take report.
+For a quick single-take check followed by a complete report on the same unchanged captures, start with the selected move. This writes a diagnostic partial report. Then merge the 12 remaining takes with strict visual checks. The full-packet aggregate includes the retained `jk` result.
 
 ```sh
 uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
@@ -370,6 +390,8 @@ uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy 
 
 Use this merge only while media and capture identity remain unchanged. If the source, loaded inputs or packed generation changes, refresh all 13 captures first. A partial telemetry report is never release approval.
 
+On the same full packet, `--merge` without `--moves` reanalyzes all 13 takes and preserves the existing move order. A prior verdict remains valid only while all of its review evidence matches.
+
 When a test flags a tick, compare it with its sidecar, onion skin and source PNG. Low detection coverage needs a look at the clip and landmark track. Foot locks and hops matter in stage space. Check a palette alert against the same material in adjacent drawings and inspect a chroma alert at the alpha edge.
 
 ### Get an independent verdict
@@ -381,6 +403,8 @@ node tools/qc/critic.js pep --mode api --ref rex --load-env
 ```
 
 [Critic manifest mode](../tools/qc/critic.js) writes `critic-manifest.json` and reports `AWAITING_REVIEW`. It records `reviewEvidence` for the current capture media, reference, score threshold and analyzed move scope. Send that packet and its media to an independent reviewer. Their verdict JSON must echo the packet's `reviewEvidence` unchanged with the scores, fighter and reference, then import it with `--verdict-file`. After replacing capture files or changing analysis scope, rerun telemetry and generate a fresh manifest. If the reference changes, recapture with that `--ref` and analyze the new media. A threshold-only change needs a fresh manifest. Standalone verdict imports without `reviewEvidence` remain readable, while strict repair acceptance requires an approval tied to the current packet. API mode sends the captured video, images and telemetry to a Gemini reviewer and writes the resulting verdict. It requires `uv` and a Gemini API key from the environment or opt-in environment file. If critic publication times out behind another writer, use the pending-review path printed in the error with `node tools/qc/critic.js <id> --verdict-file <printed-path>`. Keep the pending file unchanged. Recovery checks the saved evidence and applicable repair telemetry offline. If those checks fail or the evidence has changed, no approval is written and the pending file remains available. Include the original `--qc-dir` or `--telemetry` if customized, and `--out` if the approval should go to a custom destination. If stderr reports `could not delete remote critic files`, it lists the remaining `files/<id>` resources after bounded retries. Delete those files through the Files API under the same account. The cleanup warning does not change the verdict or primary command result.
+
+If a verdict becomes stale after rerunning telemetry on the same captures, check the report's move order and input labels. `reviewEvidence` binds the entire serialized telemetry report, so either change can invalidate the verdict. Obtain a fresh verdict when the evidence changes.
 
 Score foot lock against the grid, leg alternation, hip and head path, body volume, silhouette readability, and weight and cadence against the reference. Review all 13 takes at speed and inspect every distinct exposure, including first and last ticks, loops, seams and follow-up transitions. Count both unoccluded hands and visually trace the sleeve into the wrist through jab2 contact. Check guard hand and head size through sweep, post-contact re-extension on air jab (`jp`), attached equipment, planted movement and reversal. Verify attacks return to guard and airborne actions land before returning to guard. A single-tick hand-side change, missing or extra hand, abrupt size change, or broken silhouette is a failure. For a complete 13-take packet, inspect every unique `videoTick` in `telemetrySummary.specialWarnings` in the montage and its surrounding action. A passing verdict must include `specialReview: [{ videoTick, observation }]` with one nonblank visual observation for each warned montage frame. Use the zero-based absolute montage `videoTick`, not the source action tick. Put a real defect in `flaggedTicks` with the usual precise move, tick, pose and issue, then return `FAIL`. No `specialReview` entries are needed when there are no usable special warnings. The independent verdict must score at least 4 out of 5 on every dimension and contain no `flaggedTicks`. Rendered model-continuity failures also force a failed verdict. Inspect `critic_verdict.json` and its evidence identity as well as command output.
 
@@ -410,6 +434,7 @@ node tools/validate-source.js --all --check-sim
 node --test test/source-pack.test.js test/register-frame.test.js test/templates.test.js \
   test/arcade-feel.test.js test/qc-telemetry.test.js test/qc-repair.test.js \
   test/critic-cleanup.test.js test/pose-telemetry.test.js
+node --test test/pose-cache.test.js
 node --test test/cast.test.js test/cels.test.js test/*-animation.test.js \
   test/signatures.test.js test/cpu.test.js test/net/lockstep.test.js
 node --test test/model-continuity.test.js test/guard-continuity.test.js
