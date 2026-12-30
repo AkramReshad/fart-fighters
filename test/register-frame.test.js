@@ -105,6 +105,33 @@ for (const [label, metadata, height] of [
   });
 }
 
+test('the guard-source command uses the reviewed guard scale and preserves its files', t => {
+  const opts = makeRegistration(t);
+  const dir = path.dirname(opts.artDir);
+  const reviewed = makeAuthoredGuard({ ...opts, artDir: path.join(dir, 'reviewed') }, {
+    guardPose: { scale: 1.75, visibleHeight: 60 }, movePixelsPerUnit: 2
+  });
+  const reviewedFiles = [reviewed.moveJsonPath, reviewed.pngPath];
+  const original = reviewedFiles.map(file => fs.readFileSync(file));
+  const raw = path.join(dir, 'walk.png');
+  const { w, h, pixels } = opts.input;
+  fs.writeFileSync(raw, encodePng(w, h, pixels));
+
+  const result = spawnSync(process.execPath, [
+    require.resolve('../tools/register-frame.js'),
+    '--fighter', opts.fighter, '--move', opts.move, '--pose', opts.pose,
+    '--input', raw, '--art-dir', opts.artDir, '--allow-incomplete-move',
+    '--guard-source', path.dirname(reviewed.pngPath)
+  ], { encoding: 'utf8' });
+
+  assert.equal(result.status, 0, result.stderr);
+  const { poses } = JSON.parse(fs.readFileSync(path.join(opts.artDir, 'frames', 'walk', 'move.json'), 'utf8'));
+  const { expectedHeightRatio } = require('../art/templates/quirky/walk/template.json').poses[0];
+  assert.equal(poses[0].visibleHeight, Math.round(40 * 1.75 * expectedHeightRatio));
+  assert.deepEqual(reviewedFiles.map(file => fs.readFileSync(file)), original);
+  assert.equal(fs.existsSync(path.join(opts.artDir, 'frames', 'guard')), false);
+});
+
 test('guard registration uses the packed trim even when the ink cutoff changes', (t) => {
   const opts = makeRegistration(t);
   const guard = makeAuthoredGuard(opts);

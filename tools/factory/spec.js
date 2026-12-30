@@ -5,9 +5,14 @@ const { ARCHETYPES } = require('../validate-source.js');
 const FIGHTER_ID = /^[a-z][a-z0-9]*$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const CONCEPTS = {
-  'concept-1': { position: 'left', label: 'A', approach: 'Use compact, grounded proportions and decisive blocks of color.' },
-  'concept-2': { position: 'center', label: 'B', approach: 'Explore a taller, tapered silhouette and bold angular shapes while retaining the stated anatomy and costume.' },
-  'concept-3': { position: 'right', label: 'C', approach: 'Use strong curved rhythms and compressed proportions. Make the pose and face express the character’s attitude.' }
+  'concept-1': { label: 'A', approach: 'Use compact, grounded proportions and decisive blocks of color.' },
+  'concept-2': { label: 'B', approach: 'Explore a taller, tapered silhouette and bold angular shapes while retaining the stated anatomy and costume.' },
+  'concept-3': { label: 'C', approach: 'Use strong curved rhythms and compressed proportions. Make the pose and face express the character’s attitude.' }
+};
+const PREVIEW_MOVES = {
+  guard: 'Animate a grounded fighting guard that loops cleanly. Keep the support stable and give the breathing and ready hands a characteristic rhythm.',
+  walk: 'Animate a full forward fighting walk cycle with clear plants, passing poses, weight transfer and a seamless wrap. Preserve the stance width and ready hands.',
+  jab: 'Animate the jab from guard through anticipation, contact, follow-through and full recovery to guard. Make the impact and supporting foot clear.'
 };
 const SPECIALS = {
   sn: { name: 'Pressure Shot', direction: 0, description: 'Fire a straight projectile.' },
@@ -136,14 +141,21 @@ function readBrief(file) {
 
 function conceptPlan(input) {
   const brief = validateBrief(input);
+  const { archetype, scale, density, strideLength } = brief.gameplay;
   return {
     schemaVersion: 1,
     fighter: brief.id,
-    jobs: Object.entries(CONCEPTS).map(([jobId, { approach }]) => {
+    registrationSeed: {
+      schemaVersion: 1, id: brief.id, archetype, scale, density, pixelsPerUnit: 1, strideLength,
+      atlasReady: ['webp', 'astc', 'ktx2'], coveredMoves: []
+    },
+    jobs: Object.entries(CONCEPTS).map(([jobId, { approach, label }]) => {
       const variant = brief.art.variants[jobId];
+      const previewDir = `previews/${label}`;
       return {
         jobId,
-        relativeOutputPath: `${jobId}.png`,
+        variant: label,
+        relativeOutputPath: `${previewDir}/model.png`,
         aspectRatio: '3:2',
         referenceImages: [],
         prompt: [
@@ -152,38 +164,50 @@ function conceptPlan(input) {
           variant ? `This version is ${variant.name}. ${variant.landmarks}` : approach,
           ART_STYLE,
           'Show one full-body screen-right three-quarter fighting guard on plain warm gray with visible floor contact. Frame the entire silhouette with clear margins. Keep the face, limbs, costume landmarks and any attachments readable. Keep the fighter isolated, with no type, effects, scenery or second figure.'
-        ].join('\n')
+        ].join('\n'),
+        moves: Object.entries(PREVIEW_MOVES).map(([move, action]) => ({
+          move,
+          relativeOutputPath: `${previewDir}/art/frames/${move}/move.json`,
+          prompt: [
+            `Animate ${brief.name} (concept ${label}) using ${previewDir}/model.png as the visual reference for this preview.`,
+            `Keep these design landmarks clear: ${brief.art.landmarks}`,
+            ...(variant ? [`This version is ${variant.name}. ${variant.landmarks}`] : []),
+            ART_STYLE,
+            action,
+            'Author separate, original whole-body cels in screen-right three-quarter view. Keep the face, costume, proportions, ground line and scale continuous. Register every drawing with the game’s normal frame registration workflow.'
+          ].join('\n')
+        }))
       };
     })
   };
 }
 
-function productionPlan(input, { imagePath, sha256, variantId, board = false }) {
+function productionPlan(input, { imagePath, sha256, variantId, framesDir }) {
   const brief = validateBrief(input);
   if (typeof imagePath !== 'string' || !path.isAbsolute(imagePath) || path.extname(imagePath).toLowerCase() !== '.png'
     || typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
     throw Error('Production planning requires the approved absolute PNG path and its SHA-256 digest');
   }
-  if (typeof variantId !== 'string' || !Object.hasOwn(CONCEPTS, variantId) || typeof board !== 'boolean') {
-    throw Error('Production planning requires a selected concept-1, concept-2 or concept-3 and a boolean board flag');
+  if (typeof variantId !== 'string' || !Object.hasOwn(CONCEPTS, variantId)) {
+    throw Error('Production planning requires a selected concept-1, concept-2 or concept-3');
+  }
+  if (typeof framesDir !== 'string' || !path.isAbsolute(framesDir)) {
+    throw Error('Production planning requires the absolute path of the selected reviewed frames.');
   }
   const variant = brief.art.variants[variantId];
-  const { label, position } = CONCEPTS[variantId];
   const landmarks = variant ? `${brief.art.landmarks} ${variant.landmarks}` : brief.art.landmarks;
-  const disambiguate = board ? `Use only the ${position} fighter labeled ${label} on the approved concept board.` : null;
-  const approval = `Match the attached approved concept exactly. ${landmarks}${disambiguate ? ` ${disambiguate}` : ''}`;
+  const approval = `Match the attached approved concept exactly. ${landmarks}`;
   return {
     schemaVersion: 1,
     fighter: brief.id,
-    approvedConcept: { imagePath, sha256, variantId, board },
+    approvedConcept: { imagePath, sha256, variantId, framesDir },
     modelSheet: {
       name: brief.name,
       landmarks,
       chroma: brief.art.chroma,
       chromaName: brief.art.chromaName,
       sheets: [imagePath],
-      sha256,
-      disambiguate
+      sha256
     },
     jobs: [
       {

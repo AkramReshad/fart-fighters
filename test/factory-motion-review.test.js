@@ -94,7 +94,10 @@ test('release rejects an old scores-only pass and requires current independent m
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const imagePath = path.join(ROOT, 'art', FIGHTER, 'frames', 'guard', '001.png');
   const brief = { schemaVersion: 1, id: FIGHTER, prompt: 'Pinto motion-review transport fixture.' };
-  const plan = productionPlan(brief, { imagePath, sha256: digest(fs.readFileSync(imagePath)), variantId: 'concept-1' });
+  const plan = productionPlan(brief, {
+    imagePath, sha256: digest(fs.readFileSync(imagePath)), variantId: 'concept-1',
+    framesDir: path.join(ROOT, 'art', FIGHTER, 'frames')
+  });
   const options = { sandboxDir: ROOT, attemptDir: dir, fighter: FIGHTER, reference: REFERENCE, brief, plan,
     buildDigest: digest('fixture built game'), drawingDigest: digest('fixture approved drawings') };
 

@@ -3,12 +3,11 @@ const path = require('node:path');
 const { execFile, execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
-const { readPng } = require('../png.js');
 const { SHA256, digest, fingerprint, stat, directory, regular, readJson, readVerdictFile, writeJson, createJson, loadState,
   saveState, withFactoryLock, factoryWriter, treeDigest, outputDir } = require('./state.js');
 
 const exec = promisify(execFile);
-const STAGES = Object.freeze(['spec', 'concept', 'production', 'art', 'drawings', 'build', 'motion']);
+const STAGES = Object.freeze(['spec', 'concept', 'previews', 'production', 'art', 'drawings', 'build', 'motion']);
 const OPTIONS = Object.freeze({ A: 'concept-1', B: 'concept-2', C: 'concept-3' });
 const CONTROLLER_FILES = ['controller.json', 'combat.json'];
 const BASELINE = ['.nvmrc', 'build.js', 'browser.config.mjs', 'src', 'tools', 'scripts', 'vendor', 'art',
@@ -16,6 +15,11 @@ const BASELINE = ['.nvmrc', 'build.js', 'browser.config.mjs', 'src', 'tools', 's
   'test/guard-continuity.js', 'test/model-continuity.js'];
 const REQUIRED_BUILD_FILES = ['build.js', 'browser.config.mjs', 'src/sim.js', 'tools/pack-fighter.js', 'tools/pack-lineup.js'];
 const SPEC_CODE = ['tools/factory/spec.js', 'tools/validate-source.js'];
+const VERDICT_STAGES = ['previews', 'drawings', 'motion'];
+const PREVIEW_CODE = ['tools/factory/previews.js', 'tools/factory/preview-render.js',
+  'tools/png.js', 'tools/validate-source.js', 'tools/fighter-registration.js', 'tools/register-frame.js',
+  'tools/gen-common.js', 'tools/gen-fighter.js', 'src/font.js', 'tools/factory/preview-stage.png',
+  'tools/compile-meta.js', 'art/schema/animation.schema.json'];
 const ART_CODE = ['tools/factory/art.js', 'tools/factory/drawings.js', 'tools/gen-fighter.js', 'tools/register-frame.js',
   'tools/validate-source.js', 'tools/fighter-registration.js', 'tools/png.js', 'tools/webp-sheet.js',
   'tools/pack-fighter.js', 'tools/atlas-packer.js', 'tools/gen-common.js', 'tools/gen-templates.js',
@@ -36,26 +40,33 @@ function childEnv(extra = {}) {
 }
 
 function checkOptions(options) {
-  const { select, approve, digest: approvalDigest, through, drawingVerdictPath, motionVerdictPath } = options;
+  const { select, approve, digest: approvalDigest, through } = options;
   if (through !== undefined && !STAGES.includes(through)) {
     throw Error(`Unknown factory stage ${through}. Choose ${STAGES.join(', ')}.`);
   }
   if (approve !== undefined && (approve !== 'concept' || !Object.hasOwn(OPTIONS, select) || !SHA256.test(approvalDigest || ''))) {
-    throw Error('Use --approve concept --digest <current concept SHA-256> --select <A|B|C>.');
+    throw Error('Use --approve concept --digest <reviewed preview SHA-256> --select <A|B|C>.');
   }
   if (!approve && (approvalDigest !== undefined || select !== undefined)) {
     throw Error('--digest and --select require --approve concept.');
   }
-  if (drawingVerdictPath && motionVerdictPath) throw Error('Submit drawing and motion verdicts in separate runs.');
-  const verdictStage = drawingVerdictPath ? 'drawings' : motionVerdictPath ? 'motion' : null;
+  const verdictStages = VERDICT_STAGES.filter(stage => verdictPathFor(options, stage) !== undefined);
+  if (verdictStages.length > 1) throw Error('Submit verdicts in separate runs.');
+  const [verdictStage] = verdictStages;
   if (verdictStage && (approve || options.retry || options.status || options.progress ||
       (through && STAGES.indexOf(through) < STAGES.indexOf(verdictStage)))) {
     throw Error(`Verdict import must reach ${verdictStage} and run separately from approval, inspection, and retry.`);
   }
   if (options.status && options.progress) throw Error('Choose --status or --progress.');
   if ((options.status || options.progress) && (approve || options.retry)) throw Error('Inspection cannot approve or retry.');
-  if (approve && through === 'spec') throw Error('Concept approval requires reaching the concept stage.');
+  if (approve && through && STAGES.indexOf(through) < STAGES.indexOf('previews')) {
+    throw Error('Concept approval requires reaching the previews stage.');
+  }
   return verdictStage;
+}
+
+function verdictPathFor(options, stage) {
+  return { previews: options.previewVerdictPath, drawings: options.drawingVerdictPath, motion: options.motionVerdictPath }[stage];
 }
 
 function ensurePath(root, children, create = false) {
@@ -241,7 +252,7 @@ function stageResult(result) {
 
 async function runFactory(options) {
   const verdictStage = checkOptions(options);
-  const verdictPath = options.drawingVerdictPath ?? options.motionVerdictPath;
+  const verdictPath = verdictPathFor(options, verdictStage);
   const services = options.services ?? {};
   const repoRoot = fs.realpathSync(options.repoRoot ?? path.resolve(__dirname, '../..'));
   const briefPath = path.resolve(options.briefPath);
@@ -255,11 +266,11 @@ async function runFactory(options) {
   const verifyBrief = () => verifyInput('Fighter brief', briefHash, snapshotFile(briefPath));
   if (!options.progress) verifyBrief();
   const workspace = path.join(repoRoot, 'artifacts', 'fighters', brief.id);
-  ensurePath(repoRoot, ['artifacts', 'fighters', brief.id], !options.status && !options.progress && !verdictStage);
+  ensurePath(repoRoot, ['artifacts', 'fighters', brief.id], !options.status && !options.progress && !options.approve && !verdictStage);
   const through = options.through ?? 'motion';
   if (options.progress) return recordedProgress(workspace, brief.id, through);
+  if (options.approve && !directory(workspace)) throw Error('Prepare and review all three animated previews before selecting a concept.');
   if (verdictStage && !directory(workspace)) throw Error(`Prepare a current ${verdictStage} review request before importing a verdict.`);
-  const boardPath = path.resolve(options.conceptBoard ?? path.join(sourceDir, 'concepts.png'));
   let imported = false;
 
   async function run() {
@@ -270,9 +281,9 @@ async function runFactory(options) {
     const pipelineCode = readPipelineCode();
 
     function forgetAfter(stage) {
-      const later = STAGES.slice(stage === 'spec' ? STAGES.indexOf('production') : STAGES.indexOf(stage) + 1);
+      const later = STAGES.slice(STAGES.indexOf(stage) + 1);
       for (const entry of later) delete records[entry];
-      if (stage === 'concept') state.approval = null;
+      if (STAGES.indexOf(stage) <= STAGES.indexOf('previews')) state.approval = null;
     }
 
     function show(stage, status, message, details = {}) {
@@ -291,7 +302,8 @@ async function runFactory(options) {
       const previous = records[stage];
       const sameInput = previous?.input === input;
       const importing = verdictStage === stage;
-      const preview = options.status || (verdictStage && !imported && !importing);
+      const preview = options.status || (verdictStage && !imported && !importing) ||
+        (options.approve && STAGES.indexOf(stage) <= STAGES.indexOf('previews'));
       const sealed = sameInput && (previous.status === 'complete' || previous.awaitingVerdict);
       const current = sealed && sameOutput(workspace, previous);
       const verifyCurrentScope = async () => {
@@ -363,11 +375,21 @@ async function runFactory(options) {
           verifyInput('Independent verdict', verdictHash, digest(readVerdictFile(verdictPath)));
           imported = true;
         }
-        if (result.status === 'passed' && ['drawings', 'motion'].includes(stage) && !importing) {
+        if (result.status === 'passed' && VERDICT_STAGES.includes(stage) && !importing) {
           throw Error(`${stage} approval requires an independent verdict for the current review request.`);
         }
         row.status = result.status === 'passed' ? 'complete' : result.status;
-        if (result.awaitingVerdict || row.status === 'complete') row.digest = treeDigest(target);
+        if (importing && stage === 'previews') {
+          verifyStages(previous);
+          if (!result.awaitingVerdict && (result.reviewHash !== verdictHash ||
+              result.review?.verdict !== (row.status === 'complete' ? 'PASS' : 'FAIL'))) {
+            throw Error('Missing verified preview verdict for the current review request.');
+          }
+          if (!result.awaitingVerdict) Object.assign(row, { review: result.review, reviewHash: result.reviewHash });
+        }
+        if (result.awaitingVerdict || row.status === 'complete') {
+          row.digest = importing && stage === 'previews' ? previous.digest : treeDigest(target);
+        }
         if (result.awaitingVerdict) {
           if (importing && row.digest !== previous.digest) throw Error(`${stage} review evidence changed during verdict import.`);
           row.awaitingVerdict = true;
@@ -397,65 +419,80 @@ async function runFactory(options) {
     const specCode = readSpecCode();
     const spec = await step('spec', [briefHash, specCode], target => {
       writeJson(path.join(target, 'brief.json'), brief);
-      writeJson(path.join(target, 'concept-plan.json'), service(services, 'spec', 'conceptPlan')(brief));
       return { status: 'passed' };
     }, () => verifyInput('Fighter brief tooling', specCode, readSpecCode()));
     if (!spec) return report;
     if (through === 'spec') return outcome(report, 'complete');
 
-    if (!regular(boardPath)) {
-      return show('concept', 'blocked', `Generate a concept board from ${artifact(workspace, spec, 'concept-plan.json')} and save it to ${boardPath}.`,
-        { evidence: outputDir(workspace, spec), boardPath });
-    }
-    const boardDigest = snapshotFile(boardPath);
-    const verifyBoard = () => verifyInput('Concept board', boardDigest, snapshotFile(boardPath));
-    const conceptPlanPath = artifact(workspace, spec, 'concept-plan.json');
-    const conceptPlanDigest = snapshotFile(conceptPlanPath);
-    const conceptCode = pathDigest(repoRoot, ['tools/png.js']);
-    const concept = await step('concept', [conceptPlanDigest, boardDigest, conceptCode], target => {
-      const board = path.join(target, 'concepts.png');
-      copySnapshot(boardPath, board, boardDigest);
-      const { w, h } = readPng(board, { requireTransparency: false, requireRgba: false });
-      writeJson(path.join(target, 'choices.json'), { options: OPTIONS, conceptPlanDigest, boardDigest, width: w, height: h });
+    const concept = await step('concept', [spec.digest, specCode], target => {
+      writeJson(path.join(target, 'concept-plan.json'), service(services, 'spec', 'conceptPlan')(brief));
       return { status: 'passed' };
     }, () => {
-      verifyBoard();
       verifyStages(spec);
-      verifyInput('Concept image tooling', conceptCode, pathDigest(repoRoot, ['tools/png.js']));
+      verifyInput('Concept planning tooling', specCode, readSpecCode());
     });
     if (!concept) return report;
+    if (through === 'concept') return outcome(report, 'complete');
 
+    const planPath = artifact(workspace, concept, 'concept-plan.json');
+    const conceptPlan = readJson(planPath);
+    const readPreviewScope = async () => [
+      await service(services, 'previews', 'readPreviewInputs')({ sourceDir }),
+      pathDigest(repoRoot, PREVIEW_CODE),
+      treeDigest(path.join(repoRoot, 'art', 'templates', brief.gameplay.archetype)),
+      process.version
+    ];
+    const previewScope = await readPreviewScope();
+    const verifyPreviewScope = async () => {
+      verifyStages(spec, concept);
+      verifyInput('Animated preview sources and tooling', previewScope, await readPreviewScope());
+    };
+    const previews = await step('previews', [concept.digest, previewScope], (target, _command, verdictPath) =>
+      service(services, 'previews', 'reviewPreviews')({
+        repoRoot, sourceDir, brief, target, verdictPath, plan: conceptPlan, planDigest: concept.digest
+      }), verifyPreviewScope);
+    if (!previews) return report;
+
+    const requestPath = artifact(workspace, previews, 'review-request.json');
+    const previewDigest = readJson(requestPath)?.evidenceDigest;
+    if (!SHA256.test(previewDigest || '')) throw Error('The completed animated preview packet is missing its evidence digest.');
+    const reviewedPreview = fingerprint([previews.digest, previews.reviewHash, previews.review]);
     let approval = state.approval;
-    if (!approval || approval.conceptInput !== concept.input || approval.conceptDigest !== concept.digest) approval = null;
-    const approvedPath = artifact(workspace, concept, 'concepts.png');
+    if (approval?.previewDigest !== reviewedPreview) approval = null;
     if (options.approve) {
-      if (options.digest !== concept.digest || !sameOutput(workspace, concept)) {
-        throw Error(`Concept approval digest is stale. Review ${approvedPath} (${concept.digest}).`);
+      if (options.digest !== previewDigest || !sameOutput(workspace, previews)) {
+        throw Error(`Concept approval digest is stale. Review ${requestPath} (${previewDigest}).`);
       }
       verifyBrief();
-      verifyBoard();
+      await verifyPreviewScope();
+      verifyStages(previews);
       if (approval?.variant !== options.select) {
-        forgetAfter('concept');
-        approval = { conceptInput: concept.input, conceptDigest: concept.digest, variant: options.select };
+        forgetAfter('previews');
+        approval = { previewDigest: reviewedPreview, variant: options.select };
         state.approval = approval;
         saveState(workspace, state);
       }
     }
-    report.concept = { path: approvedPath, digest: concept.digest, options: OPTIONS, approval: approval?.variant ?? null };
-    if (through === 'concept') return outcome(report, 'complete');
-    if (!approval) {
-      return outcome(report, 'awaiting-approval', { stage: 'concept', evidence: approvedPath,
-        message: `Review ${approvedPath}. To approve one design, rerun with --approve concept --digest ${concept.digest} --select A, B, or C.` });
+    report.concept = { path: requestPath, digest: previewDigest, options: OPTIONS, approval: approval?.variant ?? null };
+    if (!approval && through !== 'previews') {
+      return outcome(report, 'awaiting-approval', { stage: 'previews', evidence: requestPath,
+        message: `Review the three animated previews in ${requestPath}. To approve one design, use --approve concept --digest ${previewDigest} --select <A|B|C>.` });
     }
+    if (through === 'previews') return outcome(report, 'complete');
 
     report.variant = approval.variant;
-    const selected = { imagePath: approvedPath, sha256: boardDigest, variantId: OPTIONS[approval.variant], board: true };
-    const production = await step('production', [spec.digest, concept.digest, approval.variant, specCode], target => {
+    const imagePath = artifact(workspace, previews, path.join(approval.variant, 'model.png'));
+    const selected = { imagePath, sha256: snapshotFile(imagePath), variantId: OPTIONS[approval.variant],
+      framesDir: artifact(workspace, previews, path.join(approval.variant, 'art', 'frames')) };
+    const verifySelection = async () => {
+      await verifyPreviewScope();
+      verifyStages(previews);
+    };
+    const production = await step('production', [spec.digest, reviewedPreview, approval.variant, specCode], target => {
       writeJson(path.join(target, 'production-plan.json'), service(services, 'spec', 'productionPlan')(brief, selected));
       return { status: 'passed' };
-    }, () => {
-      verifyBoard();
-      verifyStages(spec, concept);
+    }, async () => {
+      await verifySelection();
       verifyInput('Production planning tooling', specCode, readSpecCode());
     });
     if (!production) return report;
@@ -471,8 +508,8 @@ async function runFactory(options) {
     ];
     const artScope = await readArtScope();
     const verifyArtScope = async (...rows) => {
-      verifyBoard();
-      verifyStages(concept, production, ...rows);
+      await verifySelection();
+      verifyStages(production, ...rows);
       verifyInput('Drawing source and tools', artScope, await readArtScope());
     };
     const art = await step('art', [production.digest, artScope], async target => {
@@ -579,6 +616,9 @@ async function runFactory(options) {
   }
 
   const report = await (options.status ? run() : withFactoryLock(workspace, run));
+  if (options.approve && !report.concept?.approval) {
+    throw Error(`Prepare and review all three animated previews before selecting a concept. ${report.next?.message ?? ''}`.trim());
+  }
   if (verdictStage && !imported && report.next?.stage !== verdictStage) {
     throw Error(`Prepare the current ${verdictStage} review request before importing a verdict. ${report.next?.message ?? ''}`.trim());
   }

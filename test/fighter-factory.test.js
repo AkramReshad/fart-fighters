@@ -9,7 +9,7 @@ const { cloneRepoSandbox, sha256File, writeRgbaPng } = require('./e2e/lib/sandbo
 
 const FIGHTER = 'riverrook';
 const PROMPT = 'A bipedal river bird in a blue raincoat, with a narrow beak and long yellow boots.';
-const BOARD = ['A', 'B', 'C'];
+const CANDIDATES = ['A', 'B', 'C'];
 const BASELINE = ['build.js', 'browser.config.mjs', 'src/sim.js', 'tools/pack-fighter.js', 'tools/pack-lineup.js'];
 const CANDIDATE_HTML = '<title>Candidate build</title>';
 
@@ -22,29 +22,22 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function writeBoard(file, revision = 0) {
-  const colors = [[35, 70, 135], [115 + revision, 30, 110], [15, 120, 95]];
-  writeRgbaPng(file, 960, 480, (x, y) => {
-    const panel = Math.floor(x / 320);
-    const figureX = x % 320 - 160;
-    const body = Math.abs(figureX) < 44 + 4 * panel && y > 130 && y < 340;
-    const head = (figureX - 18) ** 2 + (y - 117) ** 2 < 34 ** 2;
-    const boot = Math.abs(Math.abs(figureX) - 30) < 16 && y >= 340 && y < 396;
-    if (boot) return [200, 140, 25, 255];
-    if (body || head) return [...colors[panel], 255];
-    return [235, 230, 220, 255];
-  });
+function writePreviewInputs(sourceDir) {
+  for (const [index, candidate] of CANDIDATES.entries()) {
+    const preview = path.join(sourceDir, 'previews', candidate);
+    const pixel = () => [40 + 50 * index, 70, 135, 255];
+    writeRgbaPng(path.join(preview, 'model.png'), 2, 2, pixel);
+    writeRgbaPng(path.join(preview, 'art', 'frames', 'guard', '001.png'), 2, 2, pixel);
+  }
 }
 
 function fixture(t, id = FIGHTER) {
   const repoRoot = fs.realpathSync(cloneRepoSandbox(t, { prefix: 'ff-factory-' }));
   const sourceDir = path.join(repoRoot, 'fighters', id);
   const briefPath = path.join(sourceDir, 'brief.json');
-  const boardPath = path.join(sourceDir, 'concepts.png');
   const work = path.join(repoRoot, 'artifacts', 'fighters', id);
   writeJson(briefPath, { schemaVersion: 1, id, name: 'River Rook', prompt: PROMPT });
-  writeBoard(boardPath);
-  return { repoRoot, sourceDir, briefPath, boardPath, work };
+  return { repoRoot, sourceDir, briefPath, work };
 }
 
 function child(command, args, opts) {
@@ -65,7 +58,8 @@ function cli(workspace, ...flags) {
     env: {
       ...process.env,
       FF_FACTORY_FIXTURE_INTERRUPT: workspace.interrupt ? '1' : '',
-      FF_FACTORY_FIXTURE_AUTO_PASS: workspace.autoPassMotion ? '1' : ''
+      FF_FACTORY_FIXTURE_AUTO_PASS: workspace.autoPassMotion ? '1' : '',
+      FF_FACTORY_FIXTURE_AUTO_PASS_PREVIEWS: workspace.autoPassPreviews ? '1' : ''
     }
   });
 }
@@ -80,11 +74,11 @@ function inspect(workspace, ...flags) {
 }
 
 function approve(workspace, digest, selection = 'B') {
-  return cli(workspace, '--through', 'concept', '--approve', 'concept', '--digest', digest, '--select', selection);
+  return cli(workspace, '--through', 'previews', '--approve', 'concept', '--digest', digest, '--select', selection);
 }
 
 function approveCurrentConcept(workspace, selection = 'B') {
-  const { concept } = jsonResult(cli(workspace, '--through', 'concept'));
+  const { concept } = approvePreviews(workspace);
   return jsonResult(approve(workspace, concept.digest, selection));
 }
 
@@ -97,17 +91,20 @@ function installFixtureTools() {
   const pipeline = require('./tools/factory/pipeline.js');
   const realRun = pipeline.runFactory;
 
-  function review(target, kind, details, verdictPath) {
+  function review(target, kind, details, verdictPath, sealReview = false) {
     const evidence = path.join(target, `${kind}-request.json`);
     const request = { ...details, attempt: path.basename(target) };
     if (!fs.existsSync(evidence)) fs.writeFileSync(evidence, JSON.stringify(request));
     if (!verdictPath) return { status: 'blocked', awaitingVerdict: true, evidence, message: 'Independent review is pending.' };
 
-    const verdict = JSON.parse(fs.readFileSync(verdictPath, 'utf8'));
+    const bytes = fs.readFileSync(verdictPath);
+    const verdict = JSON.parse(bytes);
     if (verdict.fighter !== request.fighter || verdict.reviewEvidence !== digest(fs.readFileSync(evidence))) {
       return { status: 'blocked', awaitingVerdict: true, evidence, message: 'Verdict evidence does not match the current review.' };
     }
-    if (verdict.verdict === 'FAIL') return { status: 'failed', evidence, message: 'Independent reviewer rejected the result.' };
+    const seal = sealReview ? { review: verdict, reviewHash: digest(bytes) } : {};
+    if (verdict.verdict === 'FAIL') return { ...seal, status: 'failed', evidence, message: 'Independent reviewer rejected the result.' };
+    if (sealReview) return { ...seal, status: 'passed' };
     fs.copyFileSync(verdictPath, path.join(target, `${kind}-verdict.json`));
     return { status: 'passed' };
   }
@@ -115,6 +112,25 @@ function installFixtureTools() {
   pipeline.runFactory = options => realRun({
     ...options,
     services: {
+      readPreviewInputs({ sourceDir }) {
+        const inputs = path.join(sourceDir, 'previews');
+        return fs.existsSync(inputs) ? treeDigest(inputs) : null;
+      },
+      reviewPreviews({ sourceDir, target, brief, verdictPath }) {
+        if (process.env.FF_FACTORY_FIXTURE_AUTO_PASS_PREVIEWS === '1') return { status: 'passed' };
+        const inputs = path.join(sourceDir, 'previews');
+        if (!fs.existsSync(inputs)) return { status: 'blocked', message: 'Animated preview sources are missing.' };
+        if (!verdictPath) {
+          for (const candidate of ['A', 'B', 'C']) {
+            fs.cpSync(path.join(inputs, candidate), path.join(target, candidate), { recursive: true });
+            fs.writeFileSync(path.join(target, candidate, 'preview.mp4'), `Fixture render for ${candidate}`);
+          }
+        }
+        return review(target, 'review', {
+          fighter: brief.id,
+          evidenceDigest: digest(JSON.stringify([path.basename(target), treeDigest(inputs)]))
+        }, verdictPath, true);
+      },
       prepareDrawings({ sourceDir, target, brief }) {
         const artDir = path.join(sourceDir, 'art');
         if (!fs.existsSync(artDir)) return { status: 'blocked', message: 'Drawings are missing.' };
@@ -162,6 +178,7 @@ function installFixtureTools() {
 
 function buildFixture(t) {
   const workspace = fixture(t);
+  writePreviewInputs(workspace.sourceDir);
   writeJson(path.join(workspace.repoRoot, 'art', 'templates', 'standard', 'template.json'), { archetype: 'standard' });
   fs.cpSync(path.resolve(__dirname, '../scripts'), path.join(workspace.repoRoot, 'scripts'), { recursive: true });
   workspace.preload = path.join(workspace.repoRoot, 'fixture-tools.js');
@@ -209,6 +226,14 @@ function verdictFor(workspace, pending, verdict = 'PASS') {
   return file;
 }
 
+function approvePreviews(workspace, waiting) {
+  const preview = pendingReview(waiting ?? jsonResult(cli(workspace, '--through', 'previews')), 'previews');
+  const result = jsonResult(cli(workspace, '--through', 'previews', '--preview-verdict', verdictFor(workspace, preview)));
+  assert.equal(result.stages.previews.status, 'complete');
+  assert.equal(result.stages.previews.digest, preview.stages.previews.digest);
+  return result;
+}
+
 function approveDrawings(workspace, waiting) {
   const drawing = pendingReview(waiting ?? jsonResult(cli(workspace, '--through', 'drawings')), 'drawings');
   const result = jsonResult(cli(workspace, '--through', 'drawings', '--drawing-verdict', verdictFor(workspace, drawing)));
@@ -224,75 +249,109 @@ function approveMotion(workspace, waiting) {
   return result;
 }
 
-test('the current concept board and creative brief determine which option can be approved', t => {
-  const workspace = fixture(t);
+test('the factory requires independent preview review and selects the reviewed model and frames', t => {
+  const workspace = buildFixture(t);
   fs.rmSync(workspace.briefPath);
-  fs.rmSync(workspace.boardPath);
+  fs.rmSync(path.join(workspace.sourceDir, 'previews'), { recursive: true });
   const planned = jsonResult(cli(workspace, '--init', '--prompt', PROMPT, '--name', 'River Rook'));
-  const initializedBrief = readJson(workspace.briefPath);
-  assert.equal(initializedBrief.prompt, PROMPT);
-  const conceptPlan = readJson(path.join(planned.stages.spec.path, 'concept-plan.json'));
+  const conceptPlan = readJson(path.join(planned.stages.concept.path, 'concept-plan.json'));
   assert.equal(conceptPlan.fighter, FIGHTER);
   assert.deepEqual(conceptPlan.jobs.map(job => job.jobId), ['concept-1', 'concept-2', 'concept-3']);
   assert.ok(conceptPlan.jobs.every(job => job.prompt.includes(PROMPT)));
-  const awaitingBoard = jsonResult(cli(workspace, '--through', 'concept'));
-  assert.equal(awaitingBoard.stages.concept.status, 'blocked');
-  assert.equal(awaitingBoard.next.boardPath, workspace.boardPath);
+  assert.equal(planned.stages.previews, undefined);
 
-  writeBoard(workspace.boardPath);
-  const pending = jsonResult(cli(workspace, '--through', 'production'));
-  assert.equal(pending.status, 'awaiting-approval');
-  assert.deepEqual(Object.keys(pending.concept.options), BOARD);
-  assert.equal(pending.stages.production, undefined);
+  const missing = jsonResult(cli(workspace));
+  assert.equal(missing.status, 'blocked');
+  assert.equal(missing.next.stage, 'previews');
+  assert.match(missing.next.message, /sources are missing/);
+  assert.equal(missing.stages.production, undefined);
+  writePreviewInputs(workspace.sourceDir);
 
-  jsonResult(approve(workspace, pending.concept.digest));
+  const automatic = cli({ ...workspace, autoPassPreviews: true });
+  assert.equal(automatic.status, 1, output(automatic));
+  assert.match(JSON.parse(automatic.stdout).next.message, /requires an independent verdict/);
+
+  const first = pendingReview(jsonResult(cli(workspace, '--retry')), 'previews');
+  const rejected = cli(workspace, '--preview-verdict', verdictFor(workspace, first, 'FAIL'));
+  assert.equal(rejected.status, 1, output(rejected));
+  assert.equal(inspect(workspace).stages.previews.status, 'failed');
+  assert.equal(inspect(workspace).stages.production, undefined);
+  const pending = pendingReview(jsonResult(cli(workspace, '--retry')), 'previews');
+  assert.notEqual(pending.next.evidence, first.next.evidence);
+  const request = readJson(pending.next.evidence);
+  const premature = approve(workspace, request.evidenceDigest);
+  assert.equal(premature.status, 1, output(premature));
+  assert.match(output(premature), /review.*animated previews/i);
+  assert.equal(inspect(workspace).stages.production, undefined);
+
+  approvePreviews(workspace, pending);
+  const reviewed = jsonResult(cli(workspace));
+  assert.equal(reviewed.status, 'awaiting-approval');
+  assert.deepEqual(Object.keys(reviewed.concept.options), CANDIDATES);
+  assert.equal(reviewed.concept.digest, request.evidenceDigest);
+  assert.equal(reviewed.stages.production, undefined);
+
+  jsonResult(approve(workspace, request.evidenceDigest));
   const approved = jsonResult(cli(workspace, '--through', 'production'));
   assert.equal(approved.concept.approval, 'B');
   const plan = readJson(path.join(approved.stages.production.path, 'production-plan.json'));
   assert.equal(plan.approvedConcept.variantId, 'concept-2');
-  assert.equal(plan.approvedConcept.sha256, sha256File(workspace.boardPath));
+  assert.equal(plan.approvedConcept.sha256, sha256File(path.join(workspace.sourceDir, 'previews', 'B', 'model.png')));
+  assert.equal(plan.approvedConcept.imagePath, path.join(approved.stages.previews.path, 'B', 'model.png'));
+  assert.equal(plan.approvedConcept.framesDir, path.join(approved.stages.previews.path, 'B', 'art', 'frames'));
   assert.deepEqual(plan.jobs.map(({ jobId, relativeOutputPath, referenceImages }) => [jobId, relativeOutputPath, referenceImages]), [
     ['turnaround', 'turnaround.png', [plan.approvedConcept.imagePath]],
     ['action-reference', 'action-reference.png', [plan.approvedConcept.imagePath]],
     ['expressions', 'expressions.png', [plan.approvedConcept.imagePath]],
     ['specials', 'specials.png', [plan.approvedConcept.imagePath]]
   ]);
+});
 
+test('changes to the brief, any model, any cel, or a rendered preview invalidate selection', t => {
+  const workspace = buildFixture(t);
+  let approved = approveCurrentConcept(workspace);
+  const previewFile = (...parts) => path.join(workspace.sourceDir, 'previews', ...parts);
+  const changedPixels = () => [210, 60, 160, 255];
   const revisions = [
-    ['board pixels', () => writeBoard(workspace.boardPath, 1)],
-    ['creative prompt', () => writeJson(workspace.briefPath, { ...initializedBrief, prompt: `${PROMPT} A sharp-eyed lighthouse keeper.` })],
-    ['selected option', () => {
+    ['model', () => writeRgbaPng(previewFile('A', 'model.png'), 2, 2, changedPixels)],
+    ['motion cel', () => writeRgbaPng(previewFile('C', 'art', 'frames', 'guard', '001.png'), 2, 2, changedPixels)],
+    ['render', () => fs.appendFileSync(path.join(approved.stages.previews.path, 'A', 'preview.mp4'), 'tampered')],
+    ['creative brief', () => {
       const brief = readJson(workspace.briefPath);
-      brief.art.variants['concept-2'] = { name: 'Beacon Keeper', landmarks: 'Copper goggles above the beak.' };
-      writeJson(workspace.briefPath, brief);
+      writeJson(workspace.briefPath, { ...brief, prompt: `${PROMPT} A sharp-eyed lighthouse keeper.` });
     }]
   ];
-  let priorDigest = approved.concept.digest;
   for (const [revision, edit] of revisions) {
     edit();
-    const staleApproval = approve(workspace, priorDigest);
-    assert.equal(staleApproval.status, 1, `${revision}\n${output(staleApproval)}`);
-    assert.match(output(staleApproval), /digest|current concept/i, revision);
-    const revised = jsonResult(cli(workspace, '--through', 'production'));
-    assert.equal(revised.status, 'awaiting-approval', revision);
-    assert.equal(revised.stages.production, undefined, revision);
-    assert.equal(revised.concept.approval, null, revision);
-    assert.notEqual(revised.concept.digest, priorDigest, revision);
-    priorDigest = revised.concept.digest;
-    jsonResult(approve(workspace, priorDigest));
+    const stale = approve(workspace, approved.concept.digest);
+    assert.equal(stale.status, 1, `${revision}
+${output(stale)}`);
+    assert.match(output(stale), /review.*animated previews|digest/i, revision);
+    const pending = pendingReview(jsonResult(cli(workspace)), 'previews');
+    assert.equal(pending.stages.production, undefined, revision);
+    assert.notEqual(pending.next.evidence, approved.concept.path, revision);
+    const reviewed = approvePreviews(workspace, pending);
+    assert.equal(reviewed.concept.approval, null, revision);
+    assert.notEqual(reviewed.concept.digest, approved.concept.digest, revision);
+    approved = jsonResult(approve(workspace, reviewed.concept.digest));
   }
 });
 
-test('changing atlas density keeps the concept approval and refreshes the prepared art', t => {
+test('changing atlas density requires fresh preview approval and refreshes the prepared art', t => {
   const workspace = buildFixture(t);
   writeAuthoredInputs(workspace);
   approveCurrentConcept(workspace);
   const before = jsonResult(cli(workspace, '--through', 'art'));
   const brief = readJson(workspace.briefPath);
   writeJson(workspace.briefPath, { ...brief, gameplay: { density: 1.5 } });
+  const pending = pendingReview(jsonResult(cli(workspace, '--through', 'art')), 'previews');
+  assert.equal(pending.stages.art, undefined);
+  const reviewed = approvePreviews(workspace, pending);
+  assert.notEqual(reviewed.concept.digest, before.concept.digest);
+  assert.equal(reviewed.concept.approval, null);
+  jsonResult(approve(workspace, reviewed.concept.digest));
   const tuned = jsonResult(cli(workspace, '--through', 'art'));
 
-  assert.equal(tuned.concept.digest, before.concept.digest);
   assert.equal(tuned.concept.approval, 'B');
   assert.equal(tuned.stages.art.status, 'complete');
   assert.notEqual(tuned.stages.art.path, before.stages.art.path);
@@ -352,13 +411,12 @@ test('the build waits for a review of the exact drawing packet', t => {
   assert.equal(newSelection.game, undefined);
 });
 
-test('both verdict imports reject files over 1 MiB and keep their review requests available', t => {
+test('all verdict imports reject files over 1 MiB and keep their review requests available', t => {
   const workspace = buildFixture(t);
   writeAuthoredInputs(workspace);
-  approveCurrentConcept(workspace);
   const maxBytes = 1024 * 1024;
 
-  for (const [stage, flag] of [['drawings', '--drawing-verdict'], ['motion', '--motion-verdict']]) {
+  for (const [stage, flag] of [['previews', '--preview-verdict'], ['drawings', '--drawing-verdict'], ['motion', '--motion-verdict']]) {
     const waiting = pendingReview(jsonResult(cli(workspace, '--through', stage)), stage);
     const verdict = verdictFor(workspace, waiting);
     fs.appendFileSync(verdict, ' '.repeat(maxBytes + 1 - fs.statSync(verdict).size));
@@ -373,6 +431,7 @@ test('both verdict imports reject files over 1 MiB and keep their review request
     fs.truncateSync(verdict, maxBytes);
     const approved = jsonResult(cli(workspace, '--through', stage, flag, verdict));
     assert.equal(approved.stages[stage].status, 'complete');
+    if (stage === 'previews') jsonResult(approve(workspace, approved.concept.digest));
   }
 });
 
@@ -434,7 +493,7 @@ test('revision checks preserve only the approvals upstream of the changed input'
   approveCurrentConcept(workspace);
   approveDrawings(workspace);
   let accepted = approveMotion(workspace);
-  const stages = ['spec', 'concept', 'production', 'art', 'drawings', 'build', 'motion'];
+  const stages = ['spec', 'concept', 'previews', 'production', 'art', 'drawings', 'build', 'motion'];
   const revisions = [
     ['review logic', 'motion', () => fs.appendFileSync(path.join(workspace.repoRoot, 'tools/factory/review.js'), '\n// motion revision')],
     ['tracked baseline', 'build', () => fs.appendFileSync(path.join(workspace.repoRoot, 'build.js'), '\n// game revision')],

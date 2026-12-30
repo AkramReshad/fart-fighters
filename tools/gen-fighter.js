@@ -348,6 +348,7 @@ function buildGenerationManifest({
   const quote = value => /^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
   const extraRegFlags = [
     ...(options.artDir ? ['--art-dir', artDir] : []),
+    ...(options.guardSource ? ['--guard-source', path.resolve(options.guardSource)] : []),
     ...(options.templatesDir ? ['--templates-dir', templatesDir] : []),
     '--allow-incomplete-move',
     ...(options.strictRegistration ? ['--strict'] : [])
@@ -547,6 +548,7 @@ function generateFighterImages({
               rootDir,
               artDir,
               templatesDir,
+              guardSource: options.guardSource,
               fighter: job.fighter,
               move: job.move,
               pose: job.poseId,

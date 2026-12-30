@@ -10,8 +10,8 @@ const USAGE = `Usage: node tools/create-fighter.js <brief.json> [options]
   --status                                    Verify current inputs and evidence
   --through <${STAGES.join('|')}>       Stop after the specified stage
   --approve concept --digest <sha256> --select <A|B|C>
-                                              Approve one option from the current concept board
-  --concept-board <png>                       Use a local board (default: concepts.png beside brief)
+                                              Select one design from the reviewed animated previews
+  --preview-verdict <file>                    Import the independent review of all three animated previews
   --retry                                     Prepare a fresh attempt for the current blocked or failed stage
   --drawing-verdict <file>                    Import the independent review of the current drawings
   --motion-verdict <file>                     Import the independent review of the current playable motion
@@ -25,24 +25,24 @@ function parseCli(args) {
       help: { type: 'boolean' }, status: { type: 'boolean' }, progress: { type: 'boolean' }, through: { type: 'string' },
       init: { type: 'boolean' }, prompt: { type: 'string' }, name: { type: 'string' }, id: { type: 'string' },
       approve: { type: 'string' }, digest: { type: 'string' }, select: { type: 'string' },
-      'concept-board': { type: 'string' }, retry: { type: 'boolean' },
+      retry: { type: 'boolean' }, 'preview-verdict': { type: 'string' },
       'drawing-verdict': { type: 'string' }, 'motion-verdict': { type: 'string' }, json: { type: 'boolean' }
     }
   });
   if (values.help) return { help: true };
   if (positionals.length !== 1) throw Error(USAGE);
   if (values.init && (values.prompt === undefined || values.status || values.progress || values.approve || values.retry ||
-      values['drawing-verdict'] || values['motion-verdict'])) {
+      values['preview-verdict'] || values['drawing-verdict'] || values['motion-verdict'])) {
     throw Error('--init requires --prompt and cannot be combined with inspection, approval, retry, or verdict import.');
   }
   if (!values.init && [values.prompt, values.name, values.id].some(value => value !== undefined)) {
     throw Error('--prompt, --name, and --id require --init.');
   }
   return {
-    briefPath: resolve(positionals[0]), status: values.status, progress: values.progress, through: values.through ?? (values.init ? 'spec' : undefined),
+    briefPath: resolve(positionals[0]), status: values.status, progress: values.progress, through: values.through ?? (values.init ? 'concept' : undefined),
     init: values.init, prompt: values.prompt, name: values.name, id: values.id,
     approve: values.approve, digest: values.digest, select: values.select,
-    conceptBoard: values['concept-board'] === undefined ? undefined : resolve(values['concept-board']),
+    previewVerdictPath: values['preview-verdict'] === undefined ? undefined : resolve(values['preview-verdict']),
     retry: values.retry,
     drawingVerdictPath: values['drawing-verdict'] === undefined ? undefined : resolve(values['drawing-verdict']),
     motionVerdictPath: values['motion-verdict'] === undefined ? undefined : resolve(values['motion-verdict']),
@@ -66,7 +66,7 @@ async function main(argv) {
     for (const [stage, entry] of Object.entries(result.stages)) {
       console.log(`  ${stage.padEnd(11)} ${entry.status}${entry.path ? `  ${entry.path}` : ''}`);
     }
-    if (result.concept) console.log(`Concept digest ${result.concept.digest}`);
+    if (result.concept) console.log(`Reviewed preview digest ${result.concept.digest}`);
     if (result.game) console.log(`Playable candidate ${result.game}`);
     if (result.next) console.log(result.next.message);
     if (result.next?.log) console.log(`Command log ${result.next.log}`);

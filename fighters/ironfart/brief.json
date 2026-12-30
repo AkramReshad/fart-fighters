@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "id": "ironfart",
+  "name": "IronFart",
+  "title": "The New Challenger",
+  "quote": [
+    "Ready when you are.",
+    "Still standing."
+  ],
+  "prompt": "IronFart is an original, self-important billionaire inventor who powers his combat armor with his own gas. The conspicuously overengineered exhaust at the seat produces short bursts of thrust. Play his action for comedy through the machinery and physical timing. He takes his work completely seriously. Draw layered metal in the Modern Arcade style with a strong silhouette, clear limb separation and readable eyes or visor at game size. Use the approved silhouette to set final size. Show planted feet and weight transfer in walking, readable anticipation and visible contact on strikes, and a balanced return to guard after attacks and thrust. Gameplay and move values are provisional pending concept selection.",
+  "art": {
+    "landmarks": "IronFart is an original, self-important billionaire inventor who powers his combat armor with his own gas. The conspicuously overengineered exhaust at the seat produces short bursts of thrust. Play his action for comedy through the machinery and physical timing. He takes his work completely seriously. Draw layered metal in the Modern Arcade style with a strong silhouette, clear limb separation and readable eyes or visor at game size. Use the approved silhouette to set final size. Show planted feet and weight transfer in walking, readable anticipation and visible contact on strikes, and a balanced return to guard after attacks and thrust. Gameplay and move values are provisional pending concept selection.",
+    "chroma": "#FF00FF",
+    "chromaName": "chroma key",
+    "variants": {
+      "concept-1": {
+        "name": "Afterburner",
+        "landmarks": "The grinning inventor wears sleek lacquered crimson power armor with a cinematic racing silhouette, gold shin accents and graphite joints. His face stays exposed, with wild white hair and round turquoise goggles. Icy turquoise shoulder slits and racing knuckles punctuate the armor. One giant fist defines his asymmetrical guard. A large rear turbine with a gold rim channels the exhaust at his seat."
+      },
+      "concept-2": {
+        "name": "Silver Age",
+        "landmarks": "The grinning inventor is stout and broad in bulky 1960s comic book armor with enamel red and sunflower yellow panels and a cream lightning stripe. His face stays exposed, with wild white hair and round turquoise goggles. A finned yellow and red gas trumpet mounts at his seat. One hand wears an oversized spring-loaded red boxing fist, and a pressure gauge doubles as his belt buckle. Use heavy inks and dot shading."
+      },
+      "concept-3": {
+        "name": "The Steampunk Inventor",
+        "landmarks": "Tall, lanky inventor with a wild shock of white hair, round teal goggles and a toothy grin. One giant brass piston fist with a flywheel contrasts with his smaller brown glove. He wears a peacock-teal brocade waistcoat and red cravat under a burgundy cutaway coat, striped dark breeches, and buckled leather boots with exposed shin pistons. A copper backpack boiler has two short chimneys, a red valve wheel and a brass pressure dial. Copper pipes feed the seat-mounted exhaust horn. Draw steam as a separate effect."
+      }
+    }
+  },
+  "gameplay": {
+    "archetype": "standard",
+    "scale": 1.44,
+    "density": 1,
+    "strideLength": 54,
+    "walk": 3.9,
+    "jv": 22.5,
+    "pow": 1,
+    "def": 1,
+    "specials": {
+      "sn": {
+        "name": "Pressure Shot",
+        "direction": 0,
+        "description": "Fire a straight projectile."
+      },
+      "ss": {
+        "name": "Burst Heel",
+        "direction": 176,
+        "description": "Rush forward behind a jet-assisted heel strike."
+      },
+      "sd": {
+        "name": "Lift Off",
+        "direction": 90,
+        "description": "Launch upward on a burst from the rear."
+      },
+      "sb": {
+        "name": "Back Pressure",
+        "direction": 4,
+        "description": "Recoil out of range behind a timed burst."
+      },
+      "sx": {
+        "name": "Pressure Break",
+        "direction": 0,
+        "description": "Release a wide sustained blast."
+      }
+    }
+  }
+}

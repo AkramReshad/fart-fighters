@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "ironfart",
+  "archetype": "standard",
+  "scale": 1.44,
+  "density": 1,
+  "pixelsPerUnit": 1,
+  "strideLength": 54,
+  "atlasReady": [
+    "webp",
+    "astc",
+    "ktx2"
+  ],
+  "coveredMoves": [
+    "guard",
+    "walk",
+    "jab"
+  ],
+  "legacySheets": null
+}

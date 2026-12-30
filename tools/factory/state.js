@@ -109,14 +109,16 @@ function loadState(root, id, stages) {
     throw Error(`Invalid factory state in ${file}`);
   }
   if (state.approval !== null && (!record(state.approval) || !/^[ABC]$/.test(state.approval.variant) ||
-      !SHA256.test(state.approval.conceptInput) || !SHA256.test(state.approval.conceptDigest))) {
+      !SHA256.test(state.approval.previewDigest))) {
     throw Error(`Invalid concept approval in ${file}`);
   }
   for (const [stage, row] of Object.entries(state.stages)) {
     if (!stages.includes(stage) || !record(row) || !ATTEMPT.test(row.attempt) || !row.attempt.startsWith(`${stage}-`) ||
         !SHA256.test(row.input) || !['running', 'blocked', 'failed', 'complete'].includes(row.status) ||
         ((row.status === 'complete' || row.awaitingVerdict) && !SHA256.test(row.digest)) ||
-        (row.awaitingVerdict && (row.status !== 'blocked' || !['drawings', 'motion'].includes(stage))) ||
+        (row.awaitingVerdict && (row.status !== 'blocked' || !['previews', 'drawings', 'motion'].includes(stage))) ||
+        (stage === 'previews' && row.status === 'complete' &&
+          (!record(row.review) || row.review.verdict !== 'PASS' || !SHA256.test(row.reviewHash))) ||
         !Number.isInteger(row.tries) || row.tries < 1) {
       throw Error(`Invalid stage record in ${file}`);
     }

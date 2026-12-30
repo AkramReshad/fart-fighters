@@ -8,36 +8,48 @@ The coordinating agent owns concept production, final art, combat, integration, 
 
 Every exposure in the new fighter must come from authored whole-body artwork. Preserve the approved design and its drawing quality through the entire performance. Prohibit skeletal or joint rigs, puppets, part warps, tweens and programmatic drawing of the fighter. Pose guides communicate gesture, support and timing to the artist and can inform registration. At runtime select whole-body cels on simulation ticks, register them to the root, face them with the actor and layer separate effects. Changing the drawing method requires explicit direction from the requester.
 
-### Approve the concept
+### Review three animated designs
 
-Run from the repository root with the Node version in [`.nvmrc`](../.nvmrc). Packing requires libwebp's `cwebp` and `dwebp`. Motion review requires the repository's browser-use CLI, Playwright with Chromium, FFmpeg and `uv` with Python 3.12.
+Run from the repository root with the Node version in [`.nvmrc`](../.nvmrc). The animated comparison requires FFmpeg with libx264. Packing requires libwebp's `cwebp` and `dwebp`. Playable motion review also requires the repository's browser-use CLI, Playwright with Chromium and `uv` with Python 3.12.
 
 ```sh
 brief=fighters/my-fighter/brief.json
 node tools/create-fighter.js "$brief" --init --prompt 'Describe the fighter and how they play' \
   --name 'Fighter Name' --json
+node tools/create-fighter.js "$brief" --through previews --json
 ```
 
-1. Read the generated concept plan and use the approved roster as art direction to produce three distinct full-body concepts. Assemble equal-width panels A, B and C from left to right in `concepts.png` beside the brief.
-2. Run `node tools/create-fighter.js "$brief" --through concept --json`. Inspect the returned board at game size and show the exact board to the requester. Set `concept_digest` to the returned digest and `approved_option` to the option they select. A changed board needs a fresh selection.
-3. Record the selection and open the production plan. The selected panel is the reference for the fighter's model, silhouette and proportions in every drawing.
+1. Use `concept-plan.json` and the approved roster to draw three distinct designs. Put each model sheet at `fighters/<id>/previews/<A|B|C>/model.png` as specified in the plan. Give each design a legible silhouette, costume landmarks and personality that carry through its movement.
+2. Open the returned `preview-plan.json`. For each candidate, copy its `fighterSeed` to `installSeedAt` (`art/fighter.json` under that candidate). With its model sheet in place, rerun the preview stage to get the candidate's generation manifest. Draw `guard_01`, supply the raw still at the job's `rawOutputPath` and run its `registerCommand`. Inspect the anchor against its model at game size. Rerun to get the remaining jobs for that design. Keep raw stills at the manifest paths and registered PNGs and `move.json` under the candidate's `art/frames/{guard,walk,jab}/`.
+3. Author each design's six guard, eight walk and eight jab cels. Keep the prescribed template poses and exposure timing, ground the support soles and keep scale consistent with the candidate's guard. Show a clean guard loop, traveling footwork with weight transfer, and the full jab from anticipation through contact and recovery. Use the design's own model and registered guard for the subsequent drawings.
+4. Rerun the preview stage. Open `review-request.json` and inspect the candidate model sheets, registered cels and silent `comparison.mp4` at normal speed. The video compares the three designs at the same game scale on Bean Street in both facings. Walking advances at the brief’s game speed and plays the compiled `atDistance` exposures. Use `comparison.png` for jab contact and `comparison.json` for chapter boundaries. Inspect at game and phone sizes and check the loop seams and return to guard. Resolve visible defects before sending the exact packet to an independent reviewer who did not produce the art or footage.
+
+The preview verdict uses `schemaVersion: 1`, `fighter` and `evidenceDigest` from the request, the independent reviewer's name in `reviewer`, and `verdict` of `PASS` or `FAIL`. For each option in `candidates`, include a model `sourceObservation`. Under that option's `moves`, give `guard`, `walk` and `jab` each a `sourceObservation` with `sourcePose`, and a `motionObservation` with `motionPose` or a zero-based move-local `motionTick`. Inspect every source cel. Cite a source pose ID from `cels` and a motion pose or tick actually shown in `exposures`, within `playbackTicks`. Make each observation distinct and at least 20 characters, and describe the specific design landmark or motion you can see. Use an empty `findings` list for a PASS. A FAIL requires findings with `candidate`, `move`, `issue` and a source `pose` or zero-based move-local `tick`. For a model-sheet finding use `move: "model"` and omit the pose and tick.
 
 ```sh
-node tools/create-fighter.js "$brief" --approve concept --digest "$concept_digest" \
+node tools/create-fighter.js "$brief" --preview-verdict "$preview_review" --through previews --json
+```
+
+The factory records the verdict atomically with the stage state. Repair the affected drawing, registration or template timing and rerun the preview stage for a fresh packet. Edits to the brief, source or review media can stale a verdict or selection. Use `--status --json` to check current evidence and `--through previews --retry --json` if the stage is blocked on stale media or a failed attempt. Recheck all three designs on the new packet and obtain a fresh verdict.
+
+After the independent PASS, show the requester the exact three reviewed models and their motion comparison. Record their choice with the reviewed packet's `evidenceDigest`.
+
+```sh
+node tools/create-fighter.js "$brief" --approve concept --digest "$preview_digest" \
   --select "$approved_option" --through production --json
 ```
 
 ### Draw the performance
 
-Work from the approved concept. Draw the turnaround, action reference, expressions and specials, then prove a full guard loop, one fighting step and one complete jab in game proportions before drawing the remaining sequences. Establish the silhouette, balance, planes, landmarks, line weight, materials and colors in the guard. Use preceding and following drawings as references for full-body in-betweens. Draw anticipation, contact, follow-through and recovery as a coherent performance. Maintain costume and anatomy through overlaps, including hands, accessories and emission outlets. Draw the support and weight transfer through both walking directions, braking and landing. Check the pose before and after every hold, cancel and interruption.
+Use the selected model sheet and its actual reviewed guard, walk and jab cels from `production-plan.json` as the production source. The art stage reuses each reviewed move whose directory is absent from production `art/frames/`. Supply an explicit complete move directory for an intentional revision. If you revise the guard, also supply the walk and jab directories so their grounding and transitions stay aligned. Draw the turnaround, action reference, expressions, specials and remaining sequences to the winner's design. Use neighboring whole-body drawings as references for in-betweens. Maintain anatomy and costume through overlaps, draw the weight transfer in both walking directions, braking and landing, and check poses around holds, cancels and interrupts.
 
-Supply the art and gameplay package beside the brief under `fighters/<id>/`. Run `node tools/create-fighter.js "$brief" --through art --json` to get the drawing handoff and validate the package. Read the returned `drawing-plan.json` for missing inputs, the fighter manifest seed and supplemental sheet slots. Follow its core manifest to put raw stills at each job's output path and run its registration command. The first handoff starts with `guard_01`. Rerun after registering it to get the full core plan. Inspect the clean alpha and registered scale against the guard as you assemble the sequences.
+Supply the art and gameplay package beside the brief under `fighters/<id>/`. Run `node tools/create-fighter.js "$brief" --through art --json` to get the drawing handoff and validate the package. Read `drawing-plan.json` for the reused moves, missing inputs, production manifest seed and supplemental sheet slots. Follow its core manifest to supply raw stills and run each registration command. Use the inherited guard as the scale reference when registering the remaining core moves. Inspect clean alpha and registered scale as you assemble the sequences.
 
 | Path | Contents |
 | --- | --- |
-| `references/{turnaround,action-reference,expressions,specials}.png` | Model and performance references drawn to the selected board. |
+| `references/{turnaround,action-reference,expressions,specials}.png` | Model and performance references drawn to the selected model and motion. |
 | `art/fighter.json` | Fighter manifest, including scale, density, stride and source move coverage. Keep scale and gameplay values in sync with the brief. |
-| `art/frames/{guard,walk,walk-stop,jump,jab,kick}/` | Whole-body RGBA PNG cels and one `move.json` per move, with pivots and attachment anchors, and exposure timing on the 60 Hz simulation clock. |
+| `art/frames/{guard,walk,walk-stop,jump,jab,kick}/` | Whole-body RGBA PNG cels and one `move.json` per move, with pivots, attachment anchors and 60 Hz exposure timing. The art stage can supply reviewed guard, walk and jab from the selected preview. |
 | `art/layout.json` and its declared WebP sheets | Remaining whole-body art and separately drawn effects. Leave clean gutters between silhouettes and fill the required stance slots. The art stage reports missing inputs and empty slots. |
 | `controller.json` | Stance and clip choices. Use the slot keys in `specials` and sequence rows of `[tick, clip, cel, dx?, lift?]`. |
 | `combat.json` | Five declarative moves under `moves`, keyed by `sn`, `ss`, `sd`, `sb`, `sx`, with optional presentation settings. Use simulator move fields for cost, duration, hits, movement and effects. |
@@ -93,15 +105,15 @@ node --test test/fighter-factory.test.js test/factory-fighter.test.js \
   test/factory-model-sheet.test.js test/factory-motion-review.test.js
 ```
 
-These tests exercise concept approval, source readiness, evidence validity, isolated integration, both-facing simulation and release review rejection. Use the failing test and factory stage output to locate whether the failure is in an input package, a stage, a game contract or an evidence identity. Use real authored art and built gameplay for visual and player verification.
+These tests exercise the three-design preview gate, stale preview evidence, selection, source readiness, isolated integration, both-facing simulation and release review rejection. Use the failing test and factory stage output to locate whether the failure is in an input package, a stage, a game contract or an evidence identity. Use real authored art and built gameplay for visual and player verification.
 
-Run the full packing and build test with libwebp available.
+Run the full preview, packing and build test with FFmpeg (libx264 and `ffprobe`) and libwebp available.
 
 ```sh
 FF_TEST_FACTORY_BUILD=1 node --test test/factory-fighter.test.js
 ```
 
-The test uses Pinto's authored cels and a synthetic drawing verdict to exercise review submission and real packing in an isolated checkout. Expect factory status `built`, the candidate added to the roster and lineup, and the packed atlas embedded in all three HTML bundles. The synthetic verdict is test data. Visual approval requires the independent reviews of the actual candidate.
+The test uses shipped authored cels to render the three-design comparison and verify the silent 60 fps video in both facings. It imports synthetic preview and drawing verdicts, selects a reviewed design and packs the candidate in an isolated checkout. Expect factory status `built`, the candidate added to the roster and lineup, and the packed atlas embedded in all three HTML bundles. Visual approval requires independent reviews of the actual candidate.
 
 ## Maintain source drawings
 

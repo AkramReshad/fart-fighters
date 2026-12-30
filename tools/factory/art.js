@@ -12,6 +12,7 @@ const { productionReferences } = require('./drawings.js');
 
 const SHEET = /^[a-z][a-zA-Z0-9_]*$/;
 const PNG = /^[a-zA-Z0-9_.-]+\.png$/;
+const PREVIEW_MOVES = ['guard', 'walk', 'jab'];
 const ATLAS_FORMATS = ['webp', 'astc', 'ktx2'];
 
 // These sheets supply poses that the shared stance controller selects directly.
@@ -70,7 +71,17 @@ function requireFiles(dir, allowed) {
   }
 }
 
-function sourceInputs(artDir) {
+function reviewedMoves(artDir, framesDir) {
+  const production = path.join(artDir, 'frames');
+  const authoredGuard = path.join(production, 'guard');
+  const reviewedGuard = path.join(framesDir, 'guard');
+  const guardChanged = directory(authoredGuard) && treeDigest(authoredGuard) !== treeDigest(reviewedGuard);
+  return Object.fromEntries(PREVIEW_MOVES
+    .filter(move => !guardChanged && !directory(path.join(production, move)))
+    .map(move => [move, path.join(framesDir, move)]));
+}
+
+function sourceInputs(artDir, reused) {
   requireFiles(artDir, entry => (entry.isDirectory() && entry.name === 'frames') ||
     (entry.isFile() && (['fighter.json', 'layout.json'].includes(entry.name) ||
       (entry.name.endsWith('.webp') && SHEET.test(path.basename(entry.name, '.webp'))))));
@@ -107,7 +118,7 @@ function sourceInputs(artDir) {
 
   let guardAnchor;
   for (const move of CORE_MOVES) {
-    const dir = path.join(framesDir, move);
+    const dir = reused[move] ?? path.join(framesDir, move);
     requireFiles(dir, entry => entry.isFile() && (entry.name === 'move.json' || PNG.test(entry.name)));
     const file = path.join(dir, 'move.json');
     const data = readJson(file);
@@ -200,7 +211,7 @@ function copyInputs(source, target) {
   if (directory(source)) fs.cpSync(source, target, { recursive: true, errorOnExist: true, force: false });
 }
 
-function makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing }) {
+function makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing, reused }) {
   const { id, name } = brief;
   let fighterSeed;
   const manifest = path.join(artDir, 'fighter.json');
@@ -208,28 +219,32 @@ function makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, referen
     fighterSeed = path.join(target, 'fighter-seed.json');
     writeJson(fighterSeed, seedFighter(brief));
   }
-  const generation = genFighter({
+  const moves = CORE_MOVES.filter(move => !Object.hasOwn(reused, move));
+  const generation = moves.length && genFighter({
     rootDir: repoRoot, fighter: id, archetype: brief.gameplay.archetype, artDir, anchor: guardAnchor,
+    guardSource: reused.guard,
     outDir: path.join(target, 'generation', id), mode: 'manifest', strictRegistration: true, requireRegisteredGuard: true,
     modelSheet: { ...plan.modelSheet, supportingSheets: references.map(({ path: file, sha256 }) => ({ file, sha256 })) },
-    ...(!guardAnchor && { moves: ['guard'], poses: ['guard_01'] })
+    ...(guardAnchor ? { moves } : { moves: ['guard'], poses: ['guard_01'] })
   });
   const evidence = path.join(target, 'drawing-plan.json');
   const style = [
     `Draw original whole-body hand-inked arcade cels for ${name} from the selected concept and production reference sheets.`,
     `Hold this character's exact design: ${plan.modelSheet.landmarks}`,
-    plan.modelSheet.disambiguate,
     'Draw each new action with clean silhouette, anatomically continuous joints, matched face and body volumes, and deliberate weight transfer.',
     'Use the same screen-right three-quarter stage camera as guard. Keep the body separate from effects, separate the cels with clear gutters and preserve transparent edges.'
-  ].filter(Boolean).join(' ');
+  ].join(' ');
   const referenceImages = [plan.approvedConcept.imagePath, ...references.map(entry => entry.path), ...(guardAnchor ? [guardAnchor] : [])];
   writeJson(evidence, {
     schemaVersion: 1, fighter: id, artDir, approvedConcept: plan.approvedConcept,
     references: plan.jobs.map(job => ({ ...job, outputPath: path.join(sourceDir, 'references', job.relativeOutputPath) })),
     ...(fighterSeed && { fighterSeed, installSeedAt: manifest }),
-    coreManifest: generation.manifestPath, guardAnchor: guardAnchor ?? null, missing,
+    coreManifest: generation ? generation.manifestPath : null,
+    reusedMoves: reused, guardAnchor: guardAnchor ?? null, missing,
     instructions: [
-      'Establish and inspect guard_01 for the selected character before drawing the rest of the core poses.',
+      'Use the listed reviewed moves directly. Supply a complete production move directory to replace a reviewed move.',
+      'When revising guard, register the production walk and jab against that guard.',
+      'Use guard_01 to match the selected character’s scale and ground registration when drawing the other core poses.',
       'Put each raw drawing at the job rawOutputPath and run registerCommand from the repository. Inspect the registered alpha, floor supports, strike reach and pivot.',
       'Author supplemental poses in the layout.json and transparent WebP sheet format. Use one-based cel numbers and keep controller timelines aligned to the authored drawings.',
       'Make a separate whole-body drawing whenever an action changes weight, silhouette or contact. Reuse a declared cel for a deliberately held exposure.'
@@ -251,11 +266,12 @@ function prepareDrawings({ repoRoot, sourceDir, brief, plan, target }) {
   const input = readDrawingInputs({ sourceDir });
   try {
     return withFighterSourceRead(artDir, () => {
-      const { missing, guardAnchor } = sourceInputs(artDir);
+      const reused = reviewedMoves(artDir, plan.approvedConcept.framesDir);
+      const { missing, guardAnchor } = sourceInputs(artDir, reused);
       const { references, missing: missingReferences } = productionReferences(plan, referencesDir);
       missing.push(...missingReferences);
       if (missing.length) {
-        return makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing });
+        return makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing, reused });
       }
 
       const frozenArt = path.join(target, 'source');
@@ -263,6 +279,19 @@ function prepareDrawings({ repoRoot, sourceDir, brief, plan, target }) {
       copyInputs(referencesDir, path.join(target, 'references'));
       const frozen = fingerprint({ art: treeDigest(frozenArt), references: treeDigest(path.join(target, 'references')) });
       if (input !== frozen) throw Error('Drawing inputs changed while taking the source snapshot. Run the factory again.');
+      if (Object.keys(reused).length) {
+        const manifest = path.join(frozenArt, 'fighter.json');
+        const fighter = readJson(manifest);
+        if (!Array.isArray(fighter?.coveredMoves)) throw Error('fighter.json must list coveredMoves.');
+        for (const [move, source] of Object.entries(reused)) {
+          const dest = path.join(frozenArt, 'frames', move);
+          copyInputs(source, dest);
+          if (treeDigest(source) !== treeDigest(dest)) throw Error(`Reviewed preview move changed while copying ${move}.`);
+        }
+        fighter.coveredMoves = [...new Set([...fighter.coveredMoves, ...Object.keys(reused)])];
+        fs.rmSync(manifest);
+        writeJson(manifest, fighter);
+      }
       validateSource({ repoRoot, brief, artDir: frozenArt });
       return { status: 'passed' };
     });

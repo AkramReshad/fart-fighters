@@ -973,6 +973,10 @@ function readGuardSource(artDir) {
     if (!stat) return {};
     if (!stat.isDirectory()) throw Error(`Expected a fighter registration directory: ${dir}`);
   }
+  return readGuardDirectory(guardDir);
+}
+
+function readGuardDirectory(guardDir) {
   const regularFile = file => {
     const target = path.join(guardDir, file);
     const stat = fs.lstatSync(target, { throwIfNoEntry: false });
@@ -1258,7 +1262,23 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
   const layout = fs.existsSync(layoutPath) ? JSON.parse(fs.readFileSync(layoutPath, 'utf8')) : null;
   const moveDir = path.join(artDir, 'frames', move);
   const moveJsonPath = path.join(moveDir, 'move.json');
-  const { move: existingGuardMove, pose: existingGuardPose, pngPath: guardPngPath } = readGuardSource(artDir);
+  const localGuard = readGuardSource(artDir);
+  let guard = localGuard;
+  if (options.guardSource) {
+    if (move === 'guard' || fs.existsSync(path.join(artDir, 'frames', 'guard')) || options.targetHeight !== undefined) {
+      throw Error('A reviewed guard source requires an absent production guard, a different move, and no height override.');
+    }
+    const source = path.resolve(options.guardSource);
+    if (fs.realpathSync(source) !== source || !fs.lstatSync(source).isDirectory()) {
+      throw Error(`Expected a local reviewed guard directory: ${source}`);
+    }
+    guard = readGuardDirectory(source);
+    if (guard.move?.fighter !== fighter || guard.move?.archetype !== archetype || guard.move?.move !== 'guard' ||
+        guard.pose?.id !== 'guard_01' || !guard.pngPath) {
+      throw Error(`Expected a registered guard_01 for ${fighter} (${archetype}) in ${source}`);
+    }
+  }
+  const { move: existingGuardMove, pose: existingGuardPose, pngPath: guardPngPath } = guard;
   const existingMove = move === 'guard' ? existingGuardMove
     : fs.existsSync(moveJsonPath) ? JSON.parse(fs.readFileSync(moveJsonPath, 'utf8')) : null;
   const existingPose = existingMove?.poses?.find(p => p.id === poseId);
@@ -1289,7 +1309,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     ? getGuardMetrics(guardPngPath, alphaCutoff, !!existingGuardPose)
     : null;
   const guardSpec = guardMetrics && existingGuardPose
-    ? poseToSpec(guardMetrics.atlasCell, existingGuardPose, existingGuardMove, existingFighter)
+    ? poseToSpec(guardMetrics.atlasCell, existingGuardPose, existingGuardMove, options.guardSource ? undefined : existingFighter)
     : replacingGuard ? existingSpec : null;
   let hGuard;
   if (Number.isFinite(options.targetHeight) && options.targetHeight > 0) {
@@ -1661,6 +1681,7 @@ function printHelp() {
     '  --archetype <name>           Explicit archetype (agile|standard|heavy|quirky)',
     '  --art-dir <dir>              Fighter art directory (default: art/<fighter>)',
     '                               Authoring a new fighter requires this directory and a fighter.json seed',
+    '  --guard-source <dir>         Reviewed guard move directory used when production inherits guard',
     '  --templates-dir <dir>        Templates directory (default: art/templates)',
     '  --out <path>                 Explicit PNG path in the move directory',
     '  --target-height <px>         Override guard_01 target height',
@@ -1697,6 +1718,7 @@ function parseCli(argv) {
     else if (a === '--template-pose') { opts.templatePose = requireArg(args, i, a); i++; }
     else if (a === '--archetype') { opts.archetype = requireArg(args, i, a); i++; }
     else if (a === '--art-dir') { opts.artDir = requireArg(args, i, a); i++; }
+    else if (a === '--guard-source') { opts.guardSource = requireArg(args, i, a); i++; }
     else if (a === '--templates-dir') { opts.templatesDir = requireArg(args, i, a); i++; }
     else if (a === '--out') { opts.out = requireArg(args, i, a); i++; }
     else if (a === '--target-height') { opts.targetHeight = Number(requireArg(args, i, a)); i++; }

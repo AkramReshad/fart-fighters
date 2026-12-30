@@ -12,6 +12,10 @@ const { reviewDrawings } = require('../tools/factory/drawings.js');
 const { integrateFighter } = require('../tools/factory/integration.js');
 const { digest } = require('../tools/qc/motion-inputs.js');
 const { productionPlan, validateBrief } = require('../tools/factory/spec.js');
+const { encodePng, readPng } = require('../tools/png.js');
+const { compileFighterMeta } = require('../tools/compile-meta.js');
+const { readPreviewInputs } = require('../tools/factory/previews.js');
+const { detectSoles, trimImage } = require('../tools/register-frame.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const CANDIDATE = 'pinstudy';
@@ -97,7 +101,9 @@ function pintoProductionInputs(dir, artDir, brief) {
   const referencesDir = path.join(dir, 'references');
   fs.mkdirSync(referencesDir);
   const imagePath = path.join(artDir, 'frames', 'guard', '001.png');
-  const plan = productionPlan(brief, { imagePath, sha256: digest(fs.readFileSync(imagePath)), variantId: 'concept-1' });
+  const plan = productionPlan(brief, {
+    imagePath, sha256: digest(fs.readFileSync(imagePath)), variantId: 'concept-1', framesDir: path.join(artDir, 'frames')
+  });
   const references = { turnaround: 'turnaround', 'action-reference': 'poses', expressions: 'expressions', specials: 'specials' };
   for (const job of plan.jobs) {
     const source = path.join(ROOT, 'docs', 'design', `pinto-${references[job.jobId]}.png`);
@@ -180,6 +186,17 @@ test('source validation snapshots genuine drawings and rejects unsupported or in
   const brief = { schemaVersion: 1, id: 'pin', prompt: 'Pinto in the registered cowboy costume.',
     gameplay: { archetype, density, scale, strideLength } };
   const { plan, imagePath } = pintoProductionInputs(dir, artDir, brief);
+  const reviewedFrames = path.join(dir, 'reviewed-frames');
+  fs.cpSync(path.join(artDir, 'frames'), reviewedFrames, { recursive: true });
+  plan.approvedConcept.framesDir = reviewedFrames;
+  const productionJab = path.join(artDir, 'frames', 'jab');
+  const manifestPath = path.join(artDir, 'fighter.json');
+  const manifest = fs.readFileSync(manifestPath, 'utf8');
+  const manifestData = JSON.parse(manifest);
+  fs.writeFileSync(manifestPath, JSON.stringify({
+    ...manifestData, coveredMoves: manifestData.coveredMoves.filter(move => move !== 'jab')
+  }));
+  fs.rmSync(productionJab, { recursive: true });
   const prepare = name => {
     const target = path.join(dir, name);
     fs.mkdirSync(target);
@@ -188,6 +205,14 @@ test('source validation snapshots genuine drawings and rejects unsupported or in
 
   const clean = prepare('registered');
   assert.equal(clean.status, 'passed', clean.message);
+  const registeredSource = path.join(dir, 'registered', 'source');
+  assert.deepEqual(fs.readFileSync(path.join(registeredSource, 'frames', 'jab', '001.png')),
+    fs.readFileSync(path.join(reviewedFrames, 'jab', '001.png')));
+  assert.ok(JSON.parse(fs.readFileSync(path.join(registeredSource, 'fighter.json'), 'utf8')).coveredMoves.includes('jab'));
+  assert.equal(fs.existsSync(productionJab), false);
+  fs.cpSync(path.join(reviewedFrames, 'jab'), productionJab, { recursive: true });
+  fs.writeFileSync(manifestPath, manifest);
+
   const writtenFrame = path.join(dir, 'registered', 'source', 'frames', 'guard', '002.png');
   const originalSecond = fs.readFileSync(writtenFrame);
   const guard = path.dirname(imagePath);
@@ -267,6 +292,134 @@ test('drawing approval binds the selected model, submitted drawings, and gamepla
   assert.equal(reviewDrawings({ ...options, verdictPath }).status, 'passed');
 });
 
+function writeAuthoredPreviews(sourceDir, strideLength) {
+  const previews = path.join(sourceDir, 'previews');
+  // Production timelines sometimes return through a prior drawing. Use a different
+  // authored cel from the same character for each of those test preview exposures.
+  const replacements = {
+    pin: { guard_06: ['jab', 'jab_02'], jab_06: ['guard', 'guard_05'] },
+    sku: { jab_06: ['guard', 'guard_05'] }
+  };
+  for (const [candidate, rosterId] of [['A', 'pin'], ['B', 'bee'], ['C', 'sku']]) {
+    const folder = path.join(previews, candidate);
+    for (const move of ['guard', 'walk', 'jab']) {
+      const source = path.join(ROOT, 'art', rosterId, 'frames', move);
+      const dest = path.join(folder, 'art', 'frames', move);
+      const drawing = JSON.parse(fs.readFileSync(path.join(source, 'move.json'), 'utf8'));
+      const template = JSON.parse(fs.readFileSync(path.join(ROOT, 'art', 'templates', 'agile', move, 'template.json'), 'utf8'));
+      fs.mkdirSync(dest, { recursive: true });
+      const poses = template.poses.map(pose => {
+        const [sourceMove, sourcePose] = replacements[rosterId]?.[pose.id] ?? [move, pose.id];
+        const input = path.join(source, '..', sourceMove);
+        const inputMove = sourceMove === move ? drawing : JSON.parse(fs.readFileSync(path.join(input, 'move.json'), 'utf8'));
+        const registered = inputMove.poses.find(row => row.id === sourcePose);
+        const file = path.join(input, registered.file);
+        fs.copyFileSync(file, path.join(dest, pose.file));
+        const image = readPng(file);
+        const ink = trimImage(image);
+        const candidateScale = registered.visibleHeight / ink.h;
+        const { planted } = pose.footPlant;
+        const soles = detectSoles(ink);
+        const rearX = (soles[0].centerX + ink.x0 - registered.pivot.x) * candidateScale;
+        const leadX = (soles.at(-1).centerX + ink.x0 - registered.pivot.x) * candidateScale;
+        const sole = planted === 'lead' ? soles.at(-1) : soles[0];
+        const pivot = { x: registered.pivot.x, y: (planted === 'both' ? ink.h : sole.bottomY) + ink.y0 };
+        if (candidate === 'A' && move === 'walk' && ['walk_05', 'walk_06'].includes(pose.id)) {
+          // Color a patch of the actual lead boot so the encoded comparison can track it.
+          const x = Math.round(sole.centerX + ink.x0);
+          const y = Math.round(pivot.y - 12 / candidateScale);
+          for (let row = y - 6; row <= y + 6; row++) {
+            for (let col = x - 6; col <= x + 6; col++) {
+              const i = (row * image.w + col) * 4;
+              if (image.pixels[i + 3] > 240) image.pixels.set([255, 0, 255], i);
+            }
+          }
+          fs.writeFileSync(path.join(dest, pose.file), encodePng(image.w, image.h, image.pixels));
+        }
+        const { controllerCel, ...metadata } = registered;
+        return {
+          ...metadata, id: pose.id, file: pose.file, celNumber: pose.celNumber, smear: pose.smear,
+          dx: 0, lift: 0, scale: candidateScale, visibleHeight: ink.h * candidateScale, pivot,
+          footPlant: { planted, anchorX: planted === 'lead' ? leadX : rearX, anchorY: 0, rearX, leadX }
+        };
+      });
+      if (move === 'guard') fs.copyFileSync(path.join(dest, poses[0].file), path.join(folder, 'model.png'));
+      fs.writeFileSync(path.join(dest, 'move.json'), JSON.stringify({
+        ...drawing, fighter: CANDIDATE, poses, clip: move, cycleTicks: template.cycleTicks,
+        timeline: move === 'walk' ? template.timeline.map(entry => ({
+          ...entry, distance: entry.distance * strideLength / template.strideLength
+        })) : template.timeline,
+        strideLength: move === 'walk' ? strideLength : 0, boxes: template.boxes
+      }));
+    }
+  }
+}
+
+test('oversized authored preview cels are rejected before hashing or decoding', t => {
+  const sourceDir = workspace(t);
+  const folder = path.join(sourceDir, 'previews', 'A', 'art', 'frames', 'guard');
+  fs.mkdirSync(folder, { recursive: true });
+  const cel = path.join(folder, 'guard_01.png');
+  fs.closeSync(fs.openSync(cel, 'w'));
+  fs.truncateSync(cel, 8 * 1024 * 1024 + 1);
+
+  assert.throws(() => readPreviewInputs({ sourceDir }), error =>
+    /exceeds its 8388608 byte limit/.test(error.message) && error.message.includes(cel));
+});
+
+function verifyPlantedBoot(packet, playback, walkSpeed) {
+  const first = packet.candidates[0];
+  const source = new Map(Object.entries(first.moves).map(([move, info]) => {
+    const moveMeta = JSON.parse(fs.readFileSync(info.source, 'utf8'));
+    return [move, { moveMeta, clip: move }];
+  }));
+  const compiled = compileFighterMeta(CANDIDATE, null, source).moves.walk;
+  const { moveMeta: walk } = source.get('walk');
+  const chapter = playback.chapters.find(chapter => chapter.action === 'Advance' && chapter.facing === 'right');
+  assert.equal(chapter.endTick - chapter.startTick, Math.ceil(2 * walk.strideLength / walkSpeed));
+  const firstCycle = Array.from({ length: Math.ceil(walk.strideLength / walkSpeed) - 1 }, (_, tick) =>
+    compiled.timeline.findLast(entry => entry.atDistance <= (tick + 1) * walkSpeed));
+  const targets = ['walk_05', 'walk_06'];
+  const ticks = targets.map(pose => firstCycle.findIndex(entry => entry.pose === pose));
+  assert.ok(ticks.every(tick => tick >= 0), 'both marked cels must appear at the brief walk speed');
+  assert.ok(ticks.some(tick => !targets.includes(walk.timeline.findLast(entry => entry.tick <= tick).pose)),
+    'the fixture must distinguish distance-driven playback from the template clock');
+  const unregisteredBoot = targets.map(id => {
+    const exposure = walk.timeline.find(row => row.pose === id);
+    const pose = walk.poses.find(row => row.id === exposure.pose);
+    return exposure.distance + pose.footPlant.anchorX;
+  });
+  assert.ok(Math.abs(unregisteredBoot[1] - unregisteredBoot[0]) > 5, 'the fixture must expose unregistered sliding');
+  const compiledBoot = ticks.map(tick => {
+    const exposure = firstCycle[tick];
+    const pose = compiled.poses.find(row => row.id === exposure.pose);
+    return exposure.regDist + pose.footPlant.anchorX;
+  });
+  assert.ok(Math.abs(compiledBoot[1] - compiledBoot[0]) < 0.01, 'compiled lead support must stay planted');
+
+  const start = chapter.startTick;
+  const select = ticks.map(tick => `eq(n,${start + tick})`).join('+');
+  const pixels = execFileSync('ffmpeg', [
+    '-v', 'error', '-threads', '1', '-i', packet.media.clip, '-vf', `select='${select}'`,
+    '-frames:v', '2', '-fps_mode', 'passthrough', '-threads', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'
+  ], { maxBuffer: 8 * 1024 * 1024 });
+  const { width, height } = playback;
+  assert.equal(pixels.length, 2 * width * height * 3);
+  const renderedBoot = ticks.map((tick, frame) => {
+    const points = [];
+    for (let y = Math.floor(height * 0.79); y < Math.floor(height * 0.85); y++) {
+      for (let x = 0; x < width / 3; x++) {
+        const i = ((frame * height + y) * width + x) * 3;
+        if (pixels[i] > 180 && pixels[i + 1] < 75 && pixels[i + 2] > 180) points.push(x);
+      }
+    }
+    assert.ok(points.length >= 8, `lead boot marker must be visible at walk tick ${tick}`);
+    return points.reduce((sum, x) => sum + x, 0) / points.length;
+  });
+  assert.ok(Math.abs((renderedBoot[1] - renderedBoot[0]) - (compiledBoot[1] - compiledBoot[0])) < 2.5,
+    `rendered lead support slid from ${renderedBoot[0]} to ${renderedBoot[1]}`);
+}
+
 function copyWorkingCheckout(t) {
   const dir = workspace(t);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
@@ -296,8 +449,8 @@ function runFactoryBuildCli(repoRoot, briefPath, ...flags) {
   return report;
 }
 
-test('the factory CLI packs an authored candidate into the lineup and game bundles in an isolated checkout', {
-  skip: process.env.FF_TEST_FACTORY_BUILD !== '1' && 'Set FF_TEST_FACTORY_BUILD=1 to run the full roster build.'
+test('the factory CLI renders three authored previews and packs the selected candidate into the game bundles', {
+  skip: process.env.FF_TEST_FACTORY_BUILD !== '1' && 'Set FF_TEST_FACTORY_BUILD=1 to run the full preview and roster build.'
 }, t => {
   const repoRoot = copyWorkingCheckout(t);
   const baselineSim = path.join(repoRoot, 'src', 'sim.js');
@@ -317,12 +470,58 @@ test('the factory CLI packs an authored candidate into the lineup and game bundl
     const metadata = path.join(framesDir, move, 'move.json');
     fs.writeFileSync(metadata, JSON.stringify({ ...JSON.parse(fs.readFileSync(metadata, 'utf8')), fighter: CANDIDATE }));
   }
-  const { imagePath } = pintoProductionInputs(sourceDir, artDir, brief);
-  fs.copyFileSync(imagePath, path.join(sourceDir, 'concepts.png'));
+  pintoProductionInputs(sourceDir, artDir, brief);
+  writeAuthoredPreviews(sourceDir, brief.gameplay.strideLength);
 
   const cli = (...flags) => runFactoryBuildCli(repoRoot, briefPath, ...flags);
-  const concept = cli('--through', 'concept').concept;
-  cli('--through', 'concept', '--approve', 'concept', '--digest', concept.digest, '--select', 'A');
+  const preview = cli();
+  assert.equal(preview.status, 'blocked');
+  assert.equal(preview.next?.stage, 'previews', preview.next?.message);
+  const packet = JSON.parse(fs.readFileSync(preview.next.evidence, 'utf8'));
+  assert.deepEqual(packet.candidates.map(({ id }) => id), ['A', 'B', 'C']);
+  for (const candidate of packet.candidates) {
+    assert.deepEqual(Object.fromEntries(Object.entries(candidate.moves).map(([move, info]) => [move, info.cels.length])),
+      { guard: 6, walk: 8, jab: 8 });
+  }
+  const playback = JSON.parse(fs.readFileSync(packet.media.metadata, 'utf8'));
+  verifyPlantedBoot(packet, playback, brief.gameplay.walk);
+  const playerSequence = ['Guard', 'Advance', 'Jab', 'Return to guard'];
+  assert.deepEqual(playback.chapters.map(({ action, facing }) => [action, facing]),
+    ['right', 'left'].flatMap(facing => playerSequence.map(action => [action, facing])));
+  const media = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,r_frame_rate,nb_frames',
+    '-of', 'json', packet.media.clip
+  ], { encoding: 'utf8' }));
+  assert.deepEqual(media.streams, [{
+    codec_name: 'h264', codec_type: 'video', r_frame_rate: '60/1', nb_frames: String(playback.totalTicks)
+  }]);
+  const previewVerdictPath = path.join(sourceDir, 'preview-test-verdict.json');
+  const verdict = {
+    schemaVersion: 1, fighter: CANDIDATE, evidenceDigest: packet.evidenceDigest,
+    reviewer: 'Build integration test fixture', verdict: 'PASS', findings: [],
+    candidates: Object.fromEntries(['A', 'B', 'C'].map(candidate => [candidate, {
+      sourceObservation: `Fixture model inspection for ${candidate}.`,
+      moves: Object.fromEntries(['guard', 'walk', 'jab'].map(move => [move, {
+        sourcePose: `${move}_01`, motionTick: 1,
+        sourceObservation: `Fixture authored drawing inspection for ${candidate} ${move}.`,
+        motionObservation: `Fixture exposure and motion inspection for ${candidate} ${move}.`
+      }]))
+    }]))
+  };
+  fs.writeFileSync(previewVerdictPath, JSON.stringify({ ...verdict, evidenceDigest: '0'.repeat(64) }));
+  const wrongEvidence = cli('--through', 'previews', '--preview-verdict', previewVerdictPath);
+  assert.equal(wrongEvidence.status, 'blocked');
+  assert.equal(wrongEvidence.next.evidence, preview.next.evidence);
+  const { C, ...incomplete } = verdict.candidates;
+  fs.writeFileSync(previewVerdictPath, JSON.stringify({ ...verdict, candidates: incomplete }));
+  const partialReview = cli('--through', 'previews', '--preview-verdict', previewVerdictPath);
+  assert.equal(partialReview.status, 'blocked');
+  assert.match(partialReview.next.message, /cover each design and action/);
+
+  fs.writeFileSync(previewVerdictPath, JSON.stringify(verdict));
+  const reviewed = cli('--through', 'previews', '--preview-verdict', previewVerdictPath);
+  assert.equal(reviewed.stages.previews.status, 'complete', reviewed.next?.message);
+  cli('--through', 'previews', '--approve', 'concept', '--digest', reviewed.concept.digest, '--select', 'A');
   const pending = cli('--through', 'drawings');
   assert.equal(pending.next?.stage, 'drawings', pending.next?.message);
   assert.equal(pending.stages.drawings.status, 'blocked');
