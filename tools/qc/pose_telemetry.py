@@ -34,10 +34,8 @@ from rtmlib import Wholebody
 
 if __package__:
     from .pose_cache import PoseInferenceCache, json_bytes
-    from .rig_telemetry import VerifiedRigClip, verify_rendered_rig
 else:
     from pose_cache import PoseInferenceCache, json_bytes
-    from rig_telemetry import VerifiedRigClip, verify_rendered_rig
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -1307,8 +1305,6 @@ def analyze_video(
     side_arg: str,
     min_det_rate: float,
     strict_visual: bool = False,
-    *,
-    verified_rig: VerifiedRigClip | None = None,
 ) -> dict:
     cap = cv2.VideoCapture(str(mp4_path))
     if not cap.isOpened():
@@ -1327,10 +1323,8 @@ def analyze_video(
         move_name = infer_move_name(mp4_path, move_arg)
         side, did_seek = decide_side_from_cap(cap, first_frame, mp4_path, side_arg, model)
         has_candidate_coordinates = side == "left" and (frame_width, frame_height) == (1280, 720)
-        sidecar = read_move_sidecar(mp4_path, verified_rig.evidence["sidecarSha256"] if verified_rig else None)
+        sidecar = read_move_sidecar(mp4_path)
         sidecar_map = sidecar_ticks(sidecar)
-        if verified_rig and (not has_candidate_coordinates or not sidecar_map):
-            raise RuntimeError("Verified rig measurements require the native 1x candidate panel and current sidecar")
         sole_masks = decoded_sole_masks(sidecar, sidecar_map, move_name, side, (frame_width, frame_height))
         sample_actor = "actorMatte" in sidecar or any("actorMatte" in entry for entry in (sidecar_map or {}).values())
         if sample_actor:
@@ -1440,8 +1434,6 @@ def analyze_video(
         cap.release()
 
     seg_labels = None
-    if verified_rig and frame_count != len(verified_rig.hip_y):
-        raise RuntimeError("Verified rig measurements must match the decoded take")
     if sole_masks is not None and frame_count != len(sidecar_map):
         raise RuntimeError("Grounded sole-mask ticks must match the decoded take")
     sole_proof = {"soleMaskFormat": SOLE_MASK_FORMAT} if sole_masks is not None else {}
@@ -1498,7 +1490,6 @@ def analyze_video(
             "all_pass": False,
             "metrics": visual_metrics,
             **sole_proof,
-            **(verified_rig.proof() if verified_rig else {}),
             "flaggedTicks": [
                 build_flagged_tick(
                     move_name,
@@ -1547,12 +1538,6 @@ def analyze_video(
         np.interp(all_idx, det_x[valid_head], measured_head_scale[valid_head] / median_h)
         if valid_head.any() else interp_field("raw_head_diag", scale=median_h)
     )
-    if verified_rig:
-        human_hip_y = hip_y_arr
-        human_head_scale = hs_arr
-        human_head_cv, human_head_ratio = head_scale_metrics(human_head_scale)
-        hip_y_arr = np.asarray(verified_rig.hip_y, dtype=float)
-        hs_arr = np.asarray(verified_rig.head_scale, dtype=float) / median_h
 
     ticks: list[dict] = []
     for i in range(frame_count):
@@ -1570,9 +1555,6 @@ def analyze_video(
             "right_ankle_y": round(float(ry_arr[i]), 3),
             "head_scale": round(float(hs_arr[i]), 5),
         }
-        if verified_rig:
-            entry["hip_y_human_estimate"] = round(float(human_hip_y[i]), 3)
-            entry["head_scale_human_estimate"] = round(float(human_head_scale[i]), 5)
         ticks.append(entry)
 
     valid_det = detected_frames >= 3 and detection_rate >= min_det_rate
@@ -1634,28 +1616,17 @@ def analyze_video(
     jump_transform = (
         airborne_render_transform(sidecar_map, frame_count) if move_name in AIRBORNE_MOVES and side != "right" else None
     )
-    if verified_rig and move_name in AIRBORNE_MOVES and jump_transform is None:
-        raise RuntimeError("Verified airborne hip measurements require exact rendered root and scale samples")
     if jump_transform is not None:
         roots, scales = jump_transform[detected_indices].T
 
         def root_relative(ys: np.ndarray) -> np.ndarray:
             return np.interp(all_idx, det_x, (ys[detected_indices] - roots) / scales)
 
-        if verified_rig:
-            all_roots, all_scales = jump_transform.T
-            hip_eval = (hip_y_arr - all_roots) / all_scales
-        else:
-            hip_eval = root_relative(hip_y_arr)
+        hip_eval = root_relative(hip_y_arr)
         for entry, hip_y in zip(ticks, hip_eval):
             entry["hip_y_root_relative"] = round(float(hip_y), 3)
     hip_steps = np.diff(hip_eval)
-    if verified_rig:
-        # The verified pelvis is available on every tick, including drawing
-        # transitions where the human model swaps its anatomical landmarks.
-        human_hip_eval = root_relative(human_hip_y) if jump_transform is not None else human_hip_y
-        human_hip_steps = np.diff(human_hip_eval) / median_h
-    elif jump_transform is not None and grounded is not None:
+    if jump_transform is not None and grounded is not None:
         left_ankle_y, right_ankle_y = root_relative(ly_arr), root_relative(ry_arr)
         left_ankle_steps, right_ankle_steps = np.diff(left_ankle_y), np.diff(right_ankle_y)
         world_shoulders = interp_field("shoulder_y")
@@ -1831,9 +1802,7 @@ def analyze_video(
     # 4. Head scale stability (3-tick temporal median filter for >= 12 frames)
     hs_eval = median_filter_3(hs_arr) if frame_count >= 12 else hs_arr
     raw_hs_cv, raw_hs_ratio = hs_cv, hs_ratio = head_scale_metrics(hs_eval)
-    has_rendered_head = verified_rig is not None or any(
-        row is not None and row["rendered_head"] is not None for row in raw_records
-    )
+    has_rendered_head = any(row is not None and row["rendered_head"] is not None for row in raw_records)
     # With a rendered seed, a one-tick resize gets the same two-sided pixel
     # check as a held resize. The temporal median must not conceal it.
     extrema = hs_arr if has_rendered_head else hs_eval
@@ -1841,7 +1810,7 @@ def analyze_video(
         _, raw_hs_ratio = head_scale_metrics(extrema)
         hs_ratio = raw_hs_ratio
     head_pixels = []
-    if verified_rig is None and valid_det and raw_hs_ratio > HEAD_RATIO_LIMIT:
+    if valid_det and raw_hs_ratio > HEAD_RATIO_LIMIT:
         cap = cv2.VideoCapture(str(mp4_path))
 
         @lru_cache(maxsize=24)
@@ -1919,8 +1888,7 @@ def analyze_video(
                 )
             )
         if not head_scale_stable_pass:
-            scale_samples = extrema if verified_rig and hs_ratio > HEAD_RATIO_LIMIT else hs_eval
-            deviations = np.abs(scale_samples - float(np.median(scale_samples)))
+            deviations = np.abs(hs_eval - float(np.median(hs_eval)))
             worst = int(np.argmax(deviations))
             flagged_ticks.append(
                 build_flagged_tick(
@@ -1944,7 +1912,6 @@ def analyze_video(
         **assertions,
         "all_pass": all(assertions.values()),
         **sole_proof,
-        **(verified_rig.proof() if verified_rig else {}),
         "metrics": {
             "ankle_min_step_p25": round(ank_p25, 5) if ank_p25 is not None else None,
             "ankle_min_step_p50": round(ank_p50, 5) if ank_p50 is not None else None,
@@ -1970,12 +1937,6 @@ def analyze_video(
             **({"head_scale_cv_raw": round(raw_hs_cv, 5), "head_scale_ratio_raw": round(raw_hs_ratio, 4),
                 "head_pixel_corroboration": head_pixels} if head_pixels else {}),
             "head_face_samples": int(np.isfinite(face_scale).sum()),
-            **({
-                "hip_y_human_estimate_max_d1": round(float(np.max(np.abs(human_hip_steps))), 5),
-                "hip_y_human_estimate_max_d2": round(float(np.max(np.abs(np.diff(human_hip_steps)))), 5),
-                "head_scale_human_estimate_cv": round(human_head_cv, 5),
-                "head_scale_human_estimate_ratio": round(human_head_ratio, 4),
-            } if verified_rig else {}),
             **visual_metrics,
         },
         "flaggedTicks": flagged_ticks,
@@ -2047,16 +2008,11 @@ def apply_visual_checks(
 
 def analyze_capture(mp4_path: Path, model: Wholebody, args: argparse.Namespace) -> dict:
     evidence = capture_evidence(mp4_path)
-    report = getattr(args, "verified_rig_report", None)
-    verified_rig = {}
-    if report is not None:
-        sidecar = read_move_sidecar(mp4_path, evidence["sidecarSha256"]) if evidence["sidecarSha256"] else {}
-        verified_rig["verified_rig"] = report.clip(infer_move_name(mp4_path, args.move), evidence, sidecar)
     cache = getattr(args, "pose_cache", None)
     clip = cache.for_clip(model, evidence["videoSha256"]) if cache is not None else None
     result = analyze_video(
         mp4_path, clip if clip is not None else model, args.move, args.side, args.min_det_rate,
-        strict_visual=args.strict_visual, **verified_rig,
+        strict_visual=args.strict_visual,
     )
     sidecar = read_move_sidecar(mp4_path, evidence["sidecarSha256"]) if evidence["sidecarSha256"] else {}
     if capture_evidence(mp4_path) != evidence:
@@ -2281,13 +2237,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache-dir", type=Path, default=REPO_ROOT / "artifacts" / "pose-cache",
                         help="Raw pose inference cache directory (default: artifacts/pose-cache)")
     parser.add_argument("--no-cache", action="store_true", help="Run all pose inference without reading or writing the cache")
-    parser.add_argument("--verified-rig-root", type=Path, help="Factory built game root for independent rendered rig verification")
-    parser.add_argument("--verified-rig-fighter", help="Factory candidate in the built game and rendered capture")
     args = parser.parse_args(argv)
-    if bool(args.verified_rig_root) != bool(args.verified_rig_fighter):
-        parser.error("Rendered rig verification requires both --verified-rig-root and --verified-rig-fighter")
-    if args.verified_rig_root and (args.merge or args.move != "auto"):
-        parser.error("Rendered rig verification analyzes fresh telemetry against the captured move labels")
 
     raw_input = args.opt_input or args.pos_input
     if not raw_input:
@@ -2316,7 +2266,8 @@ def main(argv: list[str] | None = None) -> int:
             full_capture = isinstance(published, dict) and published.get("requireFullCoverage") is True
         if full_capture:
             args.strict_visual = True
-        if input_path.is_dir():
+        directory_input = input_path.is_dir()
+        if directory_input:
             mp4s = sorted(input_path.glob("*_1x.mp4"))
             if not mp4s:
                 mp4s = sorted(input_path.glob("*.mp4"))
@@ -2334,13 +2285,9 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
             # Prefer walk_fwd first for primary summary
             mp4s.sort(key=lambda p: (0 if "walk_fwd" in p.name else 1, p.name))
-            if args.verified_rig_root:
-                args.verified_rig_report = verify_rendered_rig(
-                    REPO_ROOT, args.verified_rig_root, capture_dir, args.verified_rig_fighter,
-                    [infer_move_name(mp4, "auto") for mp4 in mp4s],
-                )
-            model = create_pose_model(args.model_mode, identify=not args.no_cache)
 
+        model = create_pose_model(args.model_mode, identify=not args.no_cache)
+        if directory_input:
             moves_out: dict[str, dict] = {}
             if args.merge and out_path.exists():
                 try:
@@ -2404,12 +2351,6 @@ def main(argv: list[str] | None = None) -> int:
                 "moves": moves_out,
             }
         else:
-            if args.verified_rig_root:
-                args.verified_rig_report = verify_rendered_rig(
-                    REPO_ROOT, args.verified_rig_root, capture_dir, args.verified_rig_fighter,
-                    [infer_move_name(input_path, "auto")],
-                )
-            model = create_pose_model(args.model_mode, identify=not args.no_cache)
             payload = analyze_capture(input_path, model, args)
         if capture_publication_revision(capture_dir) != initial_revision:
             raise RuntimeError("QC capture evidence changed during pose telemetry. Retry analysis.")

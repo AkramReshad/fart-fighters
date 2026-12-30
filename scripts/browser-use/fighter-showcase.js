@@ -1,5 +1,5 @@
 const { execFile } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { createServer } = require('node:http');
 const { createWriteStream } = require('node:fs');
 const fs = require('node:fs/promises');
@@ -96,38 +96,52 @@ async function captureShowcase(fighter, opponent, uploadPath) {
       rival.f = -face;
     }
 
-    function observe(trace, match, tick, priorHp) {
+    function observe(trace, match, tick, before) {
       const [player, rival] = match.f;
-      if (player.mv) trace.moves.add(player.mv);
+      if (player.st === 'atk' && player.mv && (before.state !== 'atk' || before.move !== player.mv)) {
+        trace.actions.push({ move: player.mv, tick });
+      }
       trace.states.add(player.st);
       trace.faces.add(player.f);
-      if (rival.hp < priorHp) trace.hits.push(tick);
-      for (const event of match.ev) {
-        if (event.k === 'draftWaterHit' && event.i === 0 && !event.blocked) {
-          trace.projectileHits.push({ tick, kind: event.kind, direction: Math.sign(event.vx) });
-        }
+      if (rival.hp < before.hp) trace.hits.push(tick);
+      if (before.state === 'atk' && before.move === 'kick' && player.st === 'hit' &&
+          match.ev.some(event => event.k === 'hit' && event.v === 0 && !event.blk)) {
+        trace.interrupt = tick;
       }
-      if (player.st !== 'idle' || rival.st !== 'idle') trace.lastBusy = tick;
-      // The first fighter's landing produces a floor-height event at its x.
+      if (player.st !== 'idle' || sim.airborne(player) || match.stop > 0) trace.lastBusy = tick;
+      else if (trace.lastBusy === tick - 1) trace.recoveries.push(tick);
       if (match.ev.some(event => event.k === 'land' && event.x === player.x)) trace.land = tick;
     }
 
-    const traceFor = () => ({ moves: new Set(), states: new Set(), faces: new Set(), hits: [], projectileHits: [], lastBusy: 0 });
-    const verify = (shot, trace) => (!shot.moves || shot.moves.every(move => trace.moves.has(move))) &&
-      (!shot.states || shot.states.every(state => trace.states.has(state))) &&
-      (!shot.cross || trace.faces.size === 2) && trace.hits.length >= (shot.contacts ?? 0) &&
-      (!shot.landing || trace.projectileHits.some(hit => hit.kind === shot.landing)) &&
-      (!shot.returning || [shot.face, -shot.face].every(direction =>
-        trace.projectileHits.some(hit => hit.kind === shot.returning && hit.direction === direction)));
+    function stepTrace(step, trace, match, player, foe) {
+      const tick = match.frame;
+      const [fighter, opponent] = match.f;
+      const before = { state: fighter.st, move: fighter.mv, hp: opponent.hp };
+      step(match, player, foe);
+      observe(trace, match, tick, before);
+    }
+
+    const traceFor = () => ({ actions: [], states: new Set(), faces: new Set(), hits: [], recoveries: [], lastBusy: -2 });
+
+    function verify(shot, trace) {
+      if (!shot.moves.every(move => trace.actions.some(action => action.move === move)) ||
+          (shot.states && !shot.states.every(state => trace.states.has(state))) ||
+          (shot.cross && trace.faces.size !== 2) || (shot.land && trace.land === undefined) ||
+          trace.hits.length < (shot.contacts ?? 0)) return null;
+      const actionTick = trace.actions[0]?.tick ?? shot.keys[0][0];
+      const retryTick = shot.retry ? trace.actions.find(action => action.move === 'jab' && action.tick > actionTick)?.tick : undefined;
+      const recoveryTick = trace.recoveries.findLast(tick => tick > (trace.interrupt ?? actionTick) &&
+        (retryTick === undefined || tick < retryTick));
+      if (recoveryTick === undefined || (shot.retry && retryTick === undefined) ||
+          (shot.whiff && trace.hits.some(tick => tick < retryTick)) ||
+          (shot.interrupt && !(trace.interrupt > actionTick))) return null;
+      return { actionTick, recoveryTick, ...(retryTick !== undefined && { retryTick }),
+        ...(shot.interrupt && { interruptTick: trace.interrupt }) };
+    }
 
     function prepare(shot) {
       const inputs = schedule(shot.keys, shot.face, shot.limit);
-      const foes = [new Map()];
-      if (shot.counter) {
-        for (const offset of [8, 15, 22, 28, 34, 40, 48, 54]) {
-          for (const button of [B.P, B.S]) foes.push(new Map([[offset, button]]));
-        }
-      }
+      const foes = shot.foes ?? [new Map()];
       const gaps = shot.gaps ?? [shot.gap];
       for (const foe of foes) {
         for (const gap of gaps) {
@@ -136,13 +150,12 @@ async function captureShowcase(fighter, opponent, uploadPath) {
           match.f[0].mt = 100;
           const trace = traceFor();
           for (let tick = 0; tick < shot.limit; tick++) {
-            const hp = match.f[1].hp;
             const input = inputs[tick].reduce((bits, name) => bits | buttons[name], 0);
-            step(match, input, foe.get(tick) ?? 0);
-            observe(trace, match, tick, hp);
+            stepTrace(step, trace, match, input, foe.get(tick) ?? 0);
             match.ev.length = 0;
           }
-          const ticks = Math.max(shot.minimum ?? 0, trace.lastBusy + 20, (trace.hits.at(-1) ?? 0) + 22);
+          const ticks = Math.max(shot.minimum, trace.lastBusy + 21,
+            Math.min(shot.limit, (trace.hits.at(-1) ?? 0) + 22));
           if (ticks <= shot.limit && verify(shot, trace)) return { ...shot, gap, foe, inputs, ticks };
         }
       }
@@ -152,54 +165,43 @@ async function captureShowcase(fighter, opponent, uploadPath) {
     const shotForSpecial = (slot, face, gap, ...keysForMove) => {
       const move = M[specials[slot]];
       if (!move) throw Error('Missing player action for ' + slot);
-      const projectile = move.spawn?.[0]?.k;
-      const projectileData = sim.PK[projectile];
-      const landing = move.landingBurst?.k;
-      const returning = projectileData?.reverseAt ? projectile : null;
-      const contacts = projectileData?.ownerMove ? projectileData.hits : landing || returning ? 2 : 1;
-      const spacing = [gap, gap - 16, gap + 16, gap - 32, gap + 32];
-      for (let fallback = 64; fallback <= 710; fallback += 14) spacing.push(fallback);
       return {
-        title: move.nm + (face > 0 ? ' (right)' : ' (left)'), face, gaps: spacing,
-        keys: [[27, 30, ...keysForMove]], moves: [specials[slot]], contacts, landing, returning,
-        minimum: 92, limit: Math.max(300, move.dur + 180), gas: true, counter: slot === 'sb'
+        shot: slot, title: move.nm, face, gaps: [gap, 124, 220, 460], moves: [specials[slot]],
+        keys: [[27, 29, ...keysForMove]], minimum: 90, limit: move.dur + 160, gas: true
       };
     };
 
-    const travel = {
-      title: 'Guard, footwork and reversal', face: 1, gap: 520, minimum: 222, limit: 240,
-      keys: [[56, 87, 'forward'], [98, 129, 'back'], [141, 159, 'forward'], [159, 174, 'back'], [189, 203, 'down']],
-      states: ['idle', 'walk', 'crouch']
-    };
-    const standing = {
-      title: 'Jab, follow-up and kick', face: 1, gaps: [78, 70, 62, 54], minimum: 106, limit: 200,
-      keys: [[23, 26, 'punch'], [35, 38, 'punch'], [53, 56, 'kick']], moves: ['jab', 'jab2', 'kick'], contacts: 3
-    };
-    const low = {
-      title: 'Crouch punch and sweep', face: -1, gaps: [99, 85, 72, 60], minimum: 125, limit: 220,
-      keys: [[13, 76, 'down'], [25, 28, 'punch'], [39, 42, 'kick']], moves: ['cp', 'sweep'], contacts: 2
-    };
-    const cross = {
-      title: 'Cross over and turn', face: 1, gaps: [112, 94, 78], minimum: 105, limit: 140,
-      keys: [[20, 23, 'forward', 'up']], cross: true, states: ['jump']
-    };
-    const airAttack = (face, button, move) => ({
-      title: button === 'punch' ? 'Jump-in punch' : 'Jump-in kick', face,
-      gaps: [239, 253, 267, 281, 295, 309, 225, 211, 197, 183, 169],
-      keys: [[18, 21, 'forward', 'up'], [45, 48, button]], moves: [move], contacts: 1, minimum: 106, limit: 210
-    });
-
-    const shots = [travel, standing, cross, low, airAttack(-1, 'punch', 'jp'), airAttack(1, 'kick', 'jk')];
-    for (const face of [1, -1]) {
-      shots.push(shotForSpecial('sn', face, 395, 'special'), shotForSpecial('ss', face, 215, 'forward', 'special'),
-        shotForSpecial('sd', face, 105, 'down', 'special'), shotForSpecial('sb', face, 205, 'back', 'special'),
-        shotForSpecial('sx', face, 380, 'super'));
-    }
+    const counterInputs = [24, 23, 25, 22, 26, 27, 28, 20].flatMap(tick =>
+      [B.P, B.K].map(button => new Map([[tick, button]])));
+    const shots = [1, -1].flatMap(face => [
+      { shot: 'travel', title: 'Guard, footwork and reversal', face, gap: 520, minimum: 160, limit: 200,
+        keys: [[30, 56, 'forward'], [64, 90, 'back'], [99, 116, 'forward'], [116, 130, 'back'], [133, 145, 'down']],
+        moves: [], states: ['idle', 'walk', 'crouch'] },
+      { shot: 'cross', title: 'Cross over and turn', face, gaps: [112, 94, 78], minimum: 105, limit: 160,
+        keys: [[20, 23, 'forward', 'up']], moves: [], cross: true, states: ['jump'], land: true },
+      { shot: 'jab-chain', title: 'Jab, follow-up and kick', face, gaps: [78, 70, 62, 54, 98, 110], minimum: 106, limit: 200,
+        keys: [[23, 26, 'punch'], [35, 38, 'punch'], [64, 66, 'kick']], moves: ['jab', 'jab2', 'kick'], contacts: 1 },
+      { shot: 'low', title: 'Crouch punch and sweep', face, gaps: [99, 85, 72, 60, 116], minimum: 105, limit: 220,
+        keys: [[13, 78, 'down'], [25, 28, 'punch'], [52, 55, 'kick']], moves: ['cp', 'sweep'], contacts: 1 },
+      ...[['punch', 'jp'], ['kick', 'jk']].map(([button, move]) => ({
+        shot: 'jump-' + button, title: 'Jump-in ' + button, face, gaps: [239, 267, 295, 211, 183, 320, 350],
+        keys: [[18, 21, 'forward', 'up'], [45, 48, button]], moves: [move], contacts: 1, land: true,
+        minimum: 97, limit: 180
+      })),
+      { shot: 'whiff-retry', title: 'Miss and retry', face, gap: 440, minimum: 100, limit: 160,
+        keys: [[23, 25, 'punch'], [69, 71, 'punch']], moves: ['jab'], retry: true, whiff: true },
+      { shot: 'interruption', title: 'Interrupted kick and retry', face, gaps: [94, 110, 126, 84],
+        minimum: 136, limit: 180, keys: [[24, 26, 'kick'], [103, 105, 'punch']], moves: ['kick', 'jab'],
+        retry: true, interrupt: true, foes: counterInputs },
+      shotForSpecial('sn', face, 395, 'special'), shotForSpecial('ss', face, 215, 'forward', 'special'),
+      shotForSpecial('sd', face, 105, 'down', 'special'), shotForSpecial('sb', face, 205, 'back', 'special'),
+      shotForSpecial('sx', face, 380, 'super')
+    ]);
     const plan = shots.map(prepare);
 
     game.startFight(playerId, rivalId, street, 'practice');
     game.setScreen('fight');
-    place(game.S, travel.gap, travel.face);
+    place(game.S, plan[0].gap, plan[0].face);
     await until(() => ready() && game.S.frame > 0, fighter + ' and ' + opponent + ' stage draw');
     capture = true;
 
@@ -251,10 +253,7 @@ async function captureShowcase(fighter, opponent, uploadPath) {
         const trace = traceFor();
         const start = index;
         sim.step = (state, player, opponentInput) => {
-          const tick = state.frame;
-          const hp = state.f[1].hp;
-          step(state, player, shot.foe.get(tick) ?? opponentInput);
-          observe(trace, state, tick, hp);
+          stepTrace(step, trace, state, player, shot.foe.get(state.frame) ?? opponentInput);
         };
         for (let tick = 0; tick < shot.ticks; tick++) {
           await until(() => nextLoop && encoder.encodeQueueSize < 2, shot.title + ' refresh');
@@ -275,19 +274,22 @@ async function captureShowcase(fighter, opponent, uploadPath) {
         }
         keys([]);
         sim.step = step;
-        if (!verify(shot, trace) || trace.lastBusy > shot.ticks - 14) {
-          throw Error('Stage proof failed for ' + shot.title + ' (moves ' + [...trace.moves] + ', hits ' + trace.hits + ', last action ' + trace.lastBusy + ')');
+        const proof = verify(shot, trace);
+        if (!proof || trace.lastBusy > shot.ticks - 14) {
+          throw Error('Stage proof failed for ' + shot.title + ' (moves ' + trace.actions.map(({ move }) => move) +
+            ', hits ' + trace.hits + ', last action ' + trace.lastBusy + ')');
         }
-        chapters.push({ title: shot.title, start, end: index, face: shot.face, gap: shot.gap,
-          hits: trace.hits.map(tick => start + tick),
-          projectileHits: trace.projectileHits.map(hit => ({ ...hit, tick: start + hit.tick })),
+        const facing = shot.face > 0 ? 'right' : 'left';
+        chapters.push({ id: facing + '/' + shot.shot, title: shot.title + ' (' + facing + ')', start, end: index,
+          gap: shot.gap, hits: trace.hits.map(tick => start + tick),
+          ...Object.fromEntries(Object.entries(proof).map(([key, tick]) => [key, start + tick])),
           ...(trace.land !== undefined && { land: start + trace.land }) });
       }
       await encoder.flush();
       if (encoderError) throw encoderError;
       if (packets.length !== total + 1) throw Error('Encoded ' + (packets.length - 1) + ' frames of ' + total);
       await post('/frames', new Blob(packets, { type: 'video/x-ivf' }));
-      await post('/report', JSON.stringify({ total, fps, chapters }));
+      await post('/report', JSON.stringify({ total, fps, width, height, chapters }));
     } finally {
       if (encoder.state !== 'closed') encoder.close();
       keys([]);
@@ -402,7 +404,8 @@ async function main() {
       '-pix_fmt', 'yuv420p', '-preset', 'fast', '-crf', '16', '-threads', '1', '-movflags', '+faststart', video], { timeout: 180000, signal: cancel.signal });
     cancel.signal.throwIfAborted();
     await fs.rename(video, destination);
-    console.log(JSON.stringify({ video: destination, fighter, opponent, ...report }, null, 2));
+    const videoSha256 = createHash('sha256').update(await fs.readFile(destination)).digest('hex');
+    console.log(JSON.stringify({ fighter, opponent, ...report, videoSha256 }, null, 2));
   } finally {
     if (opened) await browser('clean').catch(error => console.error(error.message));
     if (server) { server.closeAllConnections(); await new Promise(done => server.close(done)); }

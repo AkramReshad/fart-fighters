@@ -57,6 +57,22 @@ const VISUAL_ASSERTIONS = ['chroma_green_clean_pass', 'palette_flicker_pass'];
 const VISUAL_FLAG_PREFIXES = ['Chroma-green fringe detected', 'Palette flicker detected'];
 const CAPTURE_COVERAGE_ASSERTION = 'capture_coverage_pass';
 const SPECIAL_LANDMARK_WARNINGS = /^(?:Stance ankle slide detected|Hip vertical discontinuity|Insufficient stride alternation|Head scale instability)\b/;
+const POSE_LANDMARKS = ['hip_y', 'left_ankle_x', 'left_ankle_y', 'right_ankle_x', 'right_ankle_y', 'head_scale'];
+const POSE_TICK_FIELDS = new Set([...POSE_LANDMARKS, 'tick', 'detected', 'interpolated', 'confidence', 'bbox', 'hip_y_root_relative']);
+const ANKLE_METRICS = ['ankle_min_step_p25', 'ankle_min_step_p50'];
+const POSE_METRICS = ['hip_y_max_d1', 'hip_y_max_d2', 'stride_ptp_norm', 'stride_iqr90_norm', 'stride_zero_crossings',
+  'head_scale_cv', 'head_scale_ratio'];
+const MEASUREMENT_METRICS = new Set([
+  ...POSE_METRICS, ...ANKLE_METRICS, 'ankle_stance_samples', 'ankle_longest_unlocked_ticks',
+  'ankle_longest_unlocked_ticks_raw', 'ankle_pixel_contact_ticks', 'sole_mask_grounded_samples',
+  'hip_sample_scope', 'hip_loaded_fold_ticks', 'hip_contact_fold_ticks', 'hip_pixel_corroboration',
+  'stride_repeated_cels_range_norm', 'stride_tracked_ticks', 'stride_max_phase_gap_ticks',
+  'head_face_samples', 'head_scale_cv_raw', 'head_scale_ratio_raw', 'head_pixel_corroboration',
+  'chroma_green_max_pixels', 'chroma_green_max_tick', 'chroma_green_ticks', 'palette_flicker_max_delta',
+  'palette_flicker_tick', 'visual_sample_scope', 'visual_active_segments'
+]);
+const POSE_SUMMARY_FIELDS = ['schemaVersion', 'side', 'frameCount', 'detectedFrames', 'detectionRate',
+  'medianBboxHeight', 'metrics', 'ticks'];
 
 function requireCriticApiEnv(options, rootDir) {
   const apiEnv = { ...process.env };
@@ -99,6 +115,7 @@ function buildCriticPrompt(fighter, reference, threshold) {
     ``,
     `Watch each take at arcade speed and step through every distinct exposure, including the first and last ticks, loop seams, and guard, walk, jump, and attack transitions. Flag flaws even if they last a single tick.`,
     `Track the same anatomy, head and facial features, costume, and equipment across those exposures. Flag abrupt changes in their size, shape, or volume, extra or missing hands or gear, or a hand or piece of equipment abruptly switching sides. Check the candidate in its own pose sequence as well as against the reference.`,
+    `Reject puppet-like motion, disconnected body parts, or mechanical posing that breaks the intended whole-body action or the character's drawn design. Flag the affected frames even when automated measurements pass.`,
     `Return verdict "PASS" only if ALL 6 scores are >= ${threshold} and flaggedTicks is empty.`,
     `Whenever any flaw exists, list exact { move, tick, pose, issue } entries in flaggedTicks[].`,
     `Use move for the capture name. When the tick-to-pose summary maps the frame to a different source move, include that source as poseMove. Use the mapped source moveTick for tick when available.`,
@@ -515,10 +532,55 @@ function validGroundedSoleProof(report, sidecar) {
     && samples === sidecar.ticks.filter(tick => tick?.grounded === true).length);
 }
 
-function repairPassBlocker(qcDir, verdict, telemetry, { strictVisual = false, requiredMoves = [], rootDir = REPO_ROOT } = {}, inputs) {
-  const { fighter, reference } = verdict;
-  const { files, captureMetaPath, reviewEvidence, captureProof, captureFailures, fullCoverage, incompleteMove } =
-    inputs ?? snapshotReviewInputs(qcDir, verdict, telemetry);
+function hasCompetingMeasurements(report) {
+  return Object.keys(report).some(key => /measurements(?:sha256)?$/i.test(key));
+}
+
+function validPoseTick(tick, index) {
+  if (!isRecord(tick) || tick.tick !== index || typeof tick.detected !== 'boolean'
+      || tick.interpolated !== !tick.detected || !POSE_LANDMARKS.every(key => Number.isFinite(tick[key]))
+      || (Object.hasOwn(tick, 'hip_y_root_relative') && !Number.isFinite(tick.hip_y_root_relative))
+      || !Object.keys(tick).every(key => POSE_TICK_FIELDS.has(key))) return false;
+  if (!tick.detected) return tick.confidence === 0 && tick.bbox === null;
+  return Number.isFinite(tick.confidence) && tick.confidence >= 0 && tick.confidence <= 1
+    && Array.isArray(tick.bbox) && tick.bbox.length === 4 && tick.bbox.every(Number.isFinite)
+    && tick.bbox[2] > tick.bbox[0] && tick.bbox[3] > tick.bbox[1];
+}
+
+function validPoseMeasurements(report, move) {
+  if (report?.move !== move || report.schemaVersion !== 1 || report.side !== 'left'
+      || !isRecord(report.metrics) || !Array.isArray(report.ticks)
+      || !Number.isSafeInteger(report.frameCount) || report.frameCount <= 0
+      || hasCompetingMeasurements(report)
+      || !Object.keys(report.metrics).every(key => MEASUREMENT_METRICS.has(key))) return false;
+  const { metrics, ticks, frameCount, detectedFrames, detectionRate, medianBboxHeight } = report;
+  const visualOnly = move === 'specials';
+  if (visualOnly && detectedFrames === 0) return detectionRate === 0 && medianBboxHeight === 0 && ticks.length === 0;
+  return ticks.length === frameCount && ticks.every(validPoseTick)
+    && detectedFrames === ticks.filter(tick => tick.detected).length && detectedFrames > 0
+    && Number.isFinite(detectionRate) && Math.abs(detectionRate - detectedFrames / frameCount) <= 0.0001
+    && Number.isFinite(medianBboxHeight) && medianBboxHeight > 0
+    && (visualOnly || (detectedFrames >= 3 && detectionRate >= 0.5 && ticks.every(tick => tick.head_scale > 0)))
+    && POSE_METRICS.every(key => Number.isFinite(metrics[key]) && metrics[key] >= 0)
+    && ANKLE_METRICS.every(key => (visualOnly && metrics[key] === null) || (Number.isFinite(metrics[key]) && metrics[key] >= 0));
+}
+
+function poseMeasurementsBlocker(telemetry, reports) {
+  const primary = reports[telemetry.move];
+  if (!isRecord(primary) || hasCompetingMeasurements(telemetry)
+      || !POSE_SUMMARY_FIELDS.every(key => isDeepStrictEqual(telemetry[key], primary[key]))) {
+    return 'The telemetry summary must match the primary capture pose measurements.';
+  }
+  for (const [move, report] of Object.entries(reports)) {
+    if (!validPoseMeasurements(report, move)) return `Telemetry for ${move} must contain rendered pose measurements.`;
+  }
+  return null;
+}
+
+function captureTelemetryBlocker(qcDir, scope, telemetry,
+  { strictVisual = false, requiredMoves = [], rootDir = REPO_ROOT } = {}, inputs = snapshotReviewInputs(qcDir, scope, telemetry)) {
+  const { fighter, reference } = scope;
+  const { files, captureMetaPath, reviewEvidence, captureProof, captureFailures, fullCoverage, incompleteMove } = inputs;
   if (captureFailures.length) return 'Current rendered model continuity failed.';
   strictVisual ||= fullCoverage;
   if (!assertionsPass(telemetry, { strictVisual })) {
@@ -599,8 +661,14 @@ function repairPassBlocker(qcDir, verdict, telemetry, { strictVisual = false, re
       return `Pose telemetry for ${move} must pass all required assertions.`;
     }
   }
-  if (verdict.reviewEvidence !== reviewEvidence) return 'Critic approval must identify the current review packet.';
-  return captureProof?.complete ? specialReviewBlocker(verdict, telemetry) : null;
+  return fullCoverage ? poseMeasurementsBlocker(telemetry, reports) : null;
+}
+
+function repairPassBlocker(qcDir, verdict, telemetry, options, inputs) {
+  const blocker = captureTelemetryBlocker(qcDir, verdict, telemetry, options, inputs);
+  if (blocker) return blocker;
+  if (verdict.reviewEvidence !== inputs.reviewEvidence) return 'Critic approval must identify the current review packet.';
+  return inputs.captureProof?.complete ? specialReviewBlocker(verdict, telemetry) : null;
 }
 
 function releaseMotionBlocker(rootDir, fighter, capture, reference = capture?.motionInputs?.reference?.id) {
@@ -644,7 +712,7 @@ function releaseTelemetryBlocker(rootDir, fighter, telemetry, reference = teleme
   if (!modelContinuityPass(guard.modelContinuity, fighter) || guard.assertions?.model_continuity_pass !== true) {
     return 'Release guard telemetry must prove rendered model continuity.';
   }
-  return null;
+  return poseMeasurementsBlocker(telemetry, reports);
 }
 
 function releaseReviewBlocker(rootDir, verdict, telemetry, fighter = verdict?.fighter) {
@@ -1030,6 +1098,7 @@ module.exports = {
   isRenderedCapture,
   requiresFullCoverage,
   snapshotReviewInputs,
+  captureTelemetryBlocker,
   reviewCapturedVerdict,
   releaseMotionBlocker,
   releaseTelemetryBlocker,

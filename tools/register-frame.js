@@ -1200,15 +1200,23 @@ function registerFrame(options = {}, registration) {
     throw Error(`Invalid --bg-mode "${options.bgMode}". Expected one of: ${[...VALID_BG_MODES].join(', ')}.`);
   }
 
+  if (typeof fighter !== 'string' || !/^[a-z][a-z0-9]*$/.test(fighter)) throw Error('Invalid fighter id');
   const { CH } = loadSimData(rootDir);
-  if (typeof fighter !== 'string' || !Object.hasOwn(CH, fighter)) {
-    throw Error(`Unknown fighter "${fighter}" in src/sim.js`);
-  }
+  const rosterScale = CH[fighter]?.sc;
+  const unknownFighter = () => Error(`Unknown fighter "${fighter}" in src/sim.js. To register a new fighter, supply --art-dir with its fighter.json.`);
+  if (rosterScale === undefined && !options.artDir) throw unknownFighter();
 
   const artDir = path.resolve(options.artDir || path.join(rootDir, 'art', fighter));
   const templatesDir = path.resolve(options.templatesDir || path.join(rootDir, 'art', 'templates'));
-  const context = { fighter, move, poseId, artDir, templatesDir, chEntry: CH[fighter] };
-  const register = owner => processFrameRegistration(options, context, owner);
+  const register = owner => {
+    const filePath = path.join(artDir, 'fighter.json');
+    const existing = fs.lstatSync(filePath, { throwIfNoEntry: false });
+    if (existing && !existing.isFile()) throw Error(`Expected a regular fighter manifest at ${filePath}`);
+    const existingFighter = existing ? JSON.parse(fs.readFileSync(filePath, 'utf8')) : null;
+    if (rosterScale === undefined && !existingFighter) throw unknownFighter();
+    const scale = rosterScale ?? validateFighter(existingFighter, { filePath, expectedId: fighter, allowPartial: true }).scale;
+    return processFrameRegistration(options, { fighter, move, poseId, artDir, templatesDir, scale, existingFighter }, owner);
+  };
   if (options.dryRun) return withFighterSourceRead(artDir, () => register());
   if (registration) {
     if (registration.artDir !== artDir) throw Error(`Registration does not own ${artDir}`);
@@ -1217,11 +1225,11 @@ function registerFrame(options = {}, registration) {
   return withFighterRegistration(artDir, register);
 }
 
-function processFrameRegistration(options, { fighter, move, poseId, artDir, templatesDir, chEntry }, registration) {
+function processFrameRegistration(options, { fighter, move, poseId, artDir, templatesDir, scale, existingFighter }, registration) {
   const alphaCutoff = options.alphaCutoff ?? 64;
   const margin = 4;
 
-  const archetype = options.archetype ?? resolveArchetype(fighter, undefined, artDir, templatesDir);
+  const archetype = options.archetype ?? existingFighter?.archetype ?? resolveArchetype(fighter, undefined, artDir, templatesDir);
   if (!ARCHETYPES.has(archetype)) {
     throw Error(`Invalid --archetype "${archetype}". Expected one of: ${[...ARCHETYPES].join(', ')}.`);
   }
@@ -1255,7 +1263,6 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     : fs.existsSync(moveJsonPath) ? JSON.parse(fs.readFileSync(moveJsonPath, 'utf8')) : null;
   const existingPose = existingMove?.poses?.find(p => p.id === poseId);
   const fighterJsonPath = path.join(artDir, 'fighter.json');
-  const existingFighter = fs.existsSync(fighterJsonPath) ? JSON.parse(fs.readFileSync(fighterJsonPath, 'utf8')) : null;
   const { celNumber, pngOutPath } = resolveRegistrationOutput({
     moveDir, existingPose, templatePose: tplPose, templatePoseIndex: tplPoseIndex, out: options.out
   });
@@ -1294,10 +1301,10 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
   } else if (layout?.sheets?.guard?.cels?.[0]?.[0]) {
     hGuard = layout.sheets.guard.cels[0][0];
   } else if (archJson?.targetHeight) {
-    const baseSc = archJson.canonicalScale || archJson.baseScale || chEntry.sc;
-    hGuard = archJson.targetHeight * (chEntry.sc / baseSc);
+    const baseSc = archJson.canonicalScale || archJson.baseScale || scale;
+    hGuard = archJson.targetHeight * (scale / baseSc);
   } else {
-    hGuard = 290 * (chEntry.sc / 1.47);
+    hGuard = 290 * (scale / 1.47);
   }
 
   const expectedHeightRatio = Number.isFinite(tplPose.expectedHeightRatio) ? tplPose.expectedHeightRatio : 1;
@@ -1498,7 +1505,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     guardMetrics: isGuard01 ? null : guardMetrics,
     scaledStats,
     activeHitBoxes,
-    scale: chEntry.sc,
+    scale,
     poseScale,
     options
   });
@@ -1564,7 +1571,7 @@ function processFrameRegistration(options, { fighter, move, poseId, artDir, temp
     schemaVersion: 1,
     id: fighter,
     archetype,
-    scale: chEntry.sc,
+    scale,
     density,
     pixelsPerUnit: existingFighter?.pixelsPerUnit ?? 1,
     strideLength: fighterStride,
@@ -1653,6 +1660,7 @@ function printHelp() {
     '  --template-pose <poseId>     Explicit pose ID to look up in template.json',
     '  --archetype <name>           Explicit archetype (agile|standard|heavy|quirky)',
     '  --art-dir <dir>              Fighter art directory (default: art/<fighter>)',
+    '                               Authoring a new fighter requires this directory and a fighter.json seed',
     '  --templates-dir <dir>        Templates directory (default: art/templates)',
     '  --out <path>                 Explicit PNG path in the move directory',
     '  --target-height <px>         Override guard_01 target height',

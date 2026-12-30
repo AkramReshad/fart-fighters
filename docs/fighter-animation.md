@@ -1,110 +1,111 @@
 # From model sheet to playable fighter
 
-Start with the [Modern Arcade art direction](game-design.md#character-art-direction), the [original five](design/original-five.png), and the [approved character sheets](game-design.md#character-sheets-for-the-rest-of-the-cast). Use the 1280 × 720 game camera on Bean Street. The floor is at y = 612. The fighter's **root** is the simulated position between the feet. Measure reach forward from the root and height up from the foot line.
-
-Animate from whole-body still drawings and render review clips from gameplay. Keep game sessions, captures and automated checks silent, including the announcer. The game starts muted and the browser checks launch with muted audio.
+Start with the [Modern Arcade art direction](game-design.md#character-art-direction), the [original five](design/original-five.png) and the [approved character sheets](game-design.md#character-sheets-for-the-rest-of-the-cast). Review on Bean Street at the 1280 × 720 game camera and at phone size. The floor is at y = 612. The fighter's **root** is the simulated position between the feet. Measure reach forward from the root and height up from the foot line. Keep gameplay, captures and automated checks silent, including the announcer.
 
 ## Create a fighter from a brief
 
-The agent coordinating the request owns the brief, concept generation, production art, combat, integration, verification and repairs. Ask for creative decisions such as silhouette, costume, personality and signature actions. Resume from the selected concept and handle technical steps directly. Use [Long's brief](../fighters/long/brief.json) as the water-dragon example. The factory supports reusable planning, rendering, packing and review stages. A new body or combat design can require agent-authored rig, pose, renderer or combat modules before those stages can run.
+The coordinating agent owns concept production, final art, combat, integration, independent reviews and repairs. Bring creative decisions, such as silhouette, costume, personality and signature actions, to the requester. Carry the selected artwork through to verified play. Include observable targets for identity, size, footwork, attack readability, contact and recovery in the brief.
 
-### Prepare and approve a concept
+Every exposure in the new fighter must come from authored whole-body artwork. Preserve the approved design and its drawing quality through the entire performance. Prohibit skeletal or joint rigs, puppets, part warps, tweens and programmatic drawing of the fighter. Pose guides communicate gesture, support and timing to the artist and can inform registration. At runtime select whole-body cels on simulation ticks, register them to the root, face them with the actor and layer separate effects. Changing the drawing method requires explicit direction from the requester.
 
-Use the Node version in [`.nvmrc`](../.nvmrc), npm and libwebp (`cwebp` and `dwebp`). Run from the repository root.
+### Approve the concept
+
+Run from the repository root with the Node version in [`.nvmrc`](../.nvmrc). Packing requires libwebp's `cwebp` and `dwebp`. Motion review requires the repository's browser-use CLI, Playwright with Chromium, FFmpeg and `uv` with Python 3.12.
 
 ```sh
-npm ci --prefix tools/factory
-node --test test/fighter-factory.test.js test/factory-fighter.test.js \
-  test/factory-rendered-anatomy.test.js test/factory-model-sheet.test.js
-brief=fighters/long/brief.json
-node tools/create-fighter.js "$brief" --through concept --json
+brief=fighters/my-fighter/brief.json
+node tools/create-fighter.js "$brief" --init --prompt 'Describe the fighter and how they play' \
+  --name 'Fighter Name' --json
 ```
 
-The tests cover concept approval against the current board, isolated roster integration, both-facing special inputs and rig checks. Use the [acceptance pass](#acceptance-pass) for the broader game regressions.
-
-1. Run `node tools/create-fighter.js fighters/<id>/brief.json --init --prompt '…'` to write the initial brief and concept plan. The directory supplies the unique `id`, and `--name` sets the display name. Record distinctive visual landmarks in `art.landmarks` and gameplay intent under `gameplay`. The [brief validator](../tools/factory/spec.js) defines optional fields and defaults. Define observable targets for size, footwork, attack readability and each special's launch, contact and recovery before authoring code.
-2. Use `concept-plan.json` from the `spec` stage directory with ImageGen to produce genuinely distinct full-body concepts in the roster's Modern Arcade style. Assemble equal-width panels left to right as A, B and C in `concepts.png` beside the brief. Rerun `--through concept`, check the returned `concept.path` at game size and show that exact board to the requester. Use `--concept-board` when intentionally sourcing a different local board.
-3. Get an explicit selection for the returned `concept.digest`. A, B and C correspond to `concept-1`, `concept-2` and `concept-3`. The factory records the selected panel and board SHA-256 in `production-plan.json`. Use the selected panel as the reference for the rig and any production sheets. If the concept evidence changes, obtain a new selection. Use `--draft --select <A|B|C>` for experiments before creative approval.
+1. Read the generated concept plan and use the approved roster as art direction to produce three distinct full-body concepts. Assemble equal-width panels A, B and C from left to right in `concepts.png` beside the brief.
+2. Run `node tools/create-fighter.js "$brief" --through concept --json`. Inspect the returned board at game size and show the exact board to the requester. Set `concept_digest` to the returned digest and `approved_option` to the option they select. A changed board needs a fresh selection.
+3. Record the selection and open the production plan. The selected panel is the reference for the fighter's model, silhouette and proportions in every drawing.
 
 ```sh
 node tools/create-fighter.js "$brief" --approve concept --digest "$concept_digest" \
   --select "$approved_option" --through production --json
 ```
 
-### Produce and verify the playable candidate
+### Draw the performance
 
-Use the selected concept to match proportions, palette, silhouette and model landmarks. Set `art.renderProfile` to a compatible entry in the [profile allowlist](../tools/factory/profiles.js). The current entry is `water-dragon`. A different profile needs a registered art renderer and poses, combat, controller artifacts, presentation and review requirements. Author timed, fighter-specific poses for the core moves, other combat actions and all five specials. Author the combat module so the real neutral, forward, down, back and super inputs execute the intended actions. Align gameplay boxes, direction, timing and the visual emission origin. For Long, check the rear outlet and tail clearance through anticipation, recoil, both facings and return to guard.
+Work from the approved concept. Draw the turnaround, action reference, expressions and specials, then prove a full guard loop, one fighting step and one complete jab in game proportions before drawing the remaining sequences. Establish the silhouette, balance, planes, landmarks, line weight, materials and colors in the guard. Use preceding and following drawings as references for full-body in-betweens. Draw anticipation, contact, follow-through and recovery as a coherent performance. Maintain costume and anatomy through overlaps, including hands, accessories and emission outlets. Draw the support and weight transfer through both walking directions, braking and landing. Check the pose before and after every hold, cancel and interruption.
 
-Run `node tools/create-fighter.js "$brief" --json` again as inputs become available. Use `--through` to stop after `spec`, `concept`, `production`, `frames`, `controller`, `build` or `review`. Use `--progress --json` to read the last recorded stages without hashing evidence or opening a browser. Use `--status --json` to verify current inputs and evidence. Both accept `--draft --select A` to inspect that draft. Use the reported paths and command log to diagnose a blocked or failed stage. The factory retries transient launch errors once when the child process failed to start. Use `--retry` after correcting a reported failure. Check the reported status even when the command exits zero. A stage can be blocked on missing evidence, creative approval or a critic response.
+Supply the art and gameplay package beside the brief under `fighters/<id>/`. Run `node tools/create-fighter.js "$brief" --through art --json` to get the drawing handoff and validate the package. Read the returned `drawing-plan.json` for missing inputs, the fighter manifest seed and supplemental sheet slots. Follow its core manifest to put raw stills at each job's output path and run its registration command. The first handoff starts with `guard_01`. Rerun after registering it to get the full core plan. Inspect the clean alpha and registered scale against the guard as you assemble the sequences.
 
-The factory stores each stage attempt in `artifacts/factory/<id>/.runs/` and command logs in `artifacts/factory/<id>/logs/`. `frames` writes editable source art and registration data under its `source/` directory. `build` copies the tracked game files to an isolated candidate, then validates source, packs the fighter and lineup and builds the game. Open `index.html` and `dist/fart-fighters.html` inside the JSON result's `game` directory. The `game` link under the factory workspace points to that build, with drafts under `drafts/<option>/game`. For an unapproved Long A preview, build the draft and serve its isolated game directory.
+| Path | Contents |
+| --- | --- |
+| `references/{turnaround,action-reference,expressions,specials}.png` | Model and performance references drawn to the selected board. |
+| `art/fighter.json` | Fighter manifest, including scale, density, stride and source move coverage. Keep scale and gameplay values in sync with the brief. |
+| `art/frames/{guard,walk,walk-stop,jump,jab,kick}/` | Whole-body RGBA PNG cels and one `move.json` per move, with pivots and attachment anchors, and exposure timing on the 60 Hz simulation clock. |
+| `art/layout.json` and its declared WebP sheets | Remaining whole-body art and separately drawn effects. Leave clean gutters between silhouettes and fill the required stance slots. The art stage reports missing inputs and empty slots. |
+| `controller.json` | Stance and clip choices. Use the slot keys in `specials` and sequence rows of `[tick, clip, cel, dx?, lift?]`. |
+| `combat.json` | Five declarative moves under `moves`, keyed by `sn`, `ss`, `sd`, `sb`, `sx`, with optional presentation settings. Use simulator move fields for cost, duration, hits, movement and effects. |
+
+Use the [animation schema](../art/schema/animation.schema.json), [controller validator](../tools/factory/controller.js) and [combat validator](../tools/factory/integration-combat.js) for field requirements. Check that the striking limb reaches the opponent within the live hit window and that the head, body, sole and vent anchors land on the intended points in the drawing. Keep travel and hit timing in the simulation, and exposure timing and drawing choice in the controller and source metadata. Check release alignment and recovery through ordinary input for all five slots in both facings.
+
+### Review the drawings and build
+
+Use a reviewer who did not author the drawings or controller to inspect the exact source packet with the approved concept, model references and every drawing in sequence. Check the full character on each cel, including proportions through foreshortening, visible hands, accessories, grounded support, continuity, palette and alpha edges. Locate defects by move and drawing. Correct the artwork and obtain another review of the current packet.
 
 ```sh
-node tools/create-fighter.js "$brief" --draft --select A --through build --json
-game="$PWD/artifacts/factory/long/drafts/A/game"
+node tools/create-fighter.js "$brief" --through drawings --json
+node tools/create-fighter.js "$brief" --drawing-verdict "$drawing_review" --through build --json
+```
+
+Use `drawing-review-request.json` for the evidence digest and group IDs. Enter the independent reviewer's name in `reviewer` and copy `fighter` and `reviewEvidence`. A PASS requires a distinct visual observation for every group and an empty `findings` list. For example, a `move:jab` observation can identify how the lead knuckles reach their contact pose while the rear heel stays planted. A FAIL includes at least one `{ group, issue }` finding that names the affected drawing and visible defect.
+
+The build validates the package, packs its fighter atlas and lineup, registers the fighter and builds the candidate in isolation. Use the returned `game` path.
+
+### Preview on Bean Street
+
+Serve the built candidate at the path reported by the factory. For existing-roster diagnostics, serve the repository root.
+
+```sh
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$game"
 ```
 
-Open `http://127.0.0.1:8000/index.html#training-long` for Long against Rex on Bean Street. Use WASD to move, F/G for punch and kick, H for specials with directions and T for super. Q fills the tank, R resets and C toggles the CPU.
+Open `http://127.0.0.1:8000/index.html` or `http://127.0.0.1:8000/dist/fart-fighters.html`, pick the fighter in Training and select Bean Street. Use WASD to move, F/G for punch and kick, H with directions for specials and T for super. Q fills the tank, R resets and C toggles the CPU. Use ordinary controls to test a full exchange, side swap, wall cases, interrupts and retry in both facings. Test desktop and phone sizes.
 
-Capture a silent normal-speed showcase from the built game with browser-use, Chromium and FFmpeg. Run from the repository root with `game` set to the built game directory.
-
-```sh
-node scripts/browser-use/fighter-showcase.js --root "$game" --fighter long \
-  --out "$PWD/artifacts/factory/long/showcase.mp4"
-```
-
-The showcase uses `dist/fart-fighters.html`, verifies contacts and records all five specials in both facings. Other fighters can use it when the build contains both selected fighters and Bean Street and the moves satisfy the scripted input, contact and recovery checks. Adjust the shot plan when a new profile's timing or mechanics cannot satisfy those scenarios.
-
-For review, set up the repository's browser-use CLI, Playwright with Chromium, FFmpeg and `uv` with Python 3.12. If the telemetry packages and pose weights are missing, preload them from the repository root for offline review.
+### Review motion and accept
 
 ```sh
-uv run --no-project --python 3.12 --with rtmlib --with onnxruntime --with numpy \
-  python -c 'from tools.qc.pose_telemetry import create_pose_model; create_pose_model("lightweight")'
+node tools/create-fighter.js "$brief" --through motion --json
+node tools/create-fighter.js "$brief" --motion-verdict "$motion_review" --json
 ```
 
-Use one coordinator for capture and inference on the shared host. Check CPU and memory headroom across browser, FFmpeg and Python child processes. Schedule full capture and pose inference separately. Check focused guard, footwork, contact and specials before rerunning a full packet. Inspect the 1x motion with gameplay effects active at desktop and phone size, including hit, whiff, high and low block, landing, interruption, direction changes and recovery. Use sidecars and adjacent frames to corroborate a telemetry finding.
+The motion stage checks the built simulation, captures the 13 comparison takes in each facing and runs strict pose telemetry. Use `review-request.json` and its evidence from the exact build. Give an independent animation reviewer the current approved concept and art references, normal-speed comparisons in both facings, the full gameplay sequence and supporting strips, sidecars and telemetry. Watch the takes at 1x before consulting frame evidence. Review action and recovery as a whole, including hit, whiff, high and low block, landing, stop, reversal, side change and interruption. Judge silhouette, anatomy, joints, balance, contacts, foot plants, line and volume consistency, timing, follow-through and whether actions read at game size. Reject a visible seam, drift, shape pop or mechanical movement even on a passing measurement. Geometry, scores and automated results cannot grant visual approval.
 
-The automated review stage checks simulation behavior, captures the built candidate against the reference and runs strict pose telemetry across all 13 takes. It writes `review-request.json` and `capture/critic-manifest.json` in the review attempt. Give an independent visual reviewer such as Luna or Terra that request, the selected concept, normal-speed clips, supporting frame strips, scenario and telemetry. Ask for exact move, facing, tick, visible defect and verdict. Inspect the evidence yourself and resolve genuine defects in the part that owns them, including the rig and pose curves, source pixels, registration, combat timing, anchors or effects. Reproduce the original failure with the same inputs, then recapture and reopen independent review for changed evidence. Keep an unapproved candidate playable in isolation while working through defects.
+The response includes the critic verdict and the independent review under `motionReview`. Set `motionReview.reviewer` to the name of someone who did not produce the art, controller or footage. Echo `motionReview.evidence` from the request. Follow the right and left capture manifests. Address each warned montage tick in `specialReview` for the right facing and `leftSpecialReview` for the left.
 
-For Long, [rendered anatomy verification](../tools/factory/rendered-anatomy.js) matches packed skull and hip patches to every captured tick. The packed landmarks must agree with the source anchors within 0.15 game units. A pixel match needs confidence of at least 0.57, score at most 38 and coverage in all four patch quadrants. [Rig telemetry](../tools/qc/rig_telemetry.py) checks the video, sidecar and atlas identity before using those measurements. The current motion limits are 0.18 for head-scale coefficient of variation, 1.80 for the maximum-to-minimum head-scale ratio, and 0.090 and 0.130 body heights for hip step and acceleration.
+A PASS requires all five checks to pass, an empty `findings` list and a distinct `{ videoTick, observation }` entry for every take in each facing and every film chapter. For example, `motionReview.takes.left.jab` can identify the frame where the striking hand reaches the opponent and the support sole holds on the grid. Use the tick from the corresponding take or chapter range. A FAIL includes at least one `{ take, videoTick, issue }` finding. Set `take` to a facing and move such as `left/jab`, or to `film`.
 
-For missing landmarks or disagreeing anchors, compare the reported cel with its `rig-poses.json`, `anchors.json` and packed rectangle, then regenerate from corrected source. For failed pixel correspondence, inspect the reported tick and adjacent 1x frames against the sidecar and packed cel. Correct the drawing, registration or capture at the source, rebuild if needed and recapture before rerunning review. Treat a missing measurement as a failed verification.
+Resolve defects in the source drawing, registration, playback timing, gameplay or effects that own them. Recapture the changed build and obtain a fresh verdict. Acceptance requires current passing source and motion reviews, factory status `accepted` and direct player verification of the isolated build. Keep the exact build, motion captures, reports and reviews together. Report any remaining blocker with the best playable evidence.
 
-When independent review passes, import a critic response and retain the review reports alongside it. The response identifies `fighter`, `reference` and the exact `reviewEvidence` from the manifest. Include `verdict`, `scores`, `flaggedTicks` and `specialReview` for any warned montage frames. See [independent verdict requirements](#get-an-independent-verdict) for the scoring and frame rules. `--allow-remote` enables the configured API critic when a Gemini key is available.
+### Resume work
+
+Use `--progress --json` for recorded stages and `--status --json` to verify current evidence. Inspect returned paths, logs and stage statuses even when the command exits zero. Run again after correcting source inputs to create a new packet. Use `--retry` to restart a failed stage or recapture a blocked review without submitting a verdict. A verdict covers the evidence it identifies. Workspaces live under `artifacts/fighters/<id>/`, with attempt directories under `.runs/` and logs in `logs/`.
+
+### Verify the factory workflow
 
 ```sh
-node tools/create-fighter.js "$brief" --verdict /absolute/path/to/review.json --json
+node --test test/fighter-factory.test.js test/factory-fighter.test.js \
+  test/factory-model-sheet.test.js test/factory-motion-review.test.js
 ```
 
-Completion requires factory status `accepted` and direct player verification. Exercise selection, a full exchange and the signature inputs through ordinary game controls with sound muted in both facings. Report the exact build, captures, reports and verdict together. If a requirement remains blocked or unverified, report it with the playable evidence and the specific blocker.
+These tests exercise concept approval, source readiness, evidence validity, isolated integration, both-facing simulation and release review rejection. Use the failing test and factory stage output to locate whether the failure is in an input package, a stage, a game contract or an evidence identity. Use real authored art and built gameplay for visual and player verification.
 
-## Run the first comparison
+Run the full packing and build test with libwebp available.
 
-From the repository root, run `python3 -m http.server 8000 --bind 127.0.0.1`. Open **Training** in the [game](../index.html) or open [Rex against Rex](../index.html#bean-street) directly.
+```sh
+FF_TEST_FACTORY_BUILD=1 node --test test/factory-fighter.test.js
+```
 
-1. Prove a held guard and one complete jab against Rex at phone size. Read the scale, movement and active ticks from [the simulation](../src/sim.js). In [Viper's jab check](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&check=jab), replace the fighter ID and record the last gap that hits and the first that misses. The edge measurement should come from the fist. Follow the head anchor and each sole through startup, hitstop and recovery.
-2. Compare a [hit at 155](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=155) with a [miss at 156](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=156&left) and a [standing block](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=121&guard=high). Use the equivalent measured gaps for each fighter. Check the hand closing, the soles holding and the return to the open guard. Hit sparks can hide anatomy or scale errors.
-3. Before revising a move, save the replay URL, the problem tick and the frames on either side. Append `&record` or open [the jab recorder](http://127.0.0.1:8000/test/animation.html?fighter=vip&draft&play=jab&gap=155&record). Click **Record take**, keep the tab visible and select **Download take**. Pausing or leaving the fight discards a partial take. Compare revisions with the same gap, facing, camera and inputs.
-4. After the jab reads cleanly, complete the guard loop, kick, walk, stop and jump. Compare [Viper's strike sheet](http://127.0.0.1:8000/test/animation.html?fighter=vip&check), her [late kick hit at 207](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=kick&gap=207&left), and [a miss at 208](http://127.0.0.1:8000/test/animation.html?fighter=vip&play=kick&gap=208) for the knee fold, toe drop and return to guard.
+The test uses Pinto's authored cels and a synthetic drawing verdict to exercise review submission and real packing in an isolated checkout. Expect factory status `built`, the candidate added to the roster and lineup, and the packed atlas embedded in all three HTML bundles. The synthetic verdict is test data. Visual approval requires the independent reviews of the actual candidate.
 
-![Viper's jab and standing kick at the active windows](design/viper-contact-check.png)
+## Maintain source drawings
 
-## Draw the performance
-
-Use the turnaround for costume and proportions, the expression sheet for the face, the pose sheet for the body and the special sheet for each distinctive action.
-
-| Fighter | Approved sheets | A shot to prove |
-| --- | --- | --- |
-| Rex `rex` | [Turnaround](design/rex-turnaround.png) · [Face](design/rex-expressions.png) · [Poses](design/rex-poses.png) · [Specials](design/rex-specials.png) | Use [the master drawings](../art/rex) to compare guard, jab, turn and the separate Toot Cannon effect. |
-| Sir Gaston `gas` | [Turnaround](design/gaston-turnaround.png) · [Face](design/gaston-expressions.png) · [Poses](design/gaston-poses.png) · [Specials](design/gaston-specials.png) | Keep his hands empty in Crescent Cut. The blade forms at his rear and the coat tails trail the turn. |
-| Viper `vip` | [Turnaround](design/viper-turnaround.png) · [Face](design/viper-expressions.png) · [Poses](design/viper-poses.png) · [Specials](design/viper-specials.png) | Carry Jet Kick from a low guard through flight and back. Let the ponytail follow late. |
-| Major Kira `kir` | [Turnaround](design/kira-turnaround.png) · [Face](design/kira-expressions.png) · [Poses](design/kira-poses.png) · [Specials](design/kira-specials.png) | Launch the Stink Grenade capsule from the back of the shorts on tick 14. Check the release in both directions. |
-| Titan `tit` | [Turnaround](design/titan-turnaround.png) · [Face](design/titan-expressions.png) · [Poses](design/titan-poses.png) · [Specials](design/titan-specials.png) | Lead Bunker Buster with the hips. Land Seismic Toot seated with both boots clear of the street. |
-
-Draw the first active pose at actual reach, then work back to anticipation and forward through impact, follow-through and recovery. Hold the strong poses and use 1–2 tick snaps between them. On a fast strike, stretch only the swinging limb on the one-tick smear. Keep the head, torso and support leg crisp. Check glove size, shoe length, thumbs, the waistband and the continuity of hair and loose cloth through the whole action.
-
-## Source art and pose templates
+### Source art and pose guides
 
 The six core moves for each fighter are `guard`, `walk`, `walk-stop`, `jump`, `jab` and `kick`. Their source is uncompressed RGBA8 PNGs and JSON described by the [animation schema](../art/schema/animation.schema.json).
 
@@ -114,18 +115,18 @@ The six core moves for each fighter are `guard`, `walk`, `walk-stop`, `jump`, `j
 | `art/<id>/frames/<move>/*.png` | One full drawing per file with a clean alpha edge. A smear file typically ends in `_smear.png`. |
 | `art/<id>/frames/<move>/move.json` | `poses` records file, dimensions, pivot, drawing number, foot support, lift, body and vent anchors, and smear status. `timeline` records contiguous 60 Hz exposures and their phases, distance, plant, brake and dust cues. Durations sum to `cycleTicks`. `boxes` records hit and hurt geometry. |
 | `art/<id>/layout.json` and `*.webp` | Lossless grid sheets for specials, remaining attacks, reactions, and separately drawn effects. `preserveLegacySlots` keeps selected legacy drawing numbers in a clip that also has PNG drawings. |
-| `art/templates/<archetype>/<move>/` | Active pose guides with ground contacts, joint locations, phase and exposure data in `template.json`. |
+| `art/templates/<archetype>/<move>/` | Pose references with ground contacts, joint locations, phase and exposure data in `template.json`. |
 
-The [template generator](../tools/gen-templates.js) renders 44 pose guides per archetype across `agile`, `standard`, `heavy` and `quirky`. Use the archetype from the fighter manifest. The guide sets support and motion at the game camera. The fighter's calibrated stride and body proportions determine the finished drawing.
+For roster guides, the [template generator](../tools/gen-templates.js) renders 44 pose guides per archetype across `agile`, `standard`, `heavy` and `quirky`. Use the archetype from the fighter manifest. The guide sets support and motion at the game camera. The fighter's calibrated stride and body proportions determine the finished drawing.
 
 ```sh
 node tools/gen-templates.js
 node tools/gen-templates.js --validate
 ```
 
-## Generate and register frames
+### Generate and register whole-body stills
 
-The [still-frame generator](../tools/gen-fighter.js) uses the locked turnaround and pose references, an available guard drawing to lock volume, and a template for each pose. Smears and follow-throughs can use the preceding drawing as another reference. Prove `guard_01` first and use it for the rest of the set. Use an explicit `--anchor` to supply a different approved guard. The generator has built-in references for the ten fighters after Titan. For Magmo use the magma-cracked brawler on the right of [the concept sheet](design/magmo-concept.png). El Rey del Gas uses a cyan key (`#00BFFF`) to protect the green costume. The other generation prompts use green (`#00FF00`).
+For fighters already set up with pose guides, the [still-frame generator](../tools/gen-fighter.js) uses the locked turnaround and pose references, an available guard drawing to lock volume, and a template for each pose. Smears and follow-throughs can use the preceding drawing as another reference. Prove `guard_01` first and use it for the rest of the set. Use an explicit `--anchor` to supply a different approved guard. The generator has built-in references for the ten fighters after Titan. For Magmo use the magma-cracked brawler on the right of [the concept sheet](design/magmo-concept.png). El Rey del Gas uses a cyan key (`#00BFFF`) to protect the green costume. The other generation prompts use green (`#00FF00`).
 
 ```sh
 node tools/gen-fighter.js --fighter pep --moves guard --poses guard_01 --mode manifest
@@ -154,7 +155,7 @@ node tools/register-frame.js --fighter pep --move jab --pose jab_01 --input raw.
 - Registration and repair writes are exclusive per fighter. If another writer owns the fighter, wait for it to finish and retry. If source art changes while a generation or repair is being prepared, the stale apply is rejected. Regenerate the manifest and review it against the current source before applying. Use `register-frame.js --dry-run` to check matte, scale and alignment without changing source files. A terminated write leaves a recoverable registration record. Source validation and packing stop until a writing command restores the prior files. Use `register-frame.js` with an approved raw drawing to trigger recovery before that registration is applied. If recovery reports a missing backup or invalid record, keep the source untouched and resolve the reported recovery failure first.
 - To extract existing legacy cels and initial registration metadata, use `node tools/export-webp-to-png.js <id> --moves guard,walk,walk-stop,jump,jab,kick`. The exporter uses the impact drawing as the initial art for each strike smear. Redraw the swinging limb between the preceding setup and the following solid impact, keeping the smear's separate cel number. Review the result before replacing approved files with `--force`.
 
-## Register and pack
+## Pack existing roster art
 
 Use Node from [`.nvmrc`](../.nvmrc) and `cwebp` and `dwebp` from libwebp to pack the art. Atlas encoding writes a temporary raw atlas image under the operating system's temp directory, so full builds need free space there. For grid sheets, `node tools/pack-fighter.js --measure art/kir/jab.webp 3 2` prints one rectangle per drawing and its base ink spans. Keep clear gutters. A body slot is `[visibleHeight, rootFromLeft, lift]` in game units. An effect slot uses `[displayWidth, sourceAnchorX, sourceAnchorY]` with the last two values in source pixels from the visible top left. Use `null` to skip a slot without renumbering and use a negative drawing number in the controller to mirror a cel locally. Use a stepped seam when disjoint silhouettes share a column. Redraw silhouettes that touch.
 
@@ -181,6 +182,8 @@ The default [`fighter-render.html`](../test/fighter-render.html) check compares 
 For a native atlas input, run `node tools/pack-fighter.js pep --atlas-manifest --atlas-png --block-align 4`. It also writes `artifacts/atlas/pep/pep.atlas.png` and `pep.atlas.json` with straight alpha, top-left UVs, cell and inset rectangles, pivots and compatible block sizes. Crop and anchor data remain in the PNG and JSON source for future ASTC or KTX2 output.
 
 ### Shared sheets for the ten fighters after Titan
+
+These source paths apply to fighters already in the roster. Follow the [hand-drawn package contract](#draw-the-performance) for candidates.
 
 Use [Pinto's controller](../src/pin.js), [layout](../art/pin/layout.json) and [art](../art/pin) as a reference. Core moves use `frames/`. The legacy `basics`, `low`, `air` and `contact` sheets supply remaining attacks and throw-victim poses. The `stride`, `transfer` and `balance` sheets supply dash or fallback footwork. `hurt` and `fall` supply guard reactions, hits, knockdown and recovery. Author the individual specials in `fire`, `drive` or dedicated sheets such as `intake`, `ambush` and `blackout`.
 
@@ -216,7 +219,7 @@ The [footwork sheet](http://127.0.0.1:8000/test/animation.html?fighter=tit&feet)
 
 ## Audition a draft on Bean Street
 
-With the [local server](#run-the-first-comparison) running, open [the Rex draft replay](http://127.0.0.1:8000/test/animation.html?fighter=rex&draft&play=ss&gap=280). `&draft` loads the chosen fighter's local atlas, rectangles and controller over the built game. Repack after changing a drawing or pivot and reload after changing timing.
+With the [local server](#preview-on-bean-street) running, open [the Rex draft replay](http://127.0.0.1:8000/test/animation.html?fighter=rex&draft&play=ss&gap=280). `&draft` loads the chosen fighter's local atlas, rectangles and controller over the built game. Repack after changing a drawing or pivot and reload after changing timing.
 
 | Playback | What to check |
 | --- | --- |
@@ -350,7 +353,7 @@ node scripts/browser-use/motion.js bri --stage
 
 This requires the `browser-use` CLI and its configured Chromium. The page plays the built `dist/fart-fighters.html` on Bean Street against Rex, mutes game audio and suppresses speech. It covers held guard, forward movement, reversal and brake, crouch/low punch/sweep, jump with each air attack and landing, plus a jab interrupting kick startup. It runs both facings and prints the exact tick for each covered maneuver, simulated ticks, painted ticks, maximum gap, missed whole exposures and unpainted scene boundaries. It fails if selected and painted drawings differ. A warning can reflect a slow display or a reproducible missed exposure, so repeat and inspect it. These counts observe game selection and JavaScript canvas paint calls. They cannot prove that the browser compositor or physical screen presented every frame. Warnings can appear on an overall PASS and require further review. The stage flag selects this gate alone. It is separate from `--all-gates` and does not judge drawing quality, other stages or wall situations.
 
-With the local server from [Run the first comparison](#run-the-first-comparison), open [Brioche's built-stage sequence](http://127.0.0.1:8000/test/stage-motion.html?fighter=bri). Watch at normal speed for planted boots through reversal and brake, a readable crouch and recovery, air attacks staying airborne through landing, and a clear kick interruption. Check tick and paint counts, large timestamp gaps, missed-exposure warnings and boundary warnings. Repeated misses under stable conditions point to cadence or rendering defects. Confirm visible anatomy, hands, equipment and silhouette across those transitions. The automated PASS verifies maneuver coverage against the built game and leaves those visual judgments to player review.
+With the [local server](#preview-on-bean-street) running, open [Brioche's built-stage sequence](http://127.0.0.1:8000/test/stage-motion.html?fighter=bri). Watch at normal speed for planted boots through reversal and brake, a readable crouch and recovery, air attacks staying airborne through landing, and a clear kick interruption. Check tick and paint counts, large timestamp gaps, missed-exposure warnings and boundary warnings. Repeated misses under stable conditions point to cadence or rendering defects. Confirm visible anatomy, hands, equipment and silhouette across those transitions. The automated PASS verifies maneuver coverage against the built game and leaves those visual judgments to player review.
 
 The focused tests exercise stage coverage for every fighter in both facings and Pinto's hat scale through jump and air attacks:
 
@@ -358,7 +361,9 @@ The focused tests exercise stage coverage for every fighter in both facings and 
 node --test --test-concurrency=1 test/stage-motion.test.js test/pinto-animation.test.js
 ```
 
-## Capture and review animation QC
+## Diagnose and repair roster animation QC
+
+Use these commands for the shipped roster or focused diagnostics. The [fighter factory review](#review-motion-and-accept) assembles the new-fighter release packet.
 
 ### Resume and triage
 
@@ -524,9 +529,9 @@ In manifest mode, place returned frames under `--repaired-dir` at `<move>/<poseI
 
 After any edit, rerun the relevant motion gates and obtain a fresh independent verdict on the updated clips. Compare the unchanged lead-in and recovery at normal speed.
 
-## Acceptance pass
+## Roster acceptance pass
 
-Automation and player review are separate acceptance requirements. Before acceptance, play the full captured sequences at normal speed with sound muted, including all 13 moves, transitions, both facings, loop seams, guard and legacy crossings, follow-ups and interruptions. Inspect any flagged tick against its sidecar and source drawing. Do not accept from static samples or an old review packet.
+Run these checks when changing shared motion or releasing roster updates. Automation and player review are separate acceptance requirements. Before acceptance, play the full captured sequences at normal speed with sound muted, including all 13 moves, transitions, both facings, loop seams, guard and legacy crossings, follow-ups and interruptions. Inspect any flagged tick against its sidecar and source drawing. Do not accept from static samples or an old review packet.
 
 ```sh
 node tools/gen-templates.js --validate

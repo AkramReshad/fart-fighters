@@ -3,7 +3,6 @@ const path = require('node:path');
 const { ARCHETYPES } = require('../validate-source.js');
 
 const FIGHTER_ID = /^[a-z][a-z0-9]*$/;
-const PROFILE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const CONCEPTS = {
   'concept-1': { position: 'left', label: 'A', approach: 'Use compact, grounded proportions and decisive blocks of color.' },
@@ -67,12 +66,8 @@ function validateBrief(input) {
   const name = requiredText(rawName === undefined ? id[0].toUpperCase() + id.slice(1) : rawName, 'brief.name', 32);
   if (!Array.isArray(quote) || quote.length !== 2) throw Error('brief.quote must contain an intro and a victory line');
 
-  const { landmarks = prompt, chroma = '#FF00FF', chromaName = 'chroma key', anatomy = 'biped', renderProfile, variants = {} } =
-    shape(art, ['landmarks', 'chroma', 'chromaName', 'anatomy', 'renderProfile', 'variants'], 'brief.art');
-  if (anatomy !== 'biped') throw Error('brief.art.anatomy must be biped');
-  if (renderProfile !== undefined && (typeof renderProfile !== 'string' || !PROFILE_ID.test(renderProfile))) {
-    throw Error('brief.art.renderProfile must start with a lowercase letter and contain up to 32 lowercase letters, digits or hyphens');
-  }
+  const { landmarks = prompt, chroma = '#FF00FF', chromaName = 'chroma key', variants = {} } =
+    shape(art, ['landmarks', 'chroma', 'chromaName', 'variants'], 'brief.art');
   shape(variants, Object.keys(CONCEPTS), 'brief.art.variants');
   const conceptVariants = Object.fromEntries(Object.keys(CONCEPTS).filter(id => Object.hasOwn(variants, id)).map(id => {
     const field = `brief.art.variants.${id}`;
@@ -83,17 +78,10 @@ function validateBrief(input) {
     }];
   }));
   const { archetype = 'standard' } = shape(gameplay,
-    ['archetype', 'scale', 'density', 'strideLength', 'walk', 'jv', 'pow', 'def', 'specials', 'emission'], 'brief.gameplay');
+    ['archetype', 'scale', 'density', 'strideLength', 'walk', 'jv', 'pow', 'def', 'specials'], 'brief.gameplay');
   if (!ARCHETYPES.has(archetype)) throw Error(`brief.gameplay.archetype must be ${[...ARCHETYPES].join(', ')}`);
-  const {
-    scale, density = 1, strideLength, walk, jv, pow, def, specials = {}, emission = {}
-  } = { ...MOVEMENT[archetype], ...gameplay };
+  const { scale, density = 1, strideLength, walk, jv, pow, def, specials = {} } = { ...MOVEMENT[archetype], ...gameplay };
   shape(specials, Object.keys(SPECIALS), 'brief.gameplay.specials');
-  const { medium = 'burst', colors = ['#4A325C', '#AD80C9', '#F1DAFF'] } =
-    shape(emission, ['medium', 'colors'], 'brief.gameplay.emission');
-  if (!Array.isArray(colors) || colors.length !== 3) {
-    throw Error('brief.gameplay.emission.colors must contain shadow, midtone and highlight colors');
-  }
   const specialMoves = Object.fromEntries(Object.entries(SPECIALS).map(([slot, defaults]) => {
     const field = `brief.gameplay.specials.${slot}`;
     const authored = Object.hasOwn(specials, slot)
@@ -118,8 +106,6 @@ function validateBrief(input) {
       landmarks: requiredText(landmarks, 'brief.art.landmarks', 2000),
       chroma: color(chroma, 'brief.art.chroma'),
       chromaName: requiredText(chromaName, 'brief.art.chromaName', 32),
-      anatomy,
-      ...(renderProfile === undefined ? {} : { renderProfile }),
       variants: conceptVariants
     },
     gameplay: {
@@ -131,11 +117,7 @@ function validateBrief(input) {
       jv: numberIn(jv, 'brief.gameplay.jv', 16, 28),
       pow: numberIn(pow, 'brief.gameplay.pow', 0.7, 1.4),
       def: numberIn(def, 'brief.gameplay.def', 0.7, 1.4),
-      specials: specialMoves,
-      emission: {
-        medium: requiredText(medium, 'brief.gameplay.emission.medium', 32),
-        colors: colors.map((value, index) => color(value, `brief.gameplay.emission.colors[${index}]`))
-      }
+      specials: specialMoves
     }
   };
 }
@@ -169,7 +151,7 @@ function conceptPlan(input) {
           `Keep these design landmarks clear: ${brief.art.landmarks}`,
           variant ? `This version is ${variant.name}. ${variant.landmarks}` : approach,
           ART_STYLE,
-          'Show one full-body screen-right three-quarter fighting guard on plain warm gray, standing on two visible feet. Frame the entire silhouette with clear margins. Make the hands, feet, face, costume landmarks and tail or equipment attachment readable. Keep the fighter isolated, with no type, effects, scenery or second figure.'
+          'Show one full-body screen-right three-quarter fighting guard on plain warm gray with visible floor contact. Frame the entire silhouette with clear margins. Keep the face, limbs, costume landmarks and any attachments readable. Keep the fighter isolated, with no type, effects, scenery or second figure.'
         ].join('\n')
       };
     })
@@ -193,7 +175,6 @@ function productionPlan(input, { imagePath, sha256, variantId, board = false }) 
   return {
     schemaVersion: 1,
     fighter: brief.id,
-    anatomy: brief.art.anatomy,
     approvedConcept: { imagePath, sha256, variantId, board },
     modelSheet: {
       name: brief.name,
@@ -213,7 +194,7 @@ function productionPlan(input, { imagePath, sha256, variantId, board = false }) 
         prompt: [
           `Create a production turnaround for ${brief.name}. ${approval}`,
           ART_STYLE,
-          'Show front, screen-right three-quarter, profile and rear views with consistent height, head volume, equipment, limb proportions and baseline. Leave empty separations between the four isolated full-body silhouettes. Clearly show the back-of-hips outlet and any tail attachment. Preserve the approved costume details.',
+          'Show front, screen-right three-quarter, profile and rear views with consistent height, head volume, equipment, limb proportions and baseline. Leave empty separations between the four isolated full-body silhouettes. Clearly show the rear emission origin and any attachments. Preserve the approved costume details.',
           'Use plain light-gray background and omit text, annotations, effects, cast shadows and perspective distortion.'
         ].join('\n')
       },
@@ -226,6 +207,29 @@ function productionPlan(input, { imagePath, sha256, variantId, board = false }) 
           `Create a production pose reference for ${brief.name}. ${approval}`,
           ART_STYLE,
           'Draw six separate full-body screen-right examples on light-gray in a 3 by 2 grid without visible dividers: guard, wide walk plant, crouch guard, jump apex, jab contact, and kick contact. Keep head volume, limb dimensions, outfit and colors consistent. Use clear weight transfer, readable hand anatomy and the same side-on camera. Omit text, arrows, cast shadows, effects and extra figures.'
+        ].join('\n')
+      },
+      {
+        jobId: 'expressions',
+        relativeOutputPath: 'expressions.png',
+        aspectRatio: '3:2',
+        referenceImages: [imagePath],
+        prompt: [
+          `Create an expression sheet for ${brief.name}. ${approval}`,
+          ART_STYLE,
+          'Show focused guard, exertion, whiff, impact, defeat and victory. Draw the expressions at the same scale in screen-right three-quarter view and keep the skull, hair and identity landmarks consistent. Leave space around each drawing on plain light gray.'
+        ].join('\n')
+      },
+      {
+        jobId: 'specials',
+        relativeOutputPath: 'specials.png',
+        aspectRatio: '3:2',
+        referenceImages: [imagePath],
+        prompt: [
+          `Create a special-move drawing reference for ${brief.name}. ${approval}`,
+          ART_STYLE,
+          ...Object.values(brief.gameplay.specials).map(({ name, description }) => `${name} — ${description}`),
+          'Show one full-body screen-right release pose for each action, in order, on plain light gray. Keep silhouettes separate and the emission origin, facing, limb contacts and supporting foot clear. Preserve the drawing under any effects.'
         ].join('\n')
       }
     ]

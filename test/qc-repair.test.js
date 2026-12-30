@@ -84,6 +84,24 @@ function approvedRepairFixture(t) {
   return { dir, video, sidecar, telemetry, verdict, out, reportPath, report, approve, run };
 }
 
+function poseTrack(frameCount) {
+  return {
+    schemaVersion: 1, side: 'left', frameCount, detectedFrames: frameCount,
+    detectionRate: 1, medianBboxHeight: 240,
+    metrics: {
+      ankle_min_step_p25: 0.001, ankle_min_step_p50: 0.003,
+      hip_y_max_d1: 0.005, hip_y_max_d2: 0.002,
+      stride_ptp_norm: 0.1, stride_iqr90_norm: 0.08, stride_zero_crossings: 1,
+      head_scale_cv: 0.01, head_scale_ratio: 1.02
+    },
+    ticks: Array.from({ length: frameCount }, (_, tick) => ({
+      tick, detected: true, interpolated: false, confidence: 0.8, bbox: [200, 370, 320, 610],
+      hip_y: 490 + tick, head_scale: 0.18, left_ankle_x: 205, left_ankle_y: 605,
+      right_ankle_x: 300 + tick * 10, right_ankle_y: 604
+    }))
+  };
+}
+
 function renderedReviewFixture(t, {
   missing, stale, failed, staleProof, scoped = false, missingSlow, changedStrip, specialFlags = []
 } = {}) {
@@ -99,10 +117,7 @@ function renderedReviewFixture(t, {
   const visualPass = { chroma_green_clean_pass: true, palette_flicker_pass: true, capture_coverage_pass: true };
   const captures = scoped ? ['jump'] : DEFAULT_MOVES.filter(move => move !== missing);
   const capture = { schemaVersion: 1, fighter, ref, requireFullCoverage: !scoped, moves: {} };
-  const telemetry = {
-    assertions: { ...POSE_PASS, ...visualPass, ...(scoped ? {} : { model_continuity_pass: true }) },
-    flaggedTicks: [], moves: {}
-  };
+  const reports = {};
   for (const move of captures) {
     const { video, sidecar, report } = captureFixture(qcDir, move);
     const slow = path.join(qcDir, `${fighter}_${move}_025x.mp4`);
@@ -118,9 +133,10 @@ function renderedReviewFixture(t, {
     };
     const guard = move === 'guard';
     capture.moves[move] = { ...readJson(sidecar), ...scenario, reviewMedia, ...(guard && { modelContinuity }) };
+    const [entry] = capture.moves[move].ticks;
+    capture.moves[move].ticks = Array.from({ length: 3 }, (_, tick) => ({ ...entry, tick }));
     const hasSoles = !scoped && SOLE_MASK_MOVES.has(move);
     if (hasSoles) {
-      const [entry] = capture.moves[move].ticks;
       const airborne = ['jump', 'jp', 'jk'].includes(move);
       const mask = Buffer.alloc(800, 0x80).toString('base64');
       const grounded = { ...entry, grounded: true, soleMask: mask, ...(airborne && { bodyScaleX: 1, bodyPivotX: 320 }) };
@@ -130,22 +146,19 @@ function renderedReviewFixture(t, {
       ));
     }
     if (move === 'specials' && specialFlags.length) {
-      const [entry] = capture.moves[move].ticks;
       capture.moves[move].ticks = Array.from({ length: 6 }, (_, tick) => ({ ...entry, tick }));
     }
     writeJson(sidecar, capture.moves[move]);
-    telemetry.moves[move] = {
-      ...report(), ...scenario, reviewMedia, frameCount: capture.moves[move].ticks.length,
-      ...(hasSoles && {
-        soleMaskFormat: SOLE_MASK_FORMAT,
-        metrics: { sole_mask_grounded_samples: capture.moves[move].ticks.filter(tick => tick.grounded).length }
-      }),
+    const track = poseTrack(capture.moves[move].ticks.length);
+    if (hasSoles) track.metrics.sole_mask_grounded_samples = capture.moves[move].ticks.filter(tick => tick.grounded).length;
+    reports[move] = {
+      ...report(), ...scenario, ...track, reviewMedia,
+      ...(hasSoles && { soleMaskFormat: SOLE_MASK_FORMAT }),
       assertions: { ...POSE_PASS, ...visualPass, ...(guard && { model_continuity_pass: true }) },
       ...(guard && { modelContinuity: { ...modelContinuity, checks: staleProof ? 1 : modelContinuity.checks, failures: [] } })
     };
     if (move === 'specials' && specialFlags.length) {
-      const report = telemetry.moves.specials;
-      report.frameCount = capture.moves[move].ticks.length;
+      const report = reports.specials;
       report.flaggedTicks = specialFlags;
       report.assertions = { ...report.assertions, all_pass: false, hip_y_smooth_pass: false };
       if (specialFlags.some(flag => flag.check === 'capture_coverage_pass')) {
@@ -154,6 +167,11 @@ function renderedReviewFixture(t, {
     }
   }
   writeJson(path.join(qcDir, 'capture_meta.json'), capture);
+  const telemetry = {
+    ...(reports.walk_fwd ?? Object.values(reports)[0]),
+    assertions: { ...POSE_PASS, ...visualPass, ...(scoped ? {} : { model_continuity_pass: true }) },
+    flaggedTicks: [], moves: reports, captureNotes: 'Fixture recorded on the training stage.'
+  };
   const telemetryPath = path.join(qcDir, 'pose_telemetry.json');
   writeJson(telemetryPath, telemetry);
   const options = { rootDir: ROOT, fighter, ref, qcDir };
@@ -173,6 +191,40 @@ test('an imported full review binds all thirteen current built captures and thei
   assert.match(releaseReviewBlocker(ROOT, legacyVerdict, telemetry), /all release captures and telemetry/);
   telemetry.moves.jump.reviewMedia.stripSha256 = '0'.repeat(64);
   assert.match(releaseReviewBlocker(ROOT, result.verdict, telemetry), /all release captures and telemetry/);
+});
+
+test('full QC rejects substituted or competing pose evidence even with a matching independent approval', async (t) => {
+  const { options, telemetry, telemetryPath, verdictFile } = renderedReviewFixture(t);
+  const raw = readJson(verdictFile);
+  const { verdict: approved } = evaluateCritic({ ...options, verdictFile });
+  assert.equal(approved.verdict, 'PASS');
+
+  const cases = [
+    ['missing measured series', report => { delete report.moves.guard.ticks; }, /for guard.*pose measurements/],
+    ['competing landmark series', report => { report.moves.jab.ticks[0].hip_y_authored = 510; }, /for jab.*pose measurements/],
+    ['competing metrics', report => { report.moves.jab.metrics.head_scale_authored_ratio = 1; }, /for jab.*pose measurements/],
+    ['competing capture measurements', report => {
+      report.authoredMeasurements = { ...report.captureEvidence, hipSamples: report.frameCount };
+    }, /summary.*pose measurements/],
+    ['competing move measurements', report => {
+      report.moves.jab.authoredMeasurementsSha256 = report.moves.jab.captureEvidence.videoSha256;
+    }, /for jab.*pose measurements/],
+    ['separate summary measurements', report => { report.ticks[0].hip_y += 10; }, /summary.*pose measurements/]
+  ];
+  for (const [name, change, blocker] of cases) {
+    await t.test(name, () => {
+      const report = JSON.parse(JSON.stringify(telemetry));
+      change(report);
+      writeJson(telemetryPath, report);
+      const { reviewEvidence } = readJson(evaluateCritic(options).manifestPath);
+      writeJson(verdictFile, { ...raw, reviewEvidence });
+      const result = evaluateCritic({ ...options, verdictFile });
+      assert.equal(result.status, 'AWAITING_REVIEW');
+      assert.match(result.reviewBlocker, blocker);
+      assert.deepEqual(readJson(result.outPath), approved);
+      assert.match(releaseReviewBlocker(ROOT, { ...approved, reviewEvidence }, report), blocker);
+    });
+  }
 });
 
 test('full QC rejects missing or inconsistent grounded sole proof despite a passing coverage assertion', (t) => {

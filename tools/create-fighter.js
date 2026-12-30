@@ -11,11 +11,10 @@ const USAGE = `Usage: node tools/create-fighter.js <brief.json> [options]
   --through <${STAGES.join('|')}>       Stop after the specified stage
   --approve concept --digest <sha256> --select <A|B|C>
                                               Approve one option from the current concept board
-  --draft --select <A|B|C>                      Run a trial before creative approval
   --concept-board <png>                       Use a local board (default: concepts.png beside brief)
-  --retry                                     Retry the current failed stage
-  --verdict <file>                            Import an independent review of the current evidence
-  --allow-remote                              Permit the configured external critic
+  --retry                                     Prepare a fresh attempt for the current blocked or failed stage
+  --drawing-verdict <file>                    Import the independent review of the current drawings
+  --motion-verdict <file>                     Import the independent review of the current playable motion
   --json                                      Emit machine-readable factory status`;
 
 function parseCli(args) {
@@ -26,14 +25,15 @@ function parseCli(args) {
       help: { type: 'boolean' }, status: { type: 'boolean' }, progress: { type: 'boolean' }, through: { type: 'string' },
       init: { type: 'boolean' }, prompt: { type: 'string' }, name: { type: 'string' }, id: { type: 'string' },
       approve: { type: 'string' }, digest: { type: 'string' }, select: { type: 'string' },
-      draft: { type: 'boolean' }, 'concept-board': { type: 'string' }, retry: { type: 'boolean' },
-      verdict: { type: 'string' }, 'allow-remote': { type: 'boolean' }, json: { type: 'boolean' }
+      'concept-board': { type: 'string' }, retry: { type: 'boolean' },
+      'drawing-verdict': { type: 'string' }, 'motion-verdict': { type: 'string' }, json: { type: 'boolean' }
     }
   });
   if (values.help) return { help: true };
   if (positionals.length !== 1) throw Error(USAGE);
-  if (values.init && (values.prompt === undefined || values.status || values.progress || values.approve || values.draft || values.retry || values.verdict)) {
-    throw Error('--init requires --prompt and cannot be combined with status, progress, approval, draft, retry, or verdict import.');
+  if (values.init && (values.prompt === undefined || values.status || values.progress || values.approve || values.retry ||
+      values['drawing-verdict'] || values['motion-verdict'])) {
+    throw Error('--init requires --prompt and cannot be combined with inspection, approval, retry, or verdict import.');
   }
   if (!values.init && [values.prompt, values.name, values.id].some(value => value !== undefined)) {
     throw Error('--prompt, --name, and --id require --init.');
@@ -41,10 +41,12 @@ function parseCli(args) {
   return {
     briefPath: resolve(positionals[0]), status: values.status, progress: values.progress, through: values.through ?? (values.init ? 'spec' : undefined),
     init: values.init, prompt: values.prompt, name: values.name, id: values.id,
-    approve: values.approve, digest: values.digest, select: values.select, draft: values.draft,
+    approve: values.approve, digest: values.digest, select: values.select,
     conceptBoard: values['concept-board'] === undefined ? undefined : resolve(values['concept-board']),
-    retry: values.retry, verdictPath: values.verdict === undefined ? undefined : resolve(values.verdict),
-    allowRemote: values['allow-remote'] === true, json: values.json
+    retry: values.retry,
+    drawingVerdictPath: values['drawing-verdict'] === undefined ? undefined : resolve(values['drawing-verdict']),
+    motionVerdictPath: values['motion-verdict'] === undefined ? undefined : resolve(values['motion-verdict']),
+    json: values.json
   };
 }
 
@@ -59,8 +61,7 @@ async function main(argv) {
   const result = await runFactory({ ...options, repoRoot });
   if (options.json) console.log(JSON.stringify(result, null, 2));
   else {
-    const mode = result.draft ? ` draft ${result.variant}` : '';
-    console.log(`${result.fighter}${mode}: ${result.status}`);
+    console.log(`${result.fighter}: ${result.status}`);
     if (result.verification === 'recorded') console.log('Recorded progress. Use --status to verify current inputs and evidence.');
     for (const [stage, entry] of Object.entries(result.stages)) {
       console.log(`  ${stage.padEnd(11)} ${entry.status}${entry.path ? `  ${entry.path}` : ''}`);

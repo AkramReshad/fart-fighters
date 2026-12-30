@@ -2,16 +2,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SLOTS = ['sn', 'ss', 'sd', 'sb', 'sx'];
+const { SLOTS } = require('./integration-combat.js');
 const DISTANCES = [95, 125, 185, 240, 360, 520, 860];
-const MOVE_TICK_LIMIT = 420;
+const MOVE_TICK_LIMIT = 630;
 
-function loadGame(gameRoot, renderedFighter) {
-  const context = vm.createContext({});
-  const source = ['sim.js', 'cpu.js'];
-  if (renderedFighter) source.push('cels.js', renderedFighter + '-frames.js', renderedFighter + '.js');
+function loadGame(gameRoot, fighter) {
+  if (typeof fighter !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(fighter)) throw Error('Invalid candidate fighter ID.');
+  const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
+  const source = ['sim.js', 'cpu.js', 'cels.js', 'emissions.js', 'stance.js',
+    fighter + '-frames.js', fighter + '-meta.js', fighter + '.js'];
   for (const file of source) {
     const filename = path.join(gameRoot, 'src', file);
+    if (file === fighter + '-meta.js' && !fs.existsSync(filename)) continue;
     vm.runInContext(fs.readFileSync(filename, 'utf8'), context, { filename, timeout: 5000 });
   }
   return context.FF;
@@ -41,47 +43,58 @@ function startBout(sim, candidate, opponent, direction, distance, meter) {
   return { state, player, rival, side };
 }
 
+function stepBout(sim, bout, input, defense) {
+  if (bout.side === 0) sim.step(bout.state, input, defense);
+  else sim.step(bout.state, defense, input);
+}
+
+function createDrawingProbe(artist, bout) {
+  const actor = {};
+  const seen = new Set();
+  let missing = null;
+  return {
+    sample(selected = true) {
+      artist.advance(actor, bout.player, bout.state);
+      if (!selected) return;
+      const drawing = artist.drawing(actor.pose);
+      if (drawing?.rect?.length >= 6 && drawing.rect.slice(0, 6).every(Number.isFinite) &&
+          drawing.rect[2] > 0 && drawing.rect[3] > 0 &&
+          [actor.pose.dx, actor.pose.lift, actor.butt.x, actor.butt.y].every(Number.isFinite)) {
+        seen.add(drawing.clip + ':' + drawing.number);
+      } else {
+        missing ??= { tick: bout.player.t, state: bout.player.st, pose: actor.pose ?? null };
+      }
+    },
+    result: () => ({ drawings: seen.size, missingDrawing: missing }),
+  };
+}
+
 function probeMove(sim, candidate, opponent, { slot, direction, distance, guard, contest = false, meter = 100, artist }) {
-  const { state, player, rival, side } = startBout(sim, candidate, opponent, direction, distance, meter);
+  const bout = startBout(sim, candidate, opponent, direction, distance, meter);
+  const { state, player, rival, side } = bout;
   const input = specialInput(sim, slot, direction);
   const away = direction > 0 ? sim.B.R : sim.B.L;
   const defense = guard === 'crouch' ? away | sim.B.D : guard === 'stand' ? away : 0;
-  const expected = sim.CH[candidate].mv[slot];
-  const actor = {};
-  const drawings = new Set();
-  artist?.advance(actor, player, state);
+  const move = sim.CH[candidate].mv[slot];
+  const expected = meter < sim.M[move].cost ? 'dud' : move;
+  const drawing = artist && createDrawingProbe(artist, bout);
+  drawing?.sample(false);
   const result = { direction, distance, started: null, paid: null, recovered: null,
-    retry: false, firstHit: null, blocked: false, damage: 0, release: [],
-    waterContacts: 0, missingDrawing: null, drawings: 0, interrupted: null };
+    retry: false, firstHit: null, blocked: false, damage: 0, interrupted: null };
   for (let tick = 0; tick <= MOVE_TICK_LIMIT; tick++) {
-    const candidateInput = tick === 0 ? input : 0;
     const previous = { tick: player.t, move: player.mv };
-    const rivalInput = tick === 0 && contest ? sim.B.P : defense;
-    if (side === 0) sim.step(state, candidateInput, rivalInput);
-    else sim.step(state, rivalInput, candidateInput);
+    stepBout(sim, bout, tick === 0 ? input : 0, tick === 0 && contest ? sim.B.P : defense);
     if (tick === 0) {
       result.started = player.mv;
       result.paid = meter - player.mt;
       if (player.mv !== expected) break;
     }
-    if (artist) {
-      artist.advance(actor, player, state);
-      if (player.mv === expected) {
-        const drawing = artist.drawing(actor.pose);
-        if (drawing?.rect) drawings.add(drawing.clip + ':' + drawing.number);
-        else result.missingDrawing ??= { tick: player.t, pose: actor.pose ?? null };
-      }
-    }
+    drawing?.sample(player.mv === expected);
     for (const event of state.ev) {
-      if (event.k === 'draftJet' && event.i === side) {
-        const rendered = event.ground ? null : artist?.releaseOrigin?.(event);
-        result.release.push({ event, root: previous, rendered, renderedDirection: actor.buttDir });
-      }
-      if (event.k === 'draftWaterHit' && event.i === side) result.waterContacts++;
       if (event.k === 'hit' && event.blk) result.blocked = true;
       if (event.k === 'hit' && event.v === 1 - side && result.firstHit === null) result.firstHit = tick;
       if (event.k === 'hit' && event.v === side && previous.move === expected && player.mv !== expected) {
-        result.interrupted ??= { tick, moveTick: previous.tick, released: result.release.length > 0 };
+        result.interrupted ??= { tick, moveTick: previous.tick };
       }
     }
     state.ev.length = 0;
@@ -91,14 +104,74 @@ function probeMove(sim, candidate, opponent, { slot, direction, distance, guard,
     if (state.phase !== 'fight') break;
     if (result.recovered !== null && !state.pr.some(projectile => projectile.o === side)) break;
   }
-  result.drawings = drawings.size;
   result.damage = Math.max(0, 100 - rival.hp);
   if (result.recovered !== null && state.phase === 'fight') {
-    if (side === 0) sim.step(state, sim.B.P, defense);
-    else sim.step(state, defense, sim.B.P);
+    stepBout(sim, bout, sim.B.P, defense);
     result.retry = player.mv === 'jab';
   }
-  return result;
+  return { ...result, ...drawing?.result() };
+}
+
+function probeMovement(sim, artist, candidate, opponent, direction, steps) {
+  const bout = startBout(sim, candidate, opponent, direction, 780, 0);
+  const { player } = bout;
+  const startX = player.x;
+  const drawing = createDrawingProbe(artist, bout);
+  const states = new Set();
+  const attacks = new Set();
+  const travelByStep = [];
+  let airborne = false;
+  drawing.sample();
+  for (const [frames, input] of steps) {
+    const stepX = player.x;
+    for (let tick = 0; tick < frames; tick++) {
+      stepBout(sim, bout, input, 0);
+      states.add(player.st);
+      if (player.mv) attacks.add(player.mv);
+      airborne ||= sim.airborne(player);
+      drawing.sample();
+      bout.state.ev.length = 0;
+    }
+    travelByStep.push(direction * (player.x - stepX));
+  }
+  return { ...drawing.result(), states: [...states], attacks: [...attacks], airborne,
+    grounded: !sim.airborne(player), finalState: player.st, travel: direction * (player.x - startX), travelByStep };
+}
+
+function auditMovement(sim, artist, candidate, opponent, direction, report) {
+  const { B } = sim;
+  const toward = direction > 0 ? B.R : B.L;
+  const away = direction > 0 ? B.L : B.R;
+  const actions = {
+    guard: { steps: [[55, 0]], state: 'idle', drawn: 2, neutral: true },
+    advance: { steps: [[32, toward], [12, 0]], state: 'walk', drawn: 3, travel: 1, neutral: true },
+    retreat: { steps: [[32, away], [12, 0]], state: 'walk', drawn: 3, travel: -1, neutral: true },
+    turnBack: { steps: [[15, toward], [18, away], [12, 0]], state: 'walk', drawn: 3, reverse: true, neutral: true },
+    jump: { steps: [[1, B.U], [95, 0]], state: 'jump', drawn: 3, airborne: true, neutral: true },
+    crouch: { steps: [[12, B.D], [15, 0]], state: 'crouch', drawn: 2, neutral: true },
+    dash: { steps: [[1, toward], [2, 0], [1, toward], [20, 0]], state: 'dash', drawn: 2, travel: 1, neutral: true },
+    backdash: { steps: [[1, away], [2, 0], [1, away], [20, 0]], state: 'backdash', drawn: 2, travel: -1, neutral: true },
+    jab: { steps: [[1, B.P], [40, 0]], attack: 'jab', drawn: 3, neutral: true },
+    kick: { steps: [[1, B.K], [60, 0]], attack: 'kick', drawn: 3, neutral: true },
+    sweep: { steps: [[1, B.D], [1, B.D | B.K], [60, 0]], attack: 'sweep', drawn: 3, neutral: true },
+    airKick: { steps: [[1, B.U], [4, 0], [1, B.K], [95, 0]], attack: 'jk', drawn: 3, airborne: true, neutral: true },
+  };
+  const metrics = {};
+  for (const [name, action] of Object.entries(actions)) {
+    const result = probeMovement(sim, artist, candidate, opponent, direction, action.steps);
+    metrics[name] = result;
+    if ((action.state && !result.states.includes(action.state)) ||
+        (action.attack && !result.attacks.includes(action.attack)) ||
+        (action.airborne && !result.airborne) || (action.travel && action.travel * result.travel <= 0) ||
+        (action.reverse && (result.travelByStep[0] <= 0 || result.travelByStep[1] >= 0)) ||
+        (action.neutral && (!result.grounded || result.finalState !== 'idle'))) {
+      report('invalid-movement', `${name} did not play and recover through normal controls.`, { action: name, result });
+    }
+    if (result.missingDrawing || result.drawings < action.drawn) {
+      report('invalid-runtime-animation', `${name} did not select its packed drawings through normal controls.`, { action: name, result });
+    }
+  }
+  return metrics;
 }
 
 function seededRandom(seed) {
@@ -144,163 +217,112 @@ function matchupOpponents(roster, candidate, reference) {
   return [...new Set([reference, fastest.index, heaviest.index])];
 }
 
-function compactProbe({ release, ...probe }) {
-  return { ...probe, release: release.map(({ event, root, rendered, renderedDirection }) => ({
-    tick: root.tick, move: event.move, ground: !!event.ground,
-    x: event.originX ?? rendered?.x ?? event.x, y: event.originY ?? rendered?.y ?? event.y,
-    direction: renderedDirection
-  })) };
-}
-
-function checkRelease({ show, definition, move, direction, sim, candidate, orientation, artist, heading, expectedTick, report }) {
-  const [primary, ...rest] = show.release.filter(({ event }) => !event.ground);
-  if (!primary) {
-    report('missing-jet-release', `${move} never emitted a rear-jet event facing ${orientation}.`);
-    return;
-  }
-  const { event, root, rendered, renderedDirection } = primary;
-  if (rest.length || root.tick !== expectedTick || event.t !== expectedTick + 1 || event.move !== move ||
-      event.mv !== move || event.dir !== direction || ![event.x, event.y].every(Number.isFinite)) {
-    report('invalid-jet-release', `${move} emitted a rear jet with an invalid tick, identifier, facing or root.`,
-      { expectedTick, observedTick: root.tick, eventTick: event.t, releases: rest.length + 1 });
-    return;
-  }
-  if (definition.landingBurst) {
-    const landings = show.release.filter(({ event }) => event.ground);
-    const landing = landings[0]?.event;
-    const expected = definition.landingBurst.k;
-    if (landings.length !== 1 || landing.kind !== expected || !Number.isFinite(landing.x) || landing.y >= sim.GY ||
-        landing.y < sim.GY - sim.PK[expected].h) {
-      report('missing-landing-release', `${move} did not emit one footprint-level landing burst after takeoff.`);
-    }
-  }
-  if (!artist) return;
-  if (![rendered?.x, rendered?.y, renderedDirection?.x, renderedDirection?.y].every(Number.isFinite)) {
-    report('missing-rendered-outlet', `${move} has no finite release socket on its packed drawing.`);
-    return;
-  }
-  if (Number.isFinite(heading)) {
-    const angle = heading * Math.PI / 180;
-    const projection = Math.cos(angle) * direction * renderedDirection.x + Math.sin(angle) * renderedDirection.y;
-    if (projection < .83) {
-      report('misdirected-jet', `${move} fires away from its authored direction on the release drawing.`,
-        { heading, renderedDirection });
-    }
-  }
-  const spawn = definition.spawn?.find(projectile => projectile.t === expectedTick);
-  const scale = sim.CH[candidate].sc;
-  const gameplay = spawn ? { x: event.x + spawn.x * direction * scale, y: event.y - spawn.y * scale } : null;
-  const origin = { x: event.originX, y: event.originY };
-  const originError = Math.hypot(origin.x - rendered.x, origin.y - rendered.y);
-  const error = gameplay ? Math.max(originError, Math.hypot(gameplay.x - rendered.x, gameplay.y - rendered.y)) : originError;
-  if (!Number.isFinite(error) || error > 2) {
-    report('displaced-jet-origin', `${move} emits away from the outlet on its packed facing-${orientation} drawing.`,
-      { event: origin, projectile: gameplay, rendered, error });
-  }
-}
-
-function auditCombat({
-  gameRoot, fighter, reference, slots, requireJet = false, requireContact = requireJet,
-  requireWaterContact = false, verifyRender = false, specials, releaseTicks
-}) {
+function auditCombat({ gameRoot, fighter, reference }) {
   const diagnostics = [];
-  const metrics = { moves: {}, rounds: [], referenceRounds: [] };
+  const metrics = { movement: {}, moves: {}, rounds: [], referenceRounds: [] };
   const report = (code, issue, details) => diagnostics.push({ stage: 'balance', code, issue, ...details });
-  const { sim, cpu, cels } = loadGame(gameRoot, verifyRender ? fighter : null);
-  const artist = cels?.get(fighter);
+  let game;
+  try {
+    game = loadGame(gameRoot, fighter);
+  } catch (error) {
+    report('invalid-runtime-animation', error.message);
+    return { diagnostics, metrics };
+  }
+  const { sim, cpu, cels } = game;
+  const artist = cels.get(fighter);
   const candidate = sim.CH.findIndex(entry => entry.id === fighter);
   const opponent = sim.CH.findIndex(entry => entry.id === reference);
   if (candidate < 0) report('fighter-not-registered', `${fighter} could not enter a match through the built roster.`);
   if (opponent < 0 || opponent === candidate) report('reference-not-registered', `${reference} is not a distinct opponent in the built roster.`);
-  if (verifyRender && (!artist?.advance || !artist.drawing || (requireJet && !artist.releaseOrigin))) {
-    report('render-adapter-not-registered', `${fighter} is missing its required animation or emission hooks in the built cel renderer.`);
+  if (!artist?.handlesMeta || !artist.advance || !artist.drawing || !artist.meta) {
+    report('render-adapter-not-registered', `${fighter} is missing its packed full-body stance renderer or cue metadata.`);
   }
   if (diagnostics.length) return { diagnostics, metrics };
 
   const rosterMoves = sim.CH[candidate].mv;
-  for (const slot of slots ?? SLOTS) {
+  for (const direction of [1, -1]) {
+    const facing = direction > 0 ? 'right' : 'left';
+    metrics.movement[facing] = auditMovement(sim, artist, candidate, opponent, direction,
+      (code, issue, details) => report(code, issue, { facing, ...details }));
+  }
+
+  for (const slot of SLOTS) {
     const move = rosterMoves[slot];
     const definition = sim.M[move];
     const details = { slot, move };
     if (!definition) {
-      if (slots || requireJet || slot !== 'sb' || move) report('missing-move', `${slot} does not resolve to a move in the built simulator.`, details);
+      report('missing-move', `${slot} does not resolve to a move in the built simulator.`, details);
       continue;
     }
-    if (!Number.isFinite(definition.dur) || definition.dur <= 0 ||
-        !Number.isFinite(definition.cost) || definition.cost < 0 || definition.cost > 100) {
+    if (!Number.isInteger(definition.dur) || definition.dur <= 0 ||
+        !Number.isInteger(definition.cost) || definition.cost <= 0 ||
+        (slot === 'sx' ? definition.cost !== 100 : definition.cost >= 100)) {
       report('invalid-move-definition', `${move} has an invalid duration or meter cost.`, details);
       continue;
+    }
+    if (definition.spawn?.some(shot => typeof artist.projectiles?.[shot.k] !== 'function')) {
+      report('missing-projectile-visual', `${move} spawns a projectile without a packed visual.`, details);
     }
 
     const facings = [1, -1].map(direction => {
       const options = { slot, direction };
       const trials = DISTANCES.map(distance => probeMove(sim, candidate, opponent, { ...options, distance, artist }));
       const hit = trials.find(trial => trial.firstHit !== null && trial.damage > 0);
-      const safe = [...trials].reverse().find(trial => trial.firstHit === null && trial.retry);
-      const ready = safe || [...trials].reverse().find(trial => trial.retry);
-      const dry = definition.cost > 0
-        ? probeMove(sim, candidate, opponent, { ...options, distance: DISTANCES.at(-1), meter: definition.cost - 1 })
-        : null;
+      const clean = [...trials].reverse().find(trial => trial.firstHit === null && trial.retry);
+      const recovered = clean || [...trials].reverse().find(trial => trial.retry);
+      const dry = probeMove(sim, candidate, opponent, { ...options, distance: DISTANCES.at(-1), meter: definition.cost - 1, artist });
       const guardDistances = [...new Set([hit?.distance, ...DISTANCES.slice(0, -1)].filter(Number.isFinite))];
       const defended = hit && guardDistances.some(distance => ['crouch', 'stand'].some(guard =>
         probeMove(sim, candidate, opponent, { ...options, distance, guard }).blocked
       ));
       const contested = probeMove(sim, candidate, opponent, { ...options, distance: DISTANCES[0], contest: true });
-      return { direction, trials, hit, ready, dry, defended, contested };
+      return { direction, trials, hit, recovered, dry, defended, contested };
     });
 
-    for (const facing of facings) {
-      const { direction, trials, hit, ready, dry, defended, contested } = facing;
-      const orientation = direction > 0 ? 'right' : 'left';
-      const context = { ...details, facing: orientation };
+    for (const { direction, trials, hit, recovered, dry, defended, contested } of facings) {
+      const facing = direction > 0 ? 'right' : 'left';
+      const context = { ...details, facing };
       const sample = trials.find(trial => trial.started !== move || trial.paid !== definition.cost);
       if (sample) {
-        report('control-or-meter', `${move} failed to start or spend its documented meter facing ${orientation}.`,
+        report('control-or-meter', `${move} failed to start or spend its specified meter facing ${facing}.`,
           { ...context, expected: definition.cost, observed: sample.paid, started: sample.started });
         continue;
       }
-      if (dry && (dry.started !== 'dud' || dry.paid !== 0)) {
-        report('meter-gate', `${move} did not enter the dry-fire recovery when one point below its meter cost facing ${orientation}.`,
+      if (dry.started !== 'dud' || dry.paid !== 0) {
+        report('meter-gate', `${move} did not enter dry-fire recovery with insufficient meter.`,
           { ...context, started: dry.started, paid: dry.paid });
       }
-      if (!ready) report('no-recovery', `${move} never returned to a grounded state that accepted a jab facing ${orientation}.`, context);
-      if (contested.interrupted && (!contested.retry || (!contested.interrupted.released && contested.release.length))) {
-        report('unsafe-interrupt-recovery', `${move} did not clear the interrupted attack and accept a jab after hitstun.`,
-          { ...context, attempt: compactProbe(contested) });
+      if (dry.missingDrawing || !dry.retry) {
+        report('invalid-dry-fire-recovery', 'Dry fire could not display its packed drawings and recover into a jab.',
+          { ...context, dry });
       }
-      if (!hit && requireContact) {
-        report('no-hit-opportunity', `${move} did not damage a stationary ${reference} facing ${orientation}.`,
+      if (!recovered) report('no-recovery', `${move} never recovered into a grounded jab.`, context);
+      if (contested.interrupted && !contested.retry) {
+        report('unsafe-interrupt-recovery', `${move} did not clear the interrupted attack and accept a jab after hitstun.`,
+          { ...context, attempt: contested });
+      }
+      if (!hit) {
+        report('no-hit-opportunity', `${move} did not damage a stationary ${reference} facing ${facing}.`,
+          { ...context, distances: DISTANCES });
+      } else if (!defended) {
+        report('no-guard-opportunity', `${move} could not be blocked by a standing or crouching guard facing ${facing}.`,
           { ...context, distances: DISTANCES });
       }
-      if (hit && !defended && requireContact) {
-        report('no-guard-opportunity', `${move} could not be blocked by a standing or crouching guard facing ${orientation}.`,
-          { ...context, distances: DISTANCES.slice(0, -1) });
-      }
-      if (requireJet) {
-        const show = ready || hit || trials[0];
-        checkRelease({ show, definition, move, direction, sim, candidate, orientation, artist,
-          expectedTick: releaseTicks?.[slot] ?? definition.ev?.find(event => event.k === 'draftJet')?.t,
-          heading: specials?.[slot]?.direction,
-          report: (code, issue, extra) => report(code, issue, { ...context, ...extra }) });
-      }
-      if (requireWaterContact && hit && definition.spawn?.length && !hit.waterContacts) {
-        report('missing-water-contact', `${move} damaged its opponent without a water collision event.`, context);
-      }
-      if (artist && (ready?.missingDrawing || (ready && ready.drawings < 3))) {
+      const invalidDrawing = trials.find(trial => trial.missingDrawing);
+      if (invalidDrawing || (recovered && recovered.drawings < 3)) {
         report('invalid-runtime-animation', `${move} did not select multiple packed drawings through its complete animation.`,
-          { ...context, drawings: ready.drawings, missing: ready.missingDrawing });
+          { ...context, drawings: recovered?.drawings, missing: invalidDrawing?.missingDrawing });
       }
     }
     const [right, left] = facings;
     if (right.hit && left.hit && (right.hit.distance !== left.hit.distance || Math.abs(right.hit.damage - left.hit.damage) > .01)) {
       report('asymmetric-contact', `${move} has different clean contact results from mirrored starting positions.`,
-        { ...details, right: compactProbe(right.hit), left: compactProbe(left.hit) });
+        { ...details, right: right.hit, left: left.hit });
     }
     metrics.moves[slot] = {
       move, expectedCost: definition.cost,
       facings: facings.map(({ direction, trials, defended, dry, contested }) => ({
-        direction, defended: !!defended, insufficientMeter: dry?.started || null,
-        contested: compactProbe(contested), trials: trials.map(compactProbe)
+        direction, defended: !!defended, insufficientMeter: dry.started, contested, trials,
       }))
     };
   }

@@ -1,20 +1,46 @@
 const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { publish, SHARED_MOTION, verifyLineupCoverage } = require('../tools/fighter-atlas.js');
+const { prepareDrawings } = require('../tools/factory/art.js');
+const { auditCombat } = require('../tools/factory/balance.js');
+const { reviewDrawings } = require('../tools/factory/drawings.js');
+const { integrateFighter } = require('../tools/factory/integration.js');
+const { digest } = require('../tools/qc/motion-inputs.js');
+const { productionPlan, validateBrief } = require('../tools/factory/spec.js');
 
 const ROOT = path.resolve(__dirname, '..');
+const CANDIDATE = 'pinstudy';
+const SPECIALS = {
+  sn: { distance: 240, cost: 20, tick: 12, clip: 'fire', cel: 6 },
+  ss: { distance: 150, cost: 25, tick: 9, clip: 'drive', cel: 5 },
+  sd: { distance: 105, cost: 25, tick: 11, clip: 'bucklift', cel: 5 },
+  sb: { distance: 240, cost: 30, tick: 13, clip: 'fire', cel: 10 },
+  sx: { distance: 360, cost: 100, tick: 20, clip: 'fire', cel: 11 }
+};
 
 function workspace(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-factory-fighter-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  return fs.realpathSync(dir);
 }
 
-function loadGameScripts(root, files) {
-  const game = vm.createContext({ console });
+function copyIsolatedGame(gameRoot) {
+  const src = path.join(gameRoot, 'src');
+  fs.mkdirSync(src, { recursive: true });
+  for (const file of [...SHARED_MOTION, 'cpu.js', 'page.html']) {
+    fs.copyFileSync(path.join(ROOT, 'src', file), path.join(src, file));
+  }
+  fs.copyFileSync(path.join(ROOT, 'build.js'), path.join(gameRoot, 'build.js'));
+  return src;
+}
+
+function loadGameScripts(root, files, globals = {}) {
+  const game = vm.createContext(globals);
   for (const file of files) {
     const filename = path.join(root, 'src', file);
     vm.runInContext(fs.readFileSync(filename, 'utf8'), game, { filename });
@@ -22,220 +48,308 @@ function loadGameScripts(root, files) {
   return game.FF;
 }
 
-function writeControllerInputs(artDir) {
-  for (const move of ['guard', 'walk', 'walk-stop', 'jump', 'jab', 'kick']) {
-    const dir = path.join(artDir, 'frames', move);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'move.json'), JSON.stringify({
-      clip: move,
-      cycleTicks: 8,
-      strideLength: 54,
-      poses: [{ id: 'entry', celNumber: 1 }, { id: 'hold', celNumber: 2 }],
-      timeline: [{ tick: 0, pose: 'entry', distance: 0 }, { tick: 4, pose: 'hold', distance: 27 }]
-    }));
-  }
-  const outlets = {
-    thread: [8, 42, 96, 1, 0],
-    rush: [5, -31, 101, -1, 0],
-    geyser: [5, -23, 94, 0, 1],
-    undertow: [9, 44, 100, 1, 0],
-    spillway: [11, 36, 108, 1, 0]
-  };
-  return Object.fromEntries(Object.entries(outlets).map(([clip, [index, ...vent]]) => {
-    const frames = [];
-    frames[index] = { vent };
-    return [clip, frames];
-  }));
+function installPintoAtlas(src) {
+  const image = fs.readFileSync(path.join(ROOT, 'src', 'pin.webp'));
+  const script = fs.readFileSync(path.join(ROOT, 'src', 'pin-frames.js'), 'utf8');
+  const data = script.slice(script.indexOf('\n') + 1).replace(/\bpin(Frames|Meta)\b/g, CANDIDATE + '$1')
+    .replace('"id":"pin"', '"id":"' + CANDIDATE + '"');
+  publish(src, CANDIDATE, image, data);
 }
 
-test('an isolated candidate can spend meter and hit with its five specials from either side', async t => {
-  const { generateController } = require('../tools/factory/controller.js');
-  const { integrateFighter } = require('../tools/factory/integration.js');
-  const { validateBrief } = require('../tools/factory/spec.js');
+function writePintoGameplay(dir) {
+  let design;
+  const { sim } = loadGameScripts(ROOT, ['sim.js', 'pin.js'], { FF: {
+    cels: {
+      sequence: keys => keys,
+      sheet: (clip, keys) => keys.map(([tick, ...drawing]) => [tick, clip, ...drawing])
+    },
+    stance: { register: (_id, value) => { design = value; } }
+  } });
+  const pinto = sim.CH.find(fighter => fighter.id === 'pin');
+  const slots = Object.keys(SPECIALS);
+  const { mask, tint, normal, specials, ...stances } = design;
+  const moves = {};
+  const specialNames = {};
+  for (const slot of slots) {
+    const { nm, sp, sup, fn, ...move } = sim.M[pinto.mv[slot]];
+    moves[slot] = slot === 'sd' ? { ...move, le: 14 } : move;
+    specialNames[slot] = { name: nm };
+  }
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'controller.json'), JSON.stringify({
+    ...stances,
+    palette: { channel: 'b', offsets: [3, 3], ranges: [8, 9], tint },
+    specials: Object.fromEntries(slots.map(slot => [slot, specials[pinto.mv[slot]]])),
+    projectileArt: {
+      slug: { first: 5, width: 73 }, spur: { first: 5, width: 80 },
+      bean: { first: 5, width: 92 }, stampede: { first: 5, width: 122 }
+    }
+  }));
+  fs.writeFileSync(path.join(dir, 'combat.json'), JSON.stringify({ moves }));
+  return validateBrief({
+    schemaVersion: 1, id: CANDIDATE, name: 'Pinto Study', prompt: 'A Pinto combat and drawing fixture.',
+    gameplay: { archetype: 'agile', scale: pinto.sc, strideLength: 48, density: 0.9,
+      walk: pinto.walk, jv: pinto.jv, pow: pinto.pow, def: pinto.def, specials: specialNames }
+  });
+}
+
+function pintoProductionInputs(dir, artDir, brief) {
+  const referencesDir = path.join(dir, 'references');
+  fs.mkdirSync(referencesDir);
+  const imagePath = path.join(artDir, 'frames', 'guard', '001.png');
+  const plan = productionPlan(brief, { imagePath, sha256: digest(fs.readFileSync(imagePath)), variantId: 'concept-1' });
+  const references = { turnaround: 'turnaround', 'action-reference': 'poses', expressions: 'expressions', specials: 'specials' };
+  for (const job of plan.jobs) {
+    const source = path.join(ROOT, 'docs', 'design', `pinto-${references[job.jobId]}.png`);
+    fs.copyFileSync(source, path.join(referencesDir, job.relativeOutputPath));
+  }
+  return { plan, referencesDir, imagePath };
+}
+
+test('the isolated fighter plays its authored special cels and lands attacks on both sides', t => {
   const dir = workspace(t);
   const gameRoot = path.join(dir, 'game');
-  const src = path.join(gameRoot, 'src');
+  const src = copyIsolatedGame(gameRoot);
+  installPintoAtlas(src);
   const controllerDir = path.join(dir, 'controller');
-  const artDir = path.join(dir, 'art');
-  fs.mkdirSync(src, { recursive: true });
-  for (const file of ['sim.js', 'cpu.js', 'cels.js', 'fx.js', 'main.js', 'emissions.js', 'page.html']) {
-    fs.copyFileSync(path.join(ROOT, 'src', file), path.join(src, file));
-  }
-  fs.copyFileSync(path.join(ROOT, 'build.js'), path.join(gameRoot, 'build.js'));
-  const brief = validateBrief({
-    schemaVersion: 1, id: 'current', prompt: 'A river fighter.',
-    art: { renderProfile: 'water-dragon' }
-  });
-  const anchors = writeControllerInputs(artDir);
-  const liveSim = fs.readFileSync(path.join(ROOT, 'src', 'sim.js'), 'utf8');
+  const brief = writePintoGameplay(controllerDir);
+  const roster = loadGameScripts(ROOT, ['sim.js']).sim.CH;
 
-  generateController({ brief, artDir, artResult: { anchors }, outputDir: controllerDir });
-  assert.throws(() => integrateFighter({
-    repoRoot: ROOT, gameRoot, controllerDir,
-    brief: { ...brief, art: { ...brief.art, renderProfile: 'unregistered' } }
-  }), { code: 'FACTORY_UNSUPPORTED_RENDER_PROFILE' });
-  assert.equal(fs.readFileSync(path.join(src, 'sim.js'), 'utf8'), liveSim);
-  assert.equal(fs.existsSync(path.join(src, 'current.js')), false);
   integrateFighter({ repoRoot: ROOT, gameRoot, brief, controllerDir });
 
-  assert.equal(fs.readFileSync(path.join(ROOT, 'src', 'sim.js'), 'utf8'), liveSim);
-  const { sim, cels } = loadGameScripts(gameRoot, ['sim.js', 'cels.js', 'current.js']);
-  const { B, CH, newMatch, step } = sim;
-  const candidate = CH.findIndex(fighter => fighter.id === brief.id);
-  assert.equal(candidate, loadGameScripts(ROOT, ['sim.js']).sim.CH.length);
-  const art = cels.get(brief.id);
-  const sample = newMatch(candidate, 0, 0);
-  const release = art.pose(Object.assign(sample.f[0], { st: 'atk', mv: CH[candidate].mv.sn, t: 15 }), sample);
-  assert.equal(release.clip, 'thread');
-  assert.equal(release.number, 9);
+  const { sim, cels } = loadGameScripts(gameRoot,
+    ['sim.js', 'cels.js', 'emissions.js', 'stance.js', `${CANDIDATE}-frames.js`, `${CANDIDATE}.js`]);
+  const { B, CH, GY, newMatch, step } = sim;
+  const candidate = CH.findIndex(fighter => fighter.id === CANDIDATE);
+  assert.equal(candidate, roster.length);
+  assert.equal(loadGameScripts(ROOT, ['sim.js']).sim.CH.some(fighter => fighter.id === CANDIDATE), false);
+  const art = cels.get(CANDIDATE);
+  const guard = art.drawing(art.pose({ ch: candidate, st: 'idle', t: 0 }, { frame: 0 }));
+  assert.equal(guard.poseId, 'guard_01');
+  assert.ok(guard.rect, 'the initial standing guard needs its packed artwork');
 
   for (const side of [0, 1]) {
     const toward = side ? B.L : B.R;
     const away = side ? B.R : B.L;
-    const specials = [
-      ['sn', B.S, 240, 20],
-      ['ss', B.S | toward, 185, 25],
-      ['sd', B.S | B.D, 125, 25],
-      ['sb', B.S | away, 240, 30],
-      ['sx', B.X, 360, 100]
-    ];
-    for (const [slot, input, separation, cost] of specials) {
+    const inputs = { sn: B.S, ss: B.S | toward, sd: B.S | B.D, sb: B.S | away, sx: B.X };
+    for (const [slot, special] of Object.entries(SPECIALS)) {
       const fight = side ? newMatch(0, candidate, 0) : newMatch(candidate, 0, 0);
-      const attacker = fight.f[side], defender = fight.f[1 - side];
+      const attacker = fight.f[side];
+      const defender = fight.f[1 - side];
       const context = `${slot} from player ${side + 1}`;
+      const move = CH[candidate].mv[slot];
       fight.phase = 'fight';
-      fight.f[0].x = 640 - separation / 2;
-      fight.f[1].x = 640 + separation / 2;
+      fight.f[0].x = 640 - special.distance / 2;
+      fight.f[1].x = 640 + special.distance / 2;
       attacker.mt = 100;
+      const actor = {};
+      art.advance(actor, attacker, fight);
 
-      step(fight, side ? 0 : input, side ? input : 0);
-      assert.equal(attacker.mv, CH[candidate].mv[slot], context);
-      assert.equal(attacker.mt, 100 - cost, context);
-
-      let jet;
-      for (let tick = 0; tick < 180; tick++) {
+      step(fight, side ? 0 : inputs[slot], side ? inputs[slot] : 0);
+      assert.equal(attacker.mv, move, context);
+      assert.equal(attacker.mt, 100 - special.cost, context);
+      let drawing;
+      let hit = false;
+      for (let frame = 0; frame < 180; frame++) {
         step(fight, 0, 0);
-        jet ??= fight.ev.find(event => event.k === 'draftJet' && event.i === side);
+        art.advance(actor, attacker, fight);
+        if (attacker.mv === move && attacker.t === special.tick) drawing = art.drawing(actor.pose);
+        hit ||= fight.ev.some(event => event.k === 'hit' && event.v === 1 - side && !event.blk);
         fight.ev.length = 0;
       }
-      assert.ok(defender.hp < 100, `${context} should damage an opponent in reach`);
-      assert.equal(attacker.st, 'idle', `${context} should recover to neutral`);
-      assert.equal(jet?.move, CH[candidate].mv[slot], `${context} should emit an effect for the active move`);
-      const origin = art.releaseOrigin(jet);
-      assert.ok(Math.abs(origin.x - jet.originX) <= 0.51 && Math.abs(origin.y - jet.originY) <= 0.51,
-        `${context} should release at the rendered outlet`);
+
+      assert.deepEqual([drawing?.clip, drawing?.number], [special.clip, special.cel], context);
+      assert.ok(drawing.rect, `${context} must resolve to an actual packed cel`);
+      assert.ok(hit && defender.hp < 100, `${context} must damage an opponent in reach`);
+      assert.deepEqual([attacker.st, attacker.y], ['idle', GY], `${context} must recover to grounded guard`);
     }
   }
 
-  await t.test('balance verification catches a shot that releases but cannot hit', () => {
-    const { auditCombat } = require('../tools/factory/balance.js');
-    fs.appendFileSync(path.join(src, 'sim.js'), '\nFF.sim.M.current_sn.spawn[0].y = 1000;\n');
-
-    const result = auditCombat({ gameRoot, fighter: brief.id, reference: 'rex', requireJet: true });
-
-    const issues = result.diagnostics.filter(entry => entry.slot === 'sn');
-    assert.deepEqual(issues.map(({ code, facing }) => [code, facing]), [
-      ['no-hit-opportunity', 'right'],
-      ['no-hit-opportunity', 'left']
-    ]);
-  });
+  assert.deepEqual(auditCombat({ gameRoot, fighter: CANDIDATE, reference: 'rex' }).diagnostics, []);
+  fs.appendFileSync(path.join(src, 'sim.js'), `\nFF.sim.M.${CANDIDATE}_sn.spawn.forEach(shot => { shot.y = 1000; });\n`);
+  const result = auditCombat({ gameRoot, fighter: CANDIDATE, reference: 'rex' });
+  const issues = result.diagnostics.filter(entry => entry.slot === 'sn' && entry.code === 'no-hit-opportunity');
+  assert.deepEqual(issues.map(({ facing }) => facing), ['right', 'left']);
 });
 
-test('a controller refuses a backward outlet on the forward projectile release drawing', t => {
-  const { generateController } = require('../tools/factory/controller.js');
+test('source validation snapshots genuine drawings and rejects unsupported or incomplete animation inputs', t => {
   const dir = workspace(t);
   const artDir = path.join(dir, 'art');
-  const outputDir = path.join(dir, 'controller');
-  const anchors = writeControllerInputs(artDir);
-  anchors.thread[8].vent = [42, 96, -1, 0];
+  fs.cpSync(path.join(ROOT, 'art', 'pin'), artDir, { recursive: true });
+  const { archetype, density, scale, strideLength } = JSON.parse(fs.readFileSync(path.join(artDir, 'fighter.json'), 'utf8'));
+  const brief = { schemaVersion: 1, id: 'pin', prompt: 'Pinto in the registered cowboy costume.',
+    gameplay: { archetype, density, scale, strideLength } };
+  const { plan, imagePath } = pintoProductionInputs(dir, artDir, brief);
+  const prepare = name => {
+    const target = path.join(dir, name);
+    fs.mkdirSync(target);
+    return prepareDrawings({ repoRoot: ROOT, sourceDir: dir, brief, plan, target });
+  };
 
-  assert.throws(() => generateController({
-    brief: { id: 'current' }, artDir, artResult: { anchors }, outputDir
-  }), /water outlet for thread at tick 15/);
-  assert.equal(fs.existsSync(outputDir), false);
+  const clean = prepare('registered');
+  assert.equal(clean.status, 'passed', clean.message);
+  const writtenFrame = path.join(dir, 'registered', 'source', 'frames', 'guard', '002.png');
+  const originalSecond = fs.readFileSync(writtenFrame);
+  const guard = path.dirname(imagePath);
+  assert.deepEqual(originalSecond, fs.readFileSync(path.join(guard, '002.png')));
+  assert.notDeepEqual(originalSecond, fs.readFileSync(imagePath));
+
+  const alternateAnimation = path.join(artDir, 'rig-poses.json');
+  fs.writeFileSync(alternateAnimation, '{}');
+  const unsupported = prepare('alternate-animation');
+  assert.equal(unsupported.status, 'failed');
+  assert.match(unsupported.message, /Unsupported drawing source entry .*rig-poses\.json/);
+  fs.unlinkSync(alternateAnimation);
+
+  const layoutPath = path.join(artDir, 'layout.json');
+  const originalLayout = fs.readFileSync(layoutPath);
+  const layout = JSON.parse(originalLayout);
+  layout.sheets.fall.cels[0] = null;
+  fs.writeFileSync(layoutPath, JSON.stringify(layout));
+  const incomplete = prepare('missing-fall-cel');
+  assert.equal(incomplete.status, 'failed');
+  assert.equal(incomplete.message, 'Shared stance needs fall sheet cels 1');
+  fs.writeFileSync(layoutPath, originalLayout);
+
+  const metadata = path.join(guard, 'move.json');
+  const move = JSON.parse(fs.readFileSync(metadata, 'utf8'));
+  const [first, second] = move.poses;
+  Object.assign(second, { width: first.width, height: first.height });
+  fs.writeFileSync(metadata, JSON.stringify(move));
+  fs.copyFileSync(imagePath, path.join(guard, second.file));
+
+  const duplicate = prepare('duplicate');
+  assert.equal(duplicate.status, 'failed');
+  assert.match(duplicate.message, /guard has identical cels at tick 8/);
+  assert.deepEqual(fs.readFileSync(writtenFrame), originalSecond);
 });
 
-test('the art exporter rejects a production plan for another concept variant', async t => {
-  const { generateArt } = require('../tools/factory/art.js');
-  const { productionPlan, validateBrief } = require('../tools/factory/spec.js');
+test('drawing approval binds the selected model, submitted drawings, and gameplay file bytes', t => {
   const dir = workspace(t);
-  const artDir = path.join(dir, 'art');
-  const brief = validateBrief({
-    schemaVersion: 1,
-    id: 'current',
-    prompt: 'A river fighter.',
-    art: { renderProfile: 'water-dragon' }
-  });
-  const concept = { variantId: 'concept-2', imagePath: path.join(dir, 'approved.png'), sha256: 'a'.repeat(64), board: true };
-  const plan = productionPlan(brief, { ...concept, variantId: 'concept-1' });
+  const target = path.join(dir, 'drawings');
+  fs.mkdirSync(target);
+  const artDir = path.join(ROOT, 'art', 'pin');
+  const brief = { schemaVersion: 1, id: 'pin', prompt: 'Pinto in the registered cowboy costume.' };
+  const { plan, referencesDir } = pintoProductionInputs(dir, artDir, brief);
+  const controls = path.join(dir, 'controller');
+  writePintoGameplay(controls);
+  const controllerFiles = Object.fromEntries(['controller.json', 'combat.json'].map(file => [file, path.join(controls, file)]));
+  const options = { brief, plan, artDir, referencesDir, controllerFiles, target };
 
-  await assert.rejects(generateArt({ repoRoot: ROOT, design: brief, artDir, concept, plan }), {
-    code: 'FACTORY_UNSUPPORTED_CONCEPT_VARIANT'
-  });
-  assert.equal(fs.existsSync(artDir), false);
+  const pending = reviewDrawings(options);
+  assert.equal(pending.awaitingVerdict, true);
+  const request = JSON.parse(fs.readFileSync(pending.evidence, 'utf8'));
+  const jab = request.groups.find(group => group.id === 'move:jab');
+  assert.equal(jab.drawings.find(drawing => drawing.pose === 'jab_01').sha256,
+    digest(fs.readFileSync(path.join(artDir, 'frames', 'jab', '001.png'))));
+  const verdictPath = path.join(dir, 'independent.json');
+  const response = { schemaVersion: 1, fighter: 'pin', reviewer: 'Independent fixture reviewer', verdict: 'PASS',
+    reviewEvidence: request.reviewEvidence, findings: [],
+    observations: Object.fromEntries(request.groups.map(group => [group.id, `Observed the authored silhouette and hands in ${group.id}.`])) };
+  const observations = { ...response.observations,
+    'move:guard': 'Observed a grounded crouch.', 'move:jab': 'observed  A grounded crouch. ' };
+  fs.writeFileSync(verdictPath, JSON.stringify({ ...response, observations }));
+  const repeated = reviewDrawings({ ...options, verdictPath });
+  assert.equal(repeated.awaitingVerdict, true);
+  assert.match(repeated.message, /distinct visual observation for each drawing group/);
+  assert.equal(fs.existsSync(path.join(target, 'drawing-review-verdict.json')), false);
+
+  fs.writeFileSync(verdictPath, JSON.stringify(response));
+
+  const combat = fs.readFileSync(controllerFiles['combat.json'], 'utf8');
+  const edited = JSON.parse(combat);
+  edited.moves.sn.spawn[0].t++;
+  fs.writeFileSync(controllerFiles['combat.json'], JSON.stringify(edited));
+  assert.throws(() => reviewDrawings({ ...options, verdictPath }), /source review packet changed/);
+  assert.equal(fs.existsSync(path.join(target, 'drawing-review-verdict.json')), false);
+
+  fs.writeFileSync(controllerFiles['combat.json'], combat);
+  assert.equal(reviewDrawings({ ...options, verdictPath }).status, 'passed');
 });
 
-test('the walk rig holds its support foot against travel in advance and retreat', () => {
-  const { poseFor, VIEW } = require('../tools/factory/poses.js');
-  const strideLength = 72;
-  const scale = 0.7;
-  for (const travelSamples of [[0.2, 0.4], [-0.6, -0.8]]) {
-    const support = travelSamples.map(travel => {
-      const phase = travel < 0 ? travel + 1 : travel;
-      const pose = poseFor('walk', phase, { strideLength, scale });
-      assert.equal(pose.farLeg.planted, true);
-      assert.equal(pose.nearLeg.planted, false);
-      assert.ok(Math.abs(pose.farLeg.contact[1] - VIEW.groundY) < 1);
-      assert.ok(pose.nearLeg.contact[1] < VIEW.groundY - 20);
-      return pose.farLeg.contact[0] * scale + travel * strideLength;
-    });
-    assert.ok(Math.abs(support[1] - support[0]) < 1, `support foot slid at travel samples ${travelSamples}`);
+function copyWorkingCheckout(t) {
+  const dir = workspace(t);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const git = (cwd, args, input) => execFileSync('git', args, { cwd, env, input, encoding: 'utf8', timeout: 15000 });
+  const paths = ['.nvmrc', 'build.js', 'browser.config.mjs', 'src', 'tools', 'scripts', 'test', 'vendor', 'art'];
+  git(dir, ['clone', '--quiet', '--shared', '--no-checkout', ROOT, '.']);
+  git(dir, ['update-index', '-z', '--index-info'], git(ROOT, ['ls-files', '--stage', '-z', '--', ...paths]));
+  const files = git(ROOT, ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', ...paths]).split('\0');
+  for (const file of new Set(files.filter(Boolean))) {
+    const source = path.join(ROOT, file);
+    if (!fs.existsSync(source)) continue;
+    const destination = path.join(dir, file);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(source, destination, fs.constants.COPYFILE_FICLONE);
   }
-});
+  return dir;
+}
 
-test('foot anchor registration preserves anatomical sides when the legs cross', () => {
-  const { auditRig } = require('../tools/factory/quality.js');
-  const { poseFor, VIEW } = require('../tools/factory/poses.js');
-  const worldScale = 0.7;
-  const rig = {
-    schemaVersion: 1,
-    canvas: { ...VIEW, worldScale },
-    clips: {
-      guard: [0, 8].map(tick => ({ tick, ...poseFor('guard', tick / 43, { tick }) })),
-      walk: [{ tick: 6, ...poseFor('walk', 3 / 8, { tick: 6, strideLength: 54, scale: worldScale }) }]
-    }
-  };
-  const project = ([x, y]) => [(x - VIEW.originX) * worldScale, (VIEW.groundY - y) * worldScale];
-  const anchors = Object.fromEntries(Object.entries(rig.clips).map(([clip, frames]) => [clip, frames.map(frame => ({
-    head: project(frame.head),
-    hip: project(frame.hip),
-    feet: { rear: project(frame.nearLeg.contact), lead: project(frame.farLeg.contact) }
-  }))]));
-  const { feet } = anchors.walk[0];
-  assert.ok(feet.rear[0] > feet.lead[0], 'the anatomical rear foot must cross in front');
-  const faults = () => auditRig({ rig, anchors }).diagnostics.filter(entry => entry.code === 'foot-registration');
-  assert.deepEqual(faults(), []);
+function runFactoryBuildCli(repoRoot, briefPath, ...flags) {
+  const result = spawnSync(process.execPath, ['tools/create-fighter.js', briefPath, '--json', ...flags], {
+    cwd: repoRoot, encoding: 'utf8', timeout: 90000
+  });
+  assert.ifError(result.error);
+  const report = result.stdout && JSON.parse(result.stdout);
+  const log = report?.next?.log ? fs.readFileSync(report.next.log, 'utf8') : '';
+  assert.equal(result.status, 0, [result.stderr, report?.next?.message, log].filter(Boolean).join('\n'));
+  return report;
+}
 
-  anchors.walk[0].feet = { rear: feet.lead, lead: feet.rear };
+test('the factory CLI packs an authored candidate into the lineup and game bundles in an isolated checkout', {
+  skip: process.env.FF_TEST_FACTORY_BUILD !== '1' && 'Set FF_TEST_FACTORY_BUILD=1 to run the full roster build.'
+}, t => {
+  const repoRoot = copyWorkingCheckout(t);
+  const baselineSim = path.join(repoRoot, 'src', 'sim.js');
+  const baselineDigest = digest(fs.readFileSync(baselineSim));
+  const originalRoster = loadGameScripts(repoRoot, ['sim.js']).sim.CH;
+  const sourceDir = path.join(repoRoot, 'fighters', CANDIDATE);
+  fs.mkdirSync(path.dirname(sourceDir), { recursive: true });
+  const brief = writePintoGameplay(sourceDir);
+  const briefPath = path.join(sourceDir, 'brief.json');
+  fs.writeFileSync(briefPath, JSON.stringify(brief));
+  const artDir = path.join(sourceDir, 'art');
+  fs.cpSync(path.join(repoRoot, 'art', 'pin'), artDir, { recursive: true });
+  const manifest = path.join(artDir, 'fighter.json');
+  fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), id: CANDIDATE }));
+  const framesDir = path.join(artDir, 'frames');
+  for (const move of fs.readdirSync(framesDir)) {
+    const metadata = path.join(framesDir, move, 'move.json');
+    fs.writeFileSync(metadata, JSON.stringify({ ...JSON.parse(fs.readFileSync(metadata, 'utf8')), fighter: CANDIDATE }));
+  }
+  const { imagePath } = pintoProductionInputs(sourceDir, artDir, brief);
+  fs.copyFileSync(imagePath, path.join(sourceDir, 'concepts.png'));
 
-  assert.deepEqual(faults().map(({ move, tick, landmark }) => [move, tick, landmark]),
-    [['walk', 6, 'rear'], ['walk', 6, 'lead']]);
-});
+  const cli = (...flags) => runFactoryBuildCli(repoRoot, briefPath, ...flags);
+  const concept = cli('--through', 'concept').concept;
+  cli('--through', 'concept', '--approve', 'concept', '--digest', concept.digest, '--select', 'A');
+  const pending = cli('--through', 'drawings');
+  assert.equal(pending.next?.stage, 'drawings', pending.next?.message);
+  assert.equal(pending.stages.drawings.status, 'blocked');
+  const request = JSON.parse(fs.readFileSync(pending.next.evidence, 'utf8'));
+  const verdictPath = path.join(sourceDir, 'test-verdict.json');
+  fs.writeFileSync(verdictPath, JSON.stringify({
+    schemaVersion: 1, fighter: CANDIDATE, reviewEvidence: request.reviewEvidence,
+    reviewer: 'Build integration test fixture', verdict: 'PASS', findings: [],
+    observations: Object.fromEntries(request.groups.map(({ id }) => [id, `Synthetic build test observation for ${id}.`]))
+  }));
 
-test('anatomy verification catches an arm stretching between ordinary guard drawings', () => {
-  const { auditRig } = require('../tools/factory/quality.js');
-  const { poseFor, VIEW } = require('../tools/factory/poses.js');
-  const rig = {
-    schemaVersion: 1,
-    canvas: { ...VIEW, worldScale: 0.7 },
-    clips: { guard: [0, 8, 13, 23].map(tick => ({ tick, ...poseFor('guard', tick / 43, { tick, cycleTicks: 44 }) })) }
-  };
-
-  const clean = auditRig({ rig, anatomy: 'biped' });
-  assert.deepEqual(clean.diagnostics, []);
-  rig.clips.guard.at(-1).nearArm.wrist[0] += 200;
-
-  const stretched = auditRig({ rig, anatomy: 'biped' });
-  assert.deepEqual(stretched.diagnostics.filter(entry => entry.code === 'bone-length')
-    .map(({ move, tick, landmark }) => [move, tick, landmark]), [['guard', 23, 'nearArm.wrist']]);
+  const built = cli('--through', 'build', '--drawing-verdict', verdictPath);
+  assert.equal(built.status, 'built', built.next?.message);
+  assert.equal(built.stages.motion, undefined);
+  const { sim } = loadGameScripts(built.game, ['sim.js']);
+  assert.deepEqual(Array.from(sim.CH, ({ id }) => id), [...Array.from(originalRoster, ({ id }) => id), CANDIDATE]);
+  const src = path.join(built.game, 'src');
+  assert.equal(verifyLineupCoverage(src).checkedFighters, originalRoster.length + 1);
+  const webp = fs.readFileSync(path.join(src, `${CANDIDATE}.webp`));
+  const embedded = new RegExp(`FF\\.${CANDIDATE}Frames\\.src = "data:image/webp;base64,([^"]+)"`);
+  for (const file of ['index.html', 'dist/fart-fighters.html', 'dist/artifact.html']) {
+    const payload = fs.readFileSync(path.join(built.game, file), 'utf8').match(embedded)?.[1];
+    assert.ok(payload, `${file} must include the candidate texture`);
+    assert.equal(digest(Buffer.from(payload, 'base64')), digest(webp), file);
+  }
+  assert.equal(digest(fs.readFileSync(baselineSim)), baselineDigest);
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src', `${CANDIDATE}.js`)), false);
+  assert.equal(fs.existsSync(path.join(repoRoot, 'art', CANDIDATE)), false);
+  assert.equal(fs.existsSync(path.join(repoRoot, 'index.html')), false);
 });

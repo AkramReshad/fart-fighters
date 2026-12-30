@@ -19,7 +19,7 @@ Require process documentation and automated workflow tests only when **all four 
 
 Turning approved character sheets into playable fighters qualifies. Reuse the same guide and automated checks across the roster. Add fighter-specific coverage where a fighter introduces unique behavior.
 
-For a new fighter request, follow the [fighter factory workflow](docs/fighter-animation.md#create-a-fighter-from-a-brief). Own the technical stages through independent review and playable verification. Bring creative decisions to the requester.
+For a new fighter request, follow the [fighter factory workflow](docs/fighter-animation.md#create-a-fighter-from-a-brief). Use authored whole-body drawings for all fighter animation. Own production, independent review and playable verification. Bring creative decisions to the requester and obtain explicit direction before changing the drawing method.
 
 For qualifying workflows, record the inputs, steps, commands, expected results, pitfalls and acceptance criteria. Test observable results and known failure modes. Explain how to run the tests, interpret failures and assess what still needs playtesting, visual inspection or listening. Update and verify the guide and tests when the method changes or a failure exposes a gap.
 

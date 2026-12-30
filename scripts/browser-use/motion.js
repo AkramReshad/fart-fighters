@@ -1,4 +1,4 @@
-// node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]
+// node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates] [--built]
 // node scripts/browser-use/motion.js fighter --stage
 // The full check exercises both builds. A focused check loads the local
 // draft over the standalone build, just like the artist's animation page.
@@ -9,7 +9,7 @@ const { join, extname } = require('node:path');
 const { promisify } = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const root = join(__dirname, '../..');
-const usage = 'Usage: node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates]\n' +
+const usage = 'Usage: node scripts/browser-use/motion.js [fighter [group]] [--check] [--check-normals] [--feet] [--all-gates] [--built]\n' +
   '   or: node scripts/browser-use/motion.js fighter --stage';
 
 function parseMotionCli(argv) {
@@ -18,12 +18,14 @@ function parseMotionCli(argv) {
   let wantCheckNormals = false;
   let wantFeet = false;
   let allGates = false;
+  let built = false;
   let stage = false;
   for (const arg of argv.slice(2)) {
     if (arg === '--check') wantCheck = true;
     else if (arg === '--check-normals') wantCheckNormals = true;
     else if (arg === '--feet') wantFeet = true;
     else if (arg === '--all-gates') allGates = true;
+    else if (arg === '--built' && !built) built = true;
     else if (arg === '--stage' && !stage) stage = true;
     else if (arg.startsWith('-')) {
       throw Error(usage);
@@ -38,37 +40,38 @@ function parseMotionCli(argv) {
     throw Error(usage);
   }
   if (stage) {
-    if (!fighter || explicitGroup !== undefined || hasGateFlag) throw Error(usage);
+    if (!fighter || explicitGroup !== undefined || hasGateFlag || built) throw Error(usage);
     return { fighter, group, gates: [{ name: 'stage', path: `/test/stage-motion.html?fighter=${fighter}`, selector: '#status' }] };
   }
-  if (hasGateFlag && !fighter) {
-    throw Error('Fighter ID is required when using --check, --check-normals, --feet, or --all-gates.');
+  if ((hasGateFlag || built) && !fighter) {
+    throw Error('Fighter ID is required for the selected motion options.');
   }
 
+  const animation = `/test/animation.html?fighter=${fighter}${built ? '' : '&draft'}`;
+  const gate = (name, query) => ({ name, path: `${animation}&${query}`, selector: 'body > pre' });
+  const motion = () => gate('motion', `motion=${encodeURIComponent(group)}`);
   let gates;
   if (!fighter) {
     gates = [{ name: 'render', path: '/test/fighter-render.html', selector: '#status' }];
   } else if (allGates) {
-    gates = [{ name: 'motion', path: `/test/animation.html?fighter=${fighter}&draft&motion=${encodeURIComponent(group)}`, selector: 'body > pre' }];
+    gates = [motion()];
     // The all motion group checks model continuity with its shared sampler.
     if (group !== 'all') {
-      gates.push({ name: 'model-continuity', path: `/test/animation.html?fighter=${fighter}&draft&model-continuity`, selector: 'body > pre' });
+      gates.push(gate('model-continuity', 'model-continuity'));
     }
     gates.push(
-      { name: 'feet', path: `/test/animation.html?fighter=${fighter}&draft&feet`, selector: 'body > pre' },
-      { name: 'check', path: `/test/animation.html?fighter=${fighter}&draft&check`, selector: 'body > pre' },
-      { name: 'check-normals', path: `/test/animation.html?fighter=${fighter}&draft&check=normals`, selector: 'body > pre' }
+      gate('feet', 'feet'), gate('check', 'check'), gate('check-normals', 'check=normals')
     );
   } else if (hasGateFlag) {
     gates = [];
     if (explicitGroup !== undefined) {
-      gates.push({ name: 'motion', path: `/test/animation.html?fighter=${fighter}&draft&motion=${encodeURIComponent(group)}`, selector: 'body > pre' });
+      gates.push(motion());
     }
-    if (wantFeet) gates.push({ name: 'feet', path: `/test/animation.html?fighter=${fighter}&draft&feet`, selector: 'body > pre' });
-    if (wantCheck) gates.push({ name: 'check', path: `/test/animation.html?fighter=${fighter}&draft&check`, selector: 'body > pre' });
-    if (wantCheckNormals) gates.push({ name: 'check-normals', path: `/test/animation.html?fighter=${fighter}&draft&check=normals`, selector: 'body > pre' });
+    if (wantFeet) gates.push(gate('feet', 'feet'));
+    if (wantCheck) gates.push(gate('check', 'check'));
+    if (wantCheckNormals) gates.push(gate('check-normals', 'check=normals'));
   } else {
-    gates = [{ name: 'motion', path: `/test/animation.html?fighter=${fighter}&draft&motion=${encodeURIComponent(group)}`, selector: 'body > pre' }];
+    gates = [motion()];
   }
   return { fighter, group, gates };
 }

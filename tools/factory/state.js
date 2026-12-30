@@ -8,6 +8,8 @@ const CLAIM = /^([1-9]\d*)-[a-zA-Z0-9]+$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const ATTEMPT = /^[a-z]+-[a-zA-Z0-9]+$/;
 const CONTENTION_DELAYS = [15, 35, 70];
+const MAX_VERDICT_BYTES = 1024 * 1024;
+const READ_REGULAR = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
 
 function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -40,6 +42,27 @@ function regular(file) {
 
 function readJson(file) {
   return regular(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+}
+
+function readVerdictFile(file) {
+  const oversized = () => Error(`Independent verdict exceeds 1 MiB: ${file}`);
+  const fd = fs.openSync(file, READ_REGULAR);
+  try {
+    const info = fs.fstatSync(fd);
+    if (!info.isFile()) throw Error(`Expected a regular verdict file: ${file}`);
+    if (info.size > MAX_VERDICT_BYTES) throw oversized();
+
+    const bytes = Buffer.allocUnsafe(MAX_VERDICT_BYTES + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = fs.readSync(fd, bytes, length, bytes.length - length, null);
+      if (count === 0) return bytes.subarray(0, length);
+      length += count;
+    }
+    throw oversized();
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function writeJson(file, value) {
@@ -78,18 +101,24 @@ function saveState(root, state) {
   }
 }
 
-function loadState(root, id) {
-  const state = readJson(path.join(root, 'state.json'));
-  if (!state) return { version: 1, id, common: {}, variants: {}, approval: null };
-  if (state.version !== 1 || state.id !== id || !record(state.common) || !record(state.variants)) {
-    throw Error(`Invalid factory state in ${path.join(root, 'state.json')}`);
+function loadState(root, id, stages) {
+  const file = path.join(root, 'state.json');
+  if (!regular(file)) return { version: 1, id, stages: {}, approval: null };
+  const state = readJson(file);
+  if (!record(state) || state.version !== 1 || state.id !== id || !record(state.stages)) {
+    throw Error(`Invalid factory state in ${file}`);
   }
-  for (const records of [state.common, ...Object.values(state.variants)]) {
-    if (!record(records) || Object.values(records).some(row => !record(row) || !ATTEMPT.test(row.attempt) ||
+  if (state.approval !== null && (!record(state.approval) || !/^[ABC]$/.test(state.approval.variant) ||
+      !SHA256.test(state.approval.conceptInput) || !SHA256.test(state.approval.conceptDigest))) {
+    throw Error(`Invalid concept approval in ${file}`);
+  }
+  for (const [stage, row] of Object.entries(state.stages)) {
+    if (!stages.includes(stage) || !record(row) || !ATTEMPT.test(row.attempt) || !row.attempt.startsWith(`${stage}-`) ||
         !SHA256.test(row.input) || !['running', 'blocked', 'failed', 'complete'].includes(row.status) ||
-        (row.status === 'complete' && !SHA256.test(row.digest)) ||
-        !Number.isInteger(row.tries) || row.tries < 1)) {
-      throw Error(`Invalid stage record in ${path.join(root, 'state.json')}`);
+        ((row.status === 'complete' || row.awaitingVerdict) && !SHA256.test(row.digest)) ||
+        (row.awaitingVerdict && (row.status !== 'blocked' || !['drawings', 'motion'].includes(stage))) ||
+        !Number.isInteger(row.tries) || row.tries < 1) {
+      throw Error(`Invalid stage record in ${file}`);
     }
   }
   return state;
@@ -150,19 +179,5 @@ function outputDir(root, row) {
   return path.join(root, '.runs', row.attempt);
 }
 
-function publishGame(alias, game) {
-  const existing = stat(alias);
-  if (existing && !existing.isSymbolicLink()) throw Error(`Expected a factory game link at ${alias}`);
-  const relative = path.relative(path.dirname(alias), game);
-  if (existing && fs.readlinkSync(alias) === relative) return;
-  const temporary = path.join(path.dirname(alias), `.game-${randomUUID()}`);
-  try {
-    fs.symlinkSync(relative, temporary, 'dir');
-    fs.renameSync(temporary, alias);
-  } finally {
-    fs.rmSync(temporary, { force: true });
-  }
-}
-
-module.exports = { SHA256, digest, fingerprint, stat, directory, regular, readJson, writeJson, createJson,
-  loadState, saveState, withFactoryLock, factoryWriter, treeDigest, outputDir, publishGame };
+module.exports = { SHA256, digest, fingerprint, stat, directory, regular, readJson, readVerdictFile, writeJson, createJson,
+  loadState, saveState, withFactoryLock, factoryWriter, treeDigest, outputDir };

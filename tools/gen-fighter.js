@@ -131,24 +131,30 @@ function verifyApprovedModelSheet(id, file, sha256) {
 
 function resolveModelSheets(id, rootDir = ROOT, modelSheet) {
   if (modelSheet !== undefined) {
-    const { name, landmarks, chroma, chromaName, disambiguate, sheets, sha256 } = modelSheet || {};
+    const { name, landmarks, chroma, chromaName, disambiguate, sheets, sha256, supportingSheets = [] } = modelSheet || {};
     if (!Array.isArray(sheets) || sheets.length !== 1) {
       throw Error(`Approved model sheet descriptor for "${id}" requires exactly one PNG`);
     }
-    const [file] = sheets;
+    if (!Array.isArray(supportingSheets)) throw Error(`Invalid supporting sheets for "${id}"`);
     if (![name, landmarks, chromaName].every(value => typeof value === 'string' && value.trim()) ||
       typeof chroma !== 'string' || !/^#[0-9a-f]{6}$/i.test(chroma) ||
-      (disambiguate != null && typeof disambiguate !== 'string') ||
-      typeof file !== 'string' || !path.isAbsolute(file) || path.extname(file).toLowerCase() !== '.png' ||
-      typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
+      (disambiguate != null && typeof disambiguate !== 'string')) {
       throw Error(`Invalid approved model sheet descriptor for "${id}"`);
     }
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
-      throw Error(`Missing locked design sheet for "${id}": ${file}`);
-    }
-    const resolved = fs.realpathSync(file);
-    verifyApprovedModelSheet(id, resolved, sha256);
-    return { name, landmarks, chroma, chromaName, disambiguate, resolvedSheets: [resolved], sha256 };
+    const checkedSheets = [{ file: sheets[0], sha256 }, ...supportingSheets].map(sheet => {
+      const { file, sha256 } = sheet || {};
+      if (typeof file !== 'string' || !path.isAbsolute(file) || path.extname(file).toLowerCase() !== '.png' ||
+          typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
+        throw Error(`Invalid locked design sheet descriptor for "${id}"`);
+      }
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+        throw Error(`Missing locked design sheet for "${id}": ${file}`);
+      }
+      const resolved = fs.realpathSync(file);
+      verifyApprovedModelSheet(id, resolved, sha256);
+      return { file: resolved, sha256 };
+    });
+    return { name, landmarks, chroma, chromaName, disambiguate, resolvedSheets: checkedSheets.map(sheet => sheet.file), checkedSheets };
   }
   if (!Object.hasOwn(MODEL_SHEETS, id)) {
     throw Error(`Fighter "${id}" requires an approved model sheet descriptor`);
@@ -249,7 +255,7 @@ function buildPrompt({ fighter, sheetInfo, move, pose, templateBasename, guardAn
       anchorWindup,
       '',
       '[1-FRAME HAND-INKED SMEAR TECHNIQUE]',
-      `Match the exact joint placement and full target reach of the pose template (${templateBasename}).`,
+      `Redraw the entire body for this exposure. Follow the pose guide (${templateBasename}) for balance and full target reach, using the approved fighter's proportions and anatomy.`,
       `Apply classic 1980s-90s hand-drawn 2D arcade smear animation ONLY to the striking limb (${limb}):`,
       `- Stretch and taper the ${limb} smoothly along the swing trajectory into an expressive multi-edge ink smear connecting the shoulder/hip to the full-reach impact silhouette.`,
       '- Use integrated cel-shaded speed streaks and crisp black contour lines inside the stretched limb silhouette (NO blurry photographic motion blur, NO detached floating swooshes or comic text).',
@@ -272,7 +278,7 @@ function buildPrompt({ fighter, sheetInfo, move, pose, templateBasename, guardAn
     'Keep head-to-body ratio, head size, shoulder width, limb thickness, glove/shoe scale, and costume proportions 100% locked to the model sheet and guard_01 reference — zero shrinkage or bloat.',
     '',
     '[EXACT POSE & FOOT-PLANT CONDITIONING]',
-    `Match the EXACT silhouette, spine lean, head angle, arm/hand positions, knee bend, and leg spacing of the attached pose template guide (${templateBasename}) — do NOT copy the mannequin colors/stick-figure lines, render ${sheetInfo.name} in that exact pose.`,
+    `Redraw the entire body for this exposure. Use the pose guide (${templateBasename}) for spine lean, weight transfer, head angle, limb positions and spacing. Draw ${sheetInfo.name}'s own silhouette and anatomy, preserving the approved character's proportions.`,
     `- Move / Pose: ${move} (${pose.id}, phase="${pose.phase}", floor baseline GY=612)`,
     `- Foot support contract: ${fpDesc}`,
     'Ensure both hands and both feet are anatomically clean, grounded soles sit flat on the implied GY=612 horizontal baseline (unless airborne), and loose garments/hair/tail follow the momentum.'
@@ -336,17 +342,16 @@ function buildGenerationManifest({
   if (!ARCHETYPES.has(archetype)) {
     throw Error(`Invalid --archetype "${archetype}". Expected one of: ${[...ARCHETYPES].join(', ')}`);
   }
-  const guardAnchor = resolveGuardAnchor(fighter, fighterOutDir, {
-    rootDir,
-    artDir,
-    anchor: options.anchor
-  });
+  const guardAnchor = options.requireRegisteredGuard && !options.anchor ? { path: null, source: null }
+    : resolveGuardAnchor(fighter, fighterOutDir, { rootDir, artDir, anchor: options.anchor });
 
+  const quote = value => /^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
   const extraRegFlags = [
-    options.artDir ? `--art-dir ${artDir}` : '',
-    options.templatesDir ? `--templates-dir ${templatesDir}` : '',
-    '--allow-incomplete-move'
-  ].filter(Boolean).join(' ');
+    ...(options.artDir ? ['--art-dir', artDir] : []),
+    ...(options.templatesDir ? ['--templates-dir', templatesDir] : []),
+    '--allow-incomplete-move',
+    ...(options.strictRegistration ? ['--strict'] : [])
+  ];
 
   const jobs = [];
 
@@ -388,6 +393,7 @@ function buildGenerationManifest({
       const posesPng = sheetInfo.resolvedSheets[1] || null;
       refImages.push(turnaroundPng);
       if (posesPng) refImages.push(posesPng);
+      if (sheetInfo.checkedSheets) refImages.push(...sheetInfo.resolvedSheets.slice(2));
 
       const isGuard01 = move === 'guard' && (pose.id === 'guard_01' || idx === 0);
       const useGuardAnchor = guardAnchor.path && (!isGuard01 || fighter === 'mag');
@@ -430,6 +436,11 @@ function buildGenerationManifest({
       const jobId = `${fighter}__${move}__${pose.id}`;
 
       const tlEntry = tlByPose.get(pose.id);
+      const regFlags = [
+        ...extraRegFlags,
+        ...(options.strictRegistration && (move === 'jab' || move === 'kick') ? ['--check-reach'] : []),
+        ...(pose.smear ? ['--allow-smear-stretch'] : [])
+      ];
       jobs.push({
         jobId,
         fighter,
@@ -451,7 +462,8 @@ function buildGenerationManifest({
           duration: tlEntry?.duration ?? 1,
           groundY: 612
         },
-        registerCommand: `node tools/register-frame.js --fighter ${fighter} --move ${move} --pose ${pose.id} --input ${rawOutputPath} ${extraRegFlags}`,
+        registerCommand: ['node', 'tools/register-frame.js', '--fighter', fighter, '--move', move, '--pose', pose.id,
+          '--input', rawOutputPath, ...regFlags].map(quote).join(' '),
         prompt
       });
     }
@@ -484,9 +496,12 @@ function generateFighterImages({
     })
   }));
   const { archetype, jobs } = manifest;
-  const { sha256, resolvedSheets } = sheetInfo;
+  const { checkedSheets, resolvedSheets } = sheetInfo;
+  const verifySheets = () => {
+    for (const sheet of checkedSheets ?? []) verifyApprovedModelSheet(fighter, sheet.file, sheet.sha256);
+  };
   return withImageOutputOwnership(outBase, fighterOutDir, jobs, mode, ownerClaims => {
-    if (sha256) verifyApprovedModelSheet(fighter, resolvedSheets[0], sha256);
+    verifySheets();
     if (guardAnchor.png && !fs.existsSync(guardAnchor.path)) writeFileAtomic(guardAnchor.path, guardAnchor.png);
     for (const { jobId, prompt } of jobs) {
       writeFileAtomic(path.join(fighterOutDir, 'prompts', `${jobId}.txt`), prompt + '\n');
@@ -502,12 +517,12 @@ function generateFighterImages({
 
     if (mode === 'api' && jobs.length > 0) {
       if (sourceState) assertFighterSourceUnchanged(artDir, sourceState);
-      if (sha256) verifyApprovedModelSheet(fighter, resolvedSheets[0], sha256);
+      verifySheets();
       runImageRunner({
         rootDir,
         manifestPath,
         ...imageRunnerPathOptions({ rootDir, artDir, templatesDir, outBase, fighterOutDir, anchor: options.anchor, jobs }),
-        ...(sha256 ? {
+        ...(checkedSheets ? {
           referenceFiles: [...resolvedSheets, ...(options.anchor ? [path.resolve(options.anchor)] : [])]
         } : {}),
         ownerClaims,

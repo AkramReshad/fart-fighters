@@ -1,269 +1,274 @@
-const fs = require('node:fs/promises');
+const fs = require('node:fs');
 const path = require('node:path');
-const { ALPHA_CUTOFF, trimPng } = require('../webp-sheet.js');
-const { poseToSpec } = require('../atlas-packer.js');
+const { createHash } = require('node:crypto');
+const { prepare } = require('../atlas-packer.js');
+const { withFighterSourceRead } = require('../fighter-registration.js');
+const { CORE_MOVES, genFighter } = require('../gen-fighter.js');
+const { readPng } = require('../png.js');
 const { validateFighterDir } = require('../validate-source.js');
-const { clips: supplemental, loops } = require('./controller-clips.js');
+const { ALPHA_CUTOFF, readLegacySheet, split, trimPng } = require('../webp-sheet.js');
+const { directory, fingerprint, readJson, regular, treeDigest, writeJson } = require('./state.js');
+const { productionReferences } = require('./drawings.js');
 
+const SHEET = /^[a-z][a-zA-Z0-9_]*$/;
+const PNG = /^[a-zA-Z0-9_.-]+\.png$/;
 const ATLAS_FORMATS = ['webp', 'astc', 'ktx2'];
-const GUTTER = 4;
-const PROFILES = {
-  'water-dragon': {
-    files: ['poses.js', 'dragon.js', 'dragon-head.js', 'dragon-limbs.js'],
-    load(gameplayScale) {
-      const { VIEW, poseFor } = require('./poses.js');
-      return {
-        poseFor,
-        render: require('./dragon.js').renderDragon,
-        ...VIEW,
-        worldScale: 0.70 * (gameplayScale / 1.44)
-      };
-    }
-  }
-};
-const RENDER_PROFILES = Object.freeze(Object.keys(PROFILES));
-const CONCEPT_VARIANT = /^concept-[1-3]$/;
 
-function getRenderProfileFiles(name) {
-  return Object.hasOwn(PROFILES, name) ? [...PROFILES[name].files] : [];
-}
-
-// Each exposure starts at the specified simulation tick. Strike contact
-// windows match the shared normals in src/sim.js.
-const CORE = {
-  guard: { cycleTicks: 44, exposures: [
-    [0, 1, 'guard'], [8, 2, 'guard'], [13, 3, 'transition_snap'],
-    [16, 4, 'guard'], [23, 5, 'guard'], [27, 6, 'transition_snap'],
-    [29, 4, 'guard'], [35, 2, 'guard']
-  ] },
-  walk: { cycleTicks: 16, repeat: true, stride: true, exposures: [
-    [0, 1, 'contact'], [2, 2, 'anticipation'], [4, 3, 'transition_snap'], [6, 4, 'apex'],
-    [8, 5, 'contact'], [10, 6, 'anticipation'], [12, 7, 'transition_snap'], [14, 8, 'recovery']
-  ] },
-  'walk-stop': { clip: 'walkStop', cycleTicks: 6, stride: true, exposures: [
-    [0, 1, 'brake'], [1, 2, 'brake'], [2, 3, 'transition_snap'],
-    [3, 4, 'follow_through'], [4, 5, 'recovery']
-  ] },
-  jump: { cycleTicks: 55, hurtHeight: 128, exposures: [
-    [0, 1, 'anticipation', 'takeoff'], [1, 2, 'transition_snap', 'launch'],
-    [2, 3, 'follow_through', 'rise'], [12, 4, 'apex', 'apex'],
-    [32, 5, 'follow_through', 'descend'], [46, 6, 'transition_snap', 'fall'],
-    [50, 7, 'recovery', 'land'], [52, 8, 'recovery', 'land_rise'], [54, 9, 'recovery', 'settle']
-  ] },
-  jab: { cycleTicks: 15, hit: { startTick: 4, endTick: 7, box: [14, 112, 72, 32] }, exposures: [
-    [0, 1, 'guard'], [1, 2, 'anticipation'], [2, 3, 'transition_snap'], [3, 4, 'smear'], [4, 5, 'contact'],
-    [8, 6, 'follow_through'], [10, 7, 'recovery'], [12, 8, 'transition_snap'], [13, 1, 'guard']
-  ] },
-  kick: { cycleTicks: 28, hit: { startTick: 8, endTick: 13, box: [14, 88, 100, 50] }, exposures: [
-    [0, 1, 'anticipation'], [2, 2, 'anticipation'], [4, 3, 'anticipation'], [6, 4, 'transition_snap'],
-    [7, 5, 'smear'], [8, 6, 'contact'], [14, 7, 'follow_through'], [16, 8, 'follow_through'],
-    [19, 9, 'recovery'], [21, 10, 'transition_snap'], [24, 11, 'guard']
-  ] }
+// These sheets supply poses that the shared stance controller selects directly.
+const STANCE_SHEETS = {
+  stride: { slots: [9, 10, 11, 12], action: 'Forward dash. Drive from a planted rear foot, gather both legs, then settle into guard.' },
+  air: { slots: [3, 4], action: 'Apex and falling drawings used during a backdash. Keep limbs tucked and point the body along the retreat.' },
+  low: { slots: [1, 2, 3, 4], action: 'Descent, grounded crouch and recovery. Lower the hips and keep the support stable.' },
+  contact: { slots: [9, 10, 11, 12], action: 'Throw victim. Show the grip taking weight, the turn or lift, and the release.' },
+  hurt: { slots: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12], action: 'High cover, low cover, head recoil and body recoil. Make their silhouettes distinct.' },
+  fall: { slots: [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12], action: 'Launch, descent, bounce, grounded knockdown and rising. Show the floor receiving and supporting the body.' }
 };
 
-async function writeJson(file, value) {
-  await fs.writeFile(file, JSON.stringify(value, null, 2) + '\n');
+function artPath(sourceDir) {
+  directory(sourceDir);
+  return path.join(sourceDir, 'art');
 }
 
-function rawImage(sharp, pixels, width, height) {
-  return sharp(pixels, { raw: { width, height, channels: 4 } });
+function readDrawingInputs({ sourceDir }) {
+  const artDir = artPath(sourceDir);
+  const refs = path.join(sourceDir, 'references');
+  const art = directory(artDir) ? withFighterSourceRead(artDir, () => treeDigest(artDir)) : null;
+  const references = directory(refs) ? treeDigest(refs) : null;
+  return fingerprint({ art, references });
 }
 
-async function rasterize(context, clip, index, pose) {
-  const { profile, sharp, design, concept, plan } = context;
-  const { width, height } = profile;
-  const geometry = {};
-  const svg = profile.render(pose, design, { concept, plan, geometry });
-  const { data, info } = await sharp(Buffer.from(svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  const label = `${clip} drawing ${index + 1}`;
-  if (info.width !== width || info.height !== height || info.channels !== 4) {
-    throw Error(`${label} rendered at ${info.width}×${info.height} with ${info.channels} channels. Expected ${width}×${height} RGBA.`);
-  }
-  const cell = trimPng({ w: width, h: height, pixels: data, alphaCutoff: ALPHA_CUTOFF }, label);
-  if (cell.x0 < GUTTER || cell.y0 < GUTTER || cell.x0 + cell.width > width - GUTTER ||
-      cell.y0 + cell.height > height - GUTTER) {
-    throw Error(`${label} reaches the edge of its ${width}×${height} source canvas ` +
-      `(ink at ${cell.x0},${cell.y0} with ${cell.width}×${cell.height} bounds)`);
-  }
-  return { data, cell, geometry };
-}
-
-function anatomy(pose, profile) {
-  const { originX, groundY, worldScale } = profile;
-  const round = n => Math.round(n * 1000) / 1000;
-  const point = ([x, y]) => [round((x - originX) * worldScale), round((groundY - y) * worldScale)];
-  const { nearLeg: rear, farLeg: lead } = pose;
-  const rearFoot = point(rear.contact);
-  const leadFoot = point(lead.contact);
-  const planted = rear.planted ? (lead.planted ? 'both' : 'rear') : (lead.planted ? 'lead' : 'none');
-  const root = rear.planted ? rearFoot : lead.planted ? leadFoot : [null, null];
-  const directionLength = Math.hypot(...pose.jetDirection);
-  if (!(directionLength > 0) || !Number.isFinite(directionLength)) throw Error('Pose is missing a finite outlet direction');
-  const butt = point(pose.jetOrigin);
+function seedFighter(brief) {
+  const { archetype, scale, density, strideLength } = brief.gameplay;
   return {
-    head: point(pose.head),
-    hip: point(pose.hip),
-    butt,
-    vent: [...butt, ...pose.jetDirection.map(n => round(n / directionLength))],
-    footPlant: { planted, anchorX: root[0], anchorY: root[1],
-      rearX: rear.planted ? rearFoot[0] : null, leadX: lead.planted ? leadFoot[0] : null },
-    feet: { rear: rearFoot, lead: leadFoot },
-    ankles: { rear: point(rear.ankle), lead: point(lead.ankle) }
+    schemaVersion: 1, id: brief.id, archetype, scale, density, pixelsPerUnit: 1, strideLength,
+    atlasReady: ATLAS_FORMATS, coveredMoves: [], legacySheets: 'layout.json'
   };
 }
 
-async function draw(context, { move, clip, index, count, tick, cycleTicks, phase, repeat }) {
-  const { profile, design, concept } = context;
-  const detail = {
-    index, count, tick, celNumber: index + 1, phase, cycleTicks,
-    tickProgress: tick / Math.max(1, cycleTicks - 1),
-    strideLength: design.gameplay.strideLength, scale: profile.worldScale,
-    variant: concept?.variantId
-  };
-  const pose = profile.poseFor(move, index / Math.max(1, count - (repeat ? 0 : 1)), detail);
-  const raster = await rasterize(context, clip, index, pose);
-  const anchors = anatomy(pose, profile);
-  context.anchors[clip].push(anchors);
-  context.rig[clip].push({ tick, phase, ...pose, geometry: raster.geometry });
-  return { ...raster, anchors, pose };
-}
-
-function sourceCrop(cell, { width, height, originX, groundY }) {
-  const left = Math.min(Math.floor(originX), cell.x0) - GUTTER;
-  const top = Math.min(Math.floor(groundY), cell.y0) - GUTTER;
-  const right = Math.max(Math.ceil(originX), cell.x0 + cell.width) + GUTTER;
-  const bottom = Math.max(Math.ceil(groundY), cell.y0 + cell.height) + GUTTER;
-  if (left < 0 || top < 0 || right > width || bottom > height) throw Error('Sprite crop exceeds the rig canvas');
-  return { left, top, width: right - left, height: bottom - top };
-}
-
-async function exportCore(context, move, definition) {
-  const { artDir, profile, design, sharp } = context;
-  const { id, gameplay } = design;
-  const { exposures, cycleTicks, stride, hit, repeat } = definition;
-  const clip = definition.clip || move;
-  const moveDir = path.join(artDir, 'frames', move);
-  await fs.mkdir(moveDir, { recursive: true });
-  const poses = [];
-  const count = Math.max(...exposures.map(([, drawing]) => drawing));
-  for (let index = 0; index < count; index++) {
-    const [tick, , phase, role] = exposures.find(([, drawing]) => drawing === index + 1);
-    const { data, cell, anchors } = await draw(context, {
-      move, clip, index, count, tick, cycleTicks, phase, repeat: repeat || move === 'guard'
-    });
-    const smear = phase === 'smear';
-    const number = String(index + 1).padStart(2, '0');
-    const poseId = [move.replace('-', '_'), number, role || (smear ? 'smear' : '')].filter(Boolean).join('_');
-    const file = `${poseId}.png`;
-    const crop = sourceCrop(cell, profile);
-    await rawImage(sharp, data, profile.width, profile.height).extract(crop).png().toFile(path.join(moveDir, file));
-    const { head, hip, butt, vent, footPlant } = anchors;
-    poses.push({
-      id: poseId, file, celNumber: index + 1, width: crop.width, height: crop.height,
-      pivot: { x: profile.originX - crop.left, y: profile.groundY - crop.top },
-      scale: profile.worldScale, visibleHeight: cell.height * profile.worldScale,
-      dx: 0, lift: 0, smear, footPlant, anchors: { head, hip, butt, vent }
-    });
+function spriteHash(image, cell) {
+  const hash = createHash('sha256').update(`${cell.width}x${cell.height}:`);
+  const row = Buffer.alloc(cell.width * 4);
+  for (let y = cell.y0; y < cell.y0 + cell.height; y++) {
+    row.fill(0);
+    const start = Math.max(cell.x0, cell.left(y));
+    const end = Math.min(cell.x0 + cell.width, cell.right(y));
+    for (let x = start; x < end; x++) {
+      const pixel = (y * image.w + x) * 4;
+      if (image.pixels[pixel + 3] >= ALPHA_CUTOFF) {
+        image.pixels.copy(row, (x - cell.x0) * 4, pixel, pixel + 4);
+      }
+    }
+    hash.update(row);
   }
-  const timeline = exposures.map(([tick, drawing, phase], index) => ({
-    tick, duration: (exposures[index + 1]?.[0] ?? cycleTicks) - tick,
-    pose: poses[drawing - 1].id,
-    phase, footPlantTick: move === 'walk' && phase === 'contact',
-    brakeTick: move === 'walk-stop' && index === 0,
-    ...(move === 'walk' ? { distance: gameplay.strideLength * index / count } : {})
-  }));
-  await writeJson(path.join(moveDir, 'move.json'), {
-    schemaVersion: 1, fighter: id, archetype: gameplay.archetype, move, format: 'png-frames',
-    atlasReady: ATLAS_FORMATS, clip, pixelsPerUnit: 1 / profile.worldScale,
-    strideLength: stride ? gameplay.strideLength : 0,
-    cycleTicks, poses, timeline, boxes: { hurt: [[-27, 0, 54, definition.hurtHeight || 178]], hit: hit ? [hit] : [] }
+  return hash.digest('hex');
+}
+
+function requireFiles(dir, allowed) {
+  if (!directory(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!allowed(entry)) throw Error(`Unsupported drawing source entry ${path.join(dir, entry.name)}`);
+  }
+}
+
+function sourceInputs(artDir) {
+  requireFiles(artDir, entry => (entry.isDirectory() && entry.name === 'frames') ||
+    (entry.isFile() && (['fighter.json', 'layout.json'].includes(entry.name) ||
+      (entry.name.endsWith('.webp') && SHEET.test(path.basename(entry.name, '.webp'))))));
+  const framesDir = path.join(artDir, 'frames');
+  requireFiles(framesDir, entry => entry.isDirectory() && CORE_MOVES.includes(entry.name));
+
+  const manifest = path.join(artDir, 'fighter.json');
+  const layoutPath = path.join(artDir, 'layout.json');
+  const missing = [manifest, layoutPath].filter(file => !regular(file));
+  const layout = readJson(layoutPath);
+  if (!missing.includes(layoutPath) && (!layout?.sheets || typeof layout.sheets !== 'object' || Array.isArray(layout.sheets) ||
+      !Number.isFinite(layout.density) || layout.density <= 0 ||
+      Object.keys(layout).some(key => !['sheets', 'density'].includes(key)))) {
+    throw Error(`Invalid supplemental sheet layout ${layoutPath}`);
+  }
+  const sheets = Object.entries(layout?.sheets ?? {});
+  if (layout) {
+    const unlisted = fs.readdirSync(artDir).filter(name => name.endsWith('.webp') &&
+      !Object.hasOwn(layout.sheets, path.basename(name, '.webp')));
+    if (unlisted.length) throw Error(`Undeclared supplemental sheets in ${layoutPath}: ${unlisted.join(', ')}`);
+  }
+  for (const [clip, sheet] of sheets) {
+    if (!SHEET.test(clip) || ['density', 'src'].includes(clip) || !sheet || typeof sheet !== 'object' ||
+        !Number.isInteger(sheet.columns) || sheet.columns < 1 || !Array.isArray(sheet.cels) ||
+        !sheet.cels.length || sheet.cels.length % sheet.columns ||
+        (sheet.effect !== undefined && typeof sheet.effect !== 'boolean') ||
+        (sheet.seams !== undefined && !Array.isArray(sheet.seams)) ||
+        Object.keys(sheet).some(key => !['columns', 'cels', 'effect', 'matteFloor', 'seams'].includes(key))) {
+      throw Error(`Invalid sheet "${clip}" in ${layoutPath}`);
+    }
+    const sheetPath = path.join(artDir, `${clip}.webp`);
+    if (!regular(sheetPath)) missing.push(sheetPath);
+  }
+
+  let guardAnchor;
+  for (const move of CORE_MOVES) {
+    const dir = path.join(framesDir, move);
+    requireFiles(dir, entry => entry.isFile() && (entry.name === 'move.json' || PNG.test(entry.name)));
+    const file = path.join(dir, 'move.json');
+    const data = readJson(file);
+    if (!data) {
+      missing.push(file);
+      continue;
+    }
+    if (!Array.isArray(data.poses) || !data.poses.length || data.poses.some(pose => !PNG.test(pose?.file))) {
+      throw Error(`${file} must name the registered PNG for each pose`);
+    }
+    const expected = new Set(data.poses.map(pose => pose.file));
+    const unlisted = fs.readdirSync(dir).filter(name => PNG.test(name) && !expected.has(name));
+    if (unlisted.length) throw Error(`Undeclared frame files in ${dir}: ${unlisted.join(', ')}`);
+    for (const png of expected) {
+      const filePath = path.join(dir, png);
+      if (!regular(filePath)) missing.push(filePath);
+    }
+    if (move === 'guard') {
+      const first = data.poses.find(pose => pose.id === 'guard_01');
+      if (first && regular(path.join(dir, first.file))) guardAnchor = path.join(dir, first.file);
+    }
+  }
+  return { missing, guardAnchor };
+}
+
+function validateSource({ repoRoot, brief, artDir }) {
+  const layout = readJson(path.join(artDir, 'layout.json'));
+  const pngCache = new Map();
+  const { fighterMeta, moves } = validateFighterDir(artDir, {
+    expectedId: brief.id, strict: true, checkSim: true, rootDir: repoRoot, pngCache
   });
-}
-
-async function exportSheet(context, clip, ticks) {
-  const { artDir, profile, sharp } = context;
-  const { width, height, originX, groundY, worldScale } = profile;
-  const columns = Math.min(5, Math.ceil(Math.sqrt(ticks.length * height / width)));
-  const rows = Math.ceil(ticks.length / columns);
-  const sheetWidth = columns * width;
-  const sheetHeight = rows * height;
-  const sheet = Buffer.alloc(sheetWidth * sheetHeight * 4);
-  const cycleTicks = loops[clip] ?? ticks[ticks.length - 1] + 1;
-  const cels = [];
-  for (const [index, tick] of ticks.entries()) {
-    const { data, cell } = await draw(context, {
-      move: clip, clip, index, count: ticks.length, tick, cycleTicks, repeat: Boolean(loops[clip])
-    });
-    const targetX = width * (index % columns);
-    const targetY = height * Math.floor(index / columns);
-    for (let y = 0; y < height; y++) {
-      data.copy(sheet, ((targetY + y) * sheetWidth + targetX) * 4, y * width * 4, (y + 1) * width * 4);
+  for (const key of ['archetype', 'scale', 'density', 'strideLength']) {
+    if (fighterMeta[key] !== brief.gameplay[key]) throw Error(`fighter.json ${key} must match the brief`);
+  }
+  if (fighterMeta.legacySheets !== 'layout.json') throw Error('fighter.json must reference layout.json');
+  for (const [move, data] of moves) {
+    const artByPose = new Map(data.poses.map(pose => {
+      if (pose.controllerCel) throw Error(`${move}/${pose.id} must use the authored source cel directly.`);
+      const file = path.join(artDir, 'frames', move, pose.file);
+      const image = readPng(file, { cache: pngCache });
+      const hash = spriteHash(image, trimPng(image, file));
+      return [pose.id, `${hash}:${pose.flip === true}`];
+    }));
+    const shown = data.timeline.map(entry => artByPose.get(entry.pose));
+    if (new Set(shown).size < 2) throw Error(`${move} is frozen. Draw distinct full-body poses.`);
+    for (let i = 1; i < shown.length; i++) {
+      if (shown[i] === shown[i - 1] && data.timeline[i].pose !== data.timeline[i - 1].pose) {
+        throw Error(`${move} has identical cels at tick ${data.timeline[i].tick}. Use a held exposure or redraw the second pose.`);
+      }
     }
-    cels.push(poseToSpec(cell, { pivot: { x: originX, y: groundY }, scale: worldScale }, {}, null));
   }
-  while (cels.length < rows * columns) cels.push(null);
-  await rawImage(sharp, sheet, sheetWidth, sheetHeight).webp({ lossless: true, effort: 2 })
-    .toFile(path.join(artDir, `${clip}.webp`));
-  return { columns, cels };
+  const coreClips = new Set([...moves.values()].map(move => move.clip));
+  const packedSheets = new Map();
+  for (const [clip, sheet] of Object.entries(layout.sheets)) {
+    const file = path.join(artDir, `${clip}.webp`);
+    const image = readLegacySheet(file, sheet);
+    const cells = split(image, sheet.columns, sheet.cels.length / sheet.columns, sheet.seams);
+    const drawings = new Set();
+    const slots = [];
+    const preserved = fighterMeta.preserveLegacySlots?.[clip] ?? [];
+    const overridden = coreClips.has(clip);
+    const alias = fighterMeta.legacyAlias?.[clip];
+    if (sheet.effect && sheet.cels.includes(null)) throw Error(`Effect sheet ${clip} needs art in every slot`);
+    sheet.cels.forEach((spec, index) => {
+      if (spec === null) return;
+      const cell = cells[index];
+      const slot = index + 1;
+      if (!cell) throw Error(`${clip} ${slot} is an empty declared cel`);
+      try {
+        prepare(cell, spec, layout.density, sheet.effect === true);
+      } catch (error) {
+        throw Error(`Invalid registration for ${clip} ${slot}: ${error.message}`);
+      }
+      if (overridden && !alias && !preserved.includes(slot)) return;
+      slots.push(slot);
+      drawings.add(spriteHash(image, cell));
+    });
+    if (slots.length > 1 && drawings.size < 2) throw Error(`${clip} is a sequence of copies of one drawing`);
+    if ((!overridden || alias) && !slots.length) throw Error(`${clip} has no registered drawings`);
+    if (!sheet.effect) packedSheets.set(alias ?? clip, slots);
+  }
+  for (const [clip, { slots }] of Object.entries(STANCE_SHEETS)) {
+    const supplied = packedSheets.get(clip) ?? [];
+    const missing = slots.filter(slot => !supplied.includes(slot));
+    if (missing.length) throw Error(`Shared stance needs ${clip} sheet cels ${missing.join(', ')}`);
+  }
 }
 
-async function generateArt({ repoRoot, design, artDir, concept, plan }) {
-  const profileName = design.art.renderProfile;
-  if (!Object.hasOwn(PROFILES, profileName)) {
-    const error = Error(`Select a registered fighter render profile in art.renderProfile. Available profiles: ${RENDER_PROFILES.join(', ')}`);
-    error.code = 'FACTORY_UNSUPPORTED_RENDER_PROFILE';
-    throw error;
+function copyInputs(source, target) {
+  if (directory(source)) fs.cpSync(source, target, { recursive: true, errorOnExist: true, force: false });
+}
+
+function makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing }) {
+  const { id, name } = brief;
+  let fighterSeed;
+  const manifest = path.join(artDir, 'fighter.json');
+  if (!regular(manifest)) {
+    fighterSeed = path.join(target, 'fighter-seed.json');
+    writeJson(fighterSeed, seedFighter(brief));
   }
-  const approved = plan?.approvedConcept;
-  if (!CONCEPT_VARIANT.test(concept?.variantId) || approved?.variantId !== concept.variantId ||
-      approved.imagePath !== concept.imagePath || approved.sha256 !== concept.sha256) {
-    const error = Error('Art generation requires a production plan for the selected concept variant');
-    error.code = 'FACTORY_UNSUPPORTED_CONCEPT_VARIANT';
-    throw error;
-  }
-  const profile = PROFILES[profileName].load(design.gameplay.scale);
-  const sharp = require('sharp');
-  sharp.concurrency(1);
-  sharp.cache(false);
-  const target = path.resolve(artDir);
+  const generation = genFighter({
+    rootDir: repoRoot, fighter: id, archetype: brief.gameplay.archetype, artDir, anchor: guardAnchor,
+    outDir: path.join(target, 'generation', id), mode: 'manifest', strictRegistration: true, requireRegisteredGuard: true,
+    modelSheet: { ...plan.modelSheet, supportingSheets: references.map(({ path: file, sha256 }) => ({ file, sha256 })) },
+    ...(!guardAnchor && { moves: ['guard'], poses: ['guard_01'] })
+  });
+  const evidence = path.join(target, 'drawing-plan.json');
+  const style = [
+    `Draw original whole-body hand-inked arcade cels for ${name} from the selected concept and production reference sheets.`,
+    `Hold this character's exact design: ${plan.modelSheet.landmarks}`,
+    plan.modelSheet.disambiguate,
+    'Draw each new action with clean silhouette, anatomically continuous joints, matched face and body volumes, and deliberate weight transfer.',
+    'Use the same screen-right three-quarter stage camera as guard. Keep the body separate from effects, separate the cels with clear gutters and preserve transparent edges.'
+  ].filter(Boolean).join(' ');
+  const referenceImages = [plan.approvedConcept.imagePath, ...references.map(entry => entry.path), ...(guardAnchor ? [guardAnchor] : [])];
+  writeJson(evidence, {
+    schemaVersion: 1, fighter: id, artDir, approvedConcept: plan.approvedConcept,
+    references: plan.jobs.map(job => ({ ...job, outputPath: path.join(sourceDir, 'references', job.relativeOutputPath) })),
+    ...(fighterSeed && { fighterSeed, installSeedAt: manifest }),
+    coreManifest: generation.manifestPath, guardAnchor: guardAnchor ?? null, missing,
+    instructions: [
+      'Establish and inspect guard_01 for the selected character before drawing the rest of the core poses.',
+      'Put each raw drawing at the job rawOutputPath and run registerCommand from the repository. Inspect the registered alpha, floor supports, strike reach and pivot.',
+      'Author supplemental poses in the layout.json and transparent WebP sheet format. Use one-based cel numbers and keep controller timelines aligned to the authored drawings.',
+      'Make a separate whole-body drawing whenever an action changes weight, silhouette or contact. Reuse a declared cel for a deliberately held exposure.'
+    ],
+    supplemental: Object.entries(STANCE_SHEETS).map(([clip, { slots, action }]) => ({
+      clip, slots, referenceImages, outputPath: path.join(artDir, `${clip}.webp`), prompt: `${style} ${action}`
+    })),
+    specialActions: Object.entries(brief.gameplay.specials).map(([slot, special]) => ({
+      slot, referenceImages,
+      prompt: `${style} Act out ${special.name} from this description. ${special.description} Draw the load, release, follow-through and return. Emission direction is ${special.direction} degrees relative to facing. Agree on contact and release with combat and register each drawing in the controller timeline.`
+    }))
+  });
+  return { status: 'blocked', message: 'Finish the original drawing inputs in the art handoff and run the factory again.', evidence };
+}
+
+function prepareDrawings({ repoRoot, sourceDir, brief, plan, target }) {
+  const artDir = artPath(sourceDir);
+  const referencesDir = path.join(sourceDir, 'references');
+  const input = readDrawingInputs({ sourceDir });
   try {
-    if ((await fs.readdir(target)).length) throw Error(`Fighter source directory is already populated: ${target}`);
+    return withFighterSourceRead(artDir, () => {
+      const { missing, guardAnchor } = sourceInputs(artDir);
+      const { references, missing: missingReferences } = productionReferences(plan, referencesDir);
+      missing.push(...missingReferences);
+      if (missing.length) {
+        return makeHandoff({ repoRoot, sourceDir, artDir, target, brief, plan, references, guardAnchor, missing });
+      }
+
+      const frozenArt = path.join(target, 'source');
+      copyInputs(artDir, frozenArt);
+      copyInputs(referencesDir, path.join(target, 'references'));
+      const frozen = fingerprint({ art: treeDigest(frozenArt), references: treeDigest(path.join(target, 'references')) });
+      if (input !== frozen) throw Error('Drawing inputs changed while taking the source snapshot. Run the factory again.');
+      validateSource({ repoRoot, brief, artDir: frozenArt });
+      return { status: 'passed' };
+    });
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    return { status: 'failed', message: error.message, diagnostics: [{ stage: 'art', issue: error.message }] };
   }
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  const staged = await fs.mkdtemp(path.join(path.dirname(target), '.fighter-art-'));
-  const anchors = {}, rig = {}, sheets = {};
-  try {
-    const context = { design, artDir: staged, concept, plan, profile, sharp, anchors, rig };
-    for (const [move, definition] of Object.entries(CORE)) {
-      const clip = definition.clip || move;
-      anchors[clip] = [];
-      rig[clip] = [];
-      await exportCore(context, move, definition);
-    }
-    for (const [clip, ticks] of Object.entries(supplemental)) {
-      anchors[clip] = [];
-      rig[clip] = [];
-      sheets[clip] = await exportSheet(context, clip, ticks);
-    }
-    const { id, gameplay: { archetype, scale, density, strideLength } } = design;
-    await writeJson(path.join(staged, 'fighter.json'), {
-      schemaVersion: 1, id, archetype, scale, density, strideLength, pixelsPerUnit: 1 / profile.worldScale,
-      atlasReady: ATLAS_FORMATS, coveredMoves: Object.keys(CORE), legacySheets: 'layout.json'
-    });
-    await writeJson(path.join(staged, 'layout.json'), { density, sheets });
-    await writeJson(path.join(staged, 'anchors.json'), anchors);
-    const { width, height, originX, groundY, worldScale } = profile;
-    await writeJson(path.join(staged, 'rig-poses.json'), {
-      schemaVersion: 1, canvas: { width, height, originX, groundY, worldScale }, clips: rig
-    });
-    validateFighterDir(staged, { expectedId: id, strict: true, checkSim: true, rootDir: repoRoot });
-    await fs.rename(staged, target);
-  } finally {
-    await fs.rm(staged, { recursive: true, force: true });
-  }
-  return { anchors, anchorsPath: path.join(target, 'anchors.json'), rigPath: path.join(target, 'rig-poses.json') };
 }
 
-module.exports = { RENDER_PROFILES, generateArt, getRenderProfileFiles };
+module.exports = { prepareDrawings, readDrawingInputs };

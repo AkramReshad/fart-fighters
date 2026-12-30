@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { requireProfile } = require('./profiles.js');
+const { compileController } = require('./controller.js');
+const { SLOTS, createCombat } = require('./integration-combat.js');
 
 function replaceOnce(source, anchor, replacement, file) {
   const start = source.indexOf(anchor);
@@ -28,9 +29,9 @@ function simEdits(combat) {
     appendBefore("  ];\n\n  // ---------- moves ----------", `    ${JSON.stringify(combat.fighter)},\n`),
     appendBefore('  // ---------- projectiles ----------', `  Object.assign(M, ${JSON.stringify(combat.moves, null, 2)});\n\n`),
   ];
-  if (Object.keys(combat.projectiles).length) {
-    edits.push(appendBefore('  };\n  function addProj', `${objectEntries(combat.projectiles)},\n`));
-  }
+  if (Object.keys(combat.projectiles).length) edits.push(
+    appendBefore('  };\n  function addProj', `${objectEntries(combat.projectiles)},\n`)
+  );
   return edits;
 }
 
@@ -101,10 +102,27 @@ const BUILD_EDITS = [
   ["    for (const f of order) {\n      const file = kind === 'artifact' && f === 'net.js' ? 'net-room.js' : f;", '    for (const file of order) {'],
 ];
 
-function readController(controllerDir, filename) {
+function readAuthored(controllerDir, filename) {
   const file = path.join(controllerDir, filename);
-  if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`Candidate controller must produce ${filename}`);
-  return fs.readFileSync(file, 'utf8');
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile() || stat.size > 1024 * 1024) throw Error(`Candidate requires a local ${filename} of at most 1 MB`);
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw Error(`Invalid JSON in ${file}: ${error.message}`, { cause: error });
+  }
+}
+
+function readGame(game, file) {
+  const local = path.join(game, file);
+  if (!fs.lstatSync(local).isFile()) throw new Error(`Candidate integration requires a local ${file} file`);
+  return fs.readFileSync(local, 'utf8');
+}
+
+function readSim(source) {
+  const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
+  vm.runInContext(source, context, { filename: 'src/sim.js', timeout: 5000 });
+  return context.FF.sim;
 }
 
 function writeOverlay(root, file, contents) {
@@ -120,7 +138,6 @@ function writeOverlay(root, file, contents) {
 }
 
 function integrateFighter({ repoRoot, gameRoot, brief, controllerDir }) {
-  const profile = requireProfile(brief);
   const repo = fs.realpathSync(repoRoot);
   const game = fs.realpathSync(gameRoot);
   if (game === repo || fs.realpathSync(path.join(game, 'src')) !== path.join(game, 'src')) {
@@ -128,48 +145,53 @@ function integrateFighter({ repoRoot, gameRoot, brief, controllerDir }) {
   }
   const id = brief?.id;
   if (typeof id !== 'string' || !/^[a-z][a-z0-9]{0,31}$/.test(id)) throw new Error('Invalid fighter ID');
-  if (!controllerDir) throw new Error('Candidate integration requires a controller directory');
+  if (!controllerDir) throw new Error('Candidate integration requires a directory with controller.json and combat.json');
   const adapterFile = `src/${id}.js`;
   if (fs.lstatSync(path.join(game, adapterFile), { throwIfNoEntry: false })) {
     throw new Error(`Candidate fighter controller already exists: ${adapterFile}`);
   }
-  const { renderer, effects, outlets } = profile.controller;
-  const controller = readController(controllerDir, id + renderer);
-  const effect = effects ? readController(controllerDir, id + effects) : null;
-  const sockets = outlets ? JSON.parse(readController(controllerDir, id + outlets)) : undefined;
-  const combat = profile.combat.create(brief, sockets);
+  const simSource = readGame(game, 'src/sim.js');
+  const baseline = readSim(simSource);
+  if (baseline.CH.some(fighter => fighter.id === id) || Object.hasOwn(baseline.PK, id) ||
+      SLOTS.some(slot => Object.hasOwn(baseline.M, `${id}_${slot}`))) {
+    throw Error(`Candidate fighter ${id} conflicts with the existing game`);
+  }
+  const combat = createCombat(brief, readAuthored(controllerDir, 'combat.json'), baseline.PK);
+  const design = readAuthored(controllerDir, 'controller.json');
+  const controller = compileController(design, combat);
+  const presentation = {
+    portraitOffset: [0, 180],
+    signatureTip: brief.gameplay.specials.sb.description,
+    signatureHelp: brief.gameplay.specials.sb.description,
+    ...combat.presentation,
+  };
   const editsByFile = {
-    'src/sim.js': simEdits(combat),
-    'src/main.js': mainEdits(id, profile.presentation),
-    'src/page.html': [],
+    'src/main.js': mainEdits(id, presentation),
+    'src/emissions.js': [
+      ['FF.emissions = { projectiles, behind, foreground };', 'FF.emissions = { projectiles, behind, foreground, flying, streams, rearView };'],
+    ],
     'build.js': BUILD_EDITS,
   };
-  for (const [file, edits] of Object.entries(profile.combat.runtimeEdits(id, appendBefore))) {
-    editsByFile[file] = [...(editsByFile[file] ?? []), ...edits];
-  }
-
-  const files = new Map();
+  const files = new Map([
+    ['src/sim.js', patches('src/sim.js', simSource, simEdits(combat))],
+    [adapterFile, controller],
+    ['src/page.html', readGame(game, 'src/page.html').replace(/<meta name="claude:search" content="[^"]*">/,
+      '<meta name="claude:search" content="Fart Fighters arcade fighting game preview. Practice on Bean Street or fight the computer.">')],
+  ]);
   for (const [file, edits] of Object.entries(editsByFile)) {
-    const local = path.join(game, file);
-    if (!fs.lstatSync(local).isFile()) throw new Error(`Candidate integration requires a local ${file} file`);
-    const original = fs.readFileSync(local, 'utf8');
-    const source = file === 'src/page.html'
-      ? original.replace(/<meta name="claude:search" content="[^"]*">/, '<meta name="claude:search" content="Fart Fighters arcade fighting game preview. Practice on Bean Street or fight the computer.">')
-      : patches(file, original, edits);
-    files.set(file, source);
+    files.set(file, patches(file, readGame(game, file), edits));
   }
-  files.set(adapterFile, effect ? `${effect.trimEnd()}\n\n${controller}` : controller);
   for (const [file, contents] of files) {
     if (file.endsWith('.js')) new vm.Script(contents, { filename: file });
   }
-  const runtime = {};
-  vm.runInNewContext(files.get('src/sim.js'), runtime, { filename: 'src/sim.js' });
-  const { CH, M, PK } = runtime.FF.sim;
+  const { CH, M, PK } = readSim(files.get('src/sim.js'));
   const index = CH.findIndex(fighter => fighter.id === id);
-  if (index !== CH.length - 1 || profile.combat.slots.some(slot => !M[CH[index].mv[slot]])) {
+  if (index !== CH.length - 1 || SLOTS.some(slot => !Object.hasOwn(M, CH[index].mv[slot]))) {
     throw new Error(`Candidate fighter ${id} is missing or conflicts with the existing roster`);
   }
-  if (Object.keys(combat.projectiles).some(kind => !PK[kind])) throw new Error(`Candidate projectile registration failed for ${id}`);
+  if (Object.keys(combat.projectiles).some(kind => !Object.hasOwn(PK, kind))) {
+    throw new Error(`Candidate projectile registration failed for ${id}`);
+  }
   for (const [file, content] of files) writeOverlay(game, file, content);
   return { id, index, moveIds: combat.fighter.mv, trainingHash: `#training-${id}`, files: [...files.keys()] };
 }

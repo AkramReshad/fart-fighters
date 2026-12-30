@@ -2,23 +2,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { writeFileAtomic } = require('../gen-common.js');
-const { maybeLoadEnv } = require('../load-env.js');
 const { DEFAULT_MOVES } = require('../qc/capture.js');
+const { captureTelemetryBlocker, evaluateCritic, normalizeVerdict, releaseMotionBlocker, releaseReviewBlocker, releaseTelemetryBlocker,
+  reviewCapturedVerdict, snapshotReviewInputs } = require('../qc/critic.js');
 const { isDigest } = require('../qc/motion-inputs.js');
 const { ROSTER_ORIG5 } = require('../qc/roster.js');
-const { releaseMotionBlocker, releaseReviewBlocker, releaseTelemetryBlocker, snapshotReviewInputs } = require('../qc/critic.js');
+const { evaluateFighterQuality } = require('./quality.js');
+const { FACINGS, readFilm, motionReviewPacket, motionReviewBlocker } = require('./review-motion.js');
+const { readJson, readVerdictFile, treeDigest } = require('./state.js');
 
 const root = path.resolve(__dirname, '../..');
 const threshold = 4;
-const remoteKeys = ['GEMINI_API_KEY', 'GOOGLE_API_KEY'];
 
-function readJson(file) {
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+function writeJson(file, value) {
+  writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function blocked(stage, issue, details = {}) {
-  return { status: 'blocked', message: issue, ...(details.manifestPath && { evidence: details.manifestPath }),
-    diagnostics: [{ stage, issue, ...details }] };
+  return { status: 'blocked', message: issue, ...details, diagnostics: [{ stage, issue }] };
 }
 
 function commandIssue(error) {
@@ -26,237 +27,214 @@ function commandIssue(error) {
   return output ? output.split('\n').slice(-5).join('\n') : error.message;
 }
 
-function frameDiagnostics(stage, flags, captureDir, fighter) {
+function frameDiagnostics(stage, flags, captureDir, fighter, facing) {
   return flags.map(flag => {
     const captureMove = flag.captureMove ?? flag.move;
+    const stem = path.join(captureDir, `${fighter}_${captureMove}`);
     const media = DEFAULT_MOVES.includes(captureMove) ? {
-      clip: path.join(captureDir, `${fighter}_${captureMove}_1x.mp4`),
-      sidecar: path.join(captureDir, `${fighter}_${captureMove}_meta.json`)
+      clip: `${stem}_1x.mp4`, sidecar: `${stem}_meta.json`
     } : {};
-    return { ...flag, stage, ...media };
+    return { ...flag, stage, facing, ...media };
   });
 }
 
-function readPublishedCapture(captureDir, scope) {
-  try {
-    return snapshotReviewInputs(captureDir, scope, null);
-  } catch (error) {
-    if (!error.message.startsWith('QC directory has an incomplete capture publication:')) throw error;
-    return null;
-  }
-}
-
-function telemetryFailure(telemetry, captureDir, fighter, telemetryPath) {
-  const diagnostics = frameDiagnostics('telemetry', telemetry.flaggedTicks ?? [], captureDir, fighter);
-  for (const [move, report] of Object.entries(telemetry.moves ?? {})) {
-    const checks = Object.entries(report.assertions ?? {}).filter(([check, passed]) => check !== 'all_pass' && passed === false);
-    for (const [check] of checks) {
-      if (!diagnostics.some(flag => (flag.captureMove ?? flag.move) === move && flag.check === check)) {
-        diagnostics.push({ stage: 'telemetry', move, check, issue: `Rendered ${move} failed ${check}.` });
+function telemetryFailure(telemetry, captureDir, fighter, facing, telemetryPath) {
+  const diagnostics = frameDiagnostics('telemetry', telemetry.flaggedTicks ?? [], captureDir, fighter, facing);
+  for (const [move, { assertions }] of Object.entries(telemetry.moves ?? {})) {
+    for (const [check, passed] of Object.entries(assertions ?? {})) {
+      if (check !== 'all_pass' && passed === false &&
+          !diagnostics.some(flag => (flag.captureMove ?? flag.move) === move && flag.check === check)) {
+        diagnostics.push({ stage: 'telemetry', move, check, facing, issue: `Rendered ${move} failed ${check}.` });
       }
     }
   }
-  if (!diagnostics.length) diagnostics.push({ stage: 'telemetry', issue: 'Strict rendered telemetry failed.' });
-  return { status: 'failed', message: 'Strict rendered telemetry failed.', evidence: telemetryPath, diagnostics };
+  if (!diagnostics.length) diagnostics.push({ stage: 'telemetry', facing, issue: 'Strict rendered telemetry failed.' });
+  return { status: 'failed', message: `Strict rendered telemetry failed facing ${facing}.`, evidence: telemetryPath, diagnostics };
 }
 
-function telemetryMatchesCapture(telemetry, inputs, fighter, requiresRig) {
-  if (typeof telemetry?.assertions?.all_pass !== 'boolean' || isDigest(telemetry.rigMeasurementsSha256) !== requiresRig) return false;
-  return DEFAULT_MOVES.every(move => {
+function telemetryMatchesCapture(telemetry, inputs, fighter) {
+  return typeof telemetry?.assertions?.all_pass === 'boolean' && DEFAULT_MOVES.every(move => {
     const stem = `${fighter}_${move}`;
     const report = telemetry.moves?.[move];
     const video = inputs.files.get(`${stem}_1x.mp4`);
     const sidecar = inputs.files.get(`${stem}_meta.json`);
-    const rig = report?.rigMeasurements;
-    return report?.move === move
-      && video && sidecar && Number.isSafeInteger(report.frameCount) && report.frameCount === sidecar.json?.ticks?.length
-      && report.captureEvidence?.videoSha256 === video.digest
-      && report.captureEvidence?.sidecarSha256 === sidecar.digest
-      && (!requiresRig || (report.rigMeasurementsSha256 === telemetry.rigMeasurementsSha256
-        && rig?.videoSha256 === video.digest && rig.sidecarSha256 === sidecar.digest
-        && rig.headSamples === report.frameCount && rig.hipSamples === report.frameCount));
+    return report?.move === move && video && sidecar && Number.isSafeInteger(report.frameCount) &&
+      report.frameCount === sidecar.json?.ticks?.length && report.captureEvidence?.videoSha256 === video.digest &&
+      report.captureEvidence?.sidecarSha256 === sidecar.digest;
   });
 }
 
-function verifyPacket(sandboxDir, captureDir, scope, telemetry, requiresRig) {
+function verifyCapture(directory, scope, sandboxDir, facing, telemetry = null) {
+  const inputs = snapshotReviewInputs(directory, scope, telemetry);
+  const capture = inputs.files.get('capture_meta.json')?.json;
+  if (!inputs.fullCoverage || !inputs.captureProof?.complete || !isDigest(inputs.reviewEvidence) ||
+      inputs.captureProof.facing !== facing || inputs.captureProof.wall !== null ||
+      capture?.fighter !== scope.fighter || capture.ref !== scope.reference || capture.requireFullCoverage !== true) {
+    throw Error(`Review requires all current built ${facing}-facing comparison takes.`);
+  }
+  const issue = releaseMotionBlocker(sandboxDir, scope.fighter, capture.moves?.guard, scope.reference);
+  if (issue) throw Error(issue);
+  return inputs;
+}
+
+function verifyPacket(directory, scope, sandboxDir, facing, telemetry) {
   const issue = releaseTelemetryBlocker(sandboxDir, scope.fighter, telemetry, scope.reference);
   if (issue) throw Error(issue);
-  const inputs = snapshotReviewInputs(captureDir, scope, telemetry);
-  if (!inputs.fullCoverage || !inputs.captureProof?.complete || !isDigest(inputs.reviewEvidence) || inputs.captureFailures.length) {
-    throw Error('Review requires a complete current built capture with all required media and passing rendered continuity.');
-  }
-  if (!telemetryMatchesCapture(telemetry, inputs, scope.fighter, requiresRig)) {
-    throw Error('Telemetry does not match the current capture and required measurement mode.');
-  }
-  return inputs.reviewEvidence;
+  const inputs = verifyCapture(directory, scope, sandboxDir, facing, telemetry);
+  const blocker = captureTelemetryBlocker(directory, scope, telemetry, { rootDir: sandboxDir }, inputs);
+  if (blocker) throw Error(blocker);
+  return { directory, inputs, telemetry };
 }
 
-function checkImportedResponse(file, scope, reviewEvidence) {
-  const raw = readJson(file);
-  if (raw?.fighter !== scope.fighter || raw.reference !== scope.reference || raw.reviewEvidence !== reviewEvidence
-      || !['PASS', 'FAIL'].includes(raw.verdict) || !Array.isArray(raw.flaggedTicks)) {
-    throw Error('Independent response must identify this fighter, reference and reviewEvidence and include an explicit verdict and flaggedTicks.');
-  }
-}
-
-async function reviewCandidate(options) {
-  const {
-    sandboxDir, attemptDir, fighter, reference, buildDigest, anatomy, brief, plan,
-    artDir = path.join(sandboxDir, 'art', fighter), controllerDir, allowRemote, verdictPath, runCommand
-  } = options;
-  const scope = { fighter, reference, threshold };
-  if (!isDigest(buildDigest) || !ROSTER_ORIG5.includes(reference) || fighter === reference) {
-    return blocked('review', 'Review requires a built candidate digest and a distinct original roster reference.');
-  }
-
-  const captureDir = path.join(attemptDir, 'capture');
-  const captureMetaPath = path.join(captureDir, 'capture_meta.json');
-  const telemetryPath = path.join(captureDir, 'pose_telemetry.json');
-  const manifestPath = path.join(captureDir, 'critic-manifest.json');
-  const publishedVerdict = path.join(captureDir, 'critic_verdict.json');
-  const requestPath = path.join(attemptDir, 'review-request.json');
-  const scopePath = path.join(attemptDir, 'review-inputs.json');
-  const simulationQualityPath = path.join(attemptDir, 'simulation-quality.json');
-  const attemptScope = { schemaVersion: 1, ...scope, buildDigest };
-  const execute = (file, args, timeout, env) => runCommand(file, args, {
-    cwd: sandboxDir, timeout, env: { PYTHONDONTWRITEBYTECODE: '1', ...env }
-  });
-  const criticArgs = [path.join(sandboxDir, 'tools/qc/critic.js'), fighter,
-    '--ref', reference, '--root', sandboxDir, '--qc-dir', captureDir, '--threshold', String(threshold)];
-  let stage = 'review';
-
+async function generateTelemetry({ directory, scope, sandboxDir, facing, inputs, execute }) {
+  const output = path.join(directory, 'pose_telemetry.json');
+  let failedAssertions = false;
   try {
-    const savedScope = readJson(scopePath);
-    if (savedScope && !isDeepStrictEqual(savedScope, attemptScope)) {
-      return blocked('review', 'Review attempt belongs to a different candidate build or reference. Start a fresh review attempt.');
-    }
-    if (!savedScope) {
-      if (fs.existsSync(captureDir)) return blocked('review', 'Capture directory is missing its review input receipt. Start a fresh review attempt.');
-      writeFileAtomic(scopePath, `${JSON.stringify(attemptScope, null, 2)}\n`);
-    }
+    await execute('uv', ['run', '--offline', '--no-project', '--python', '3.12', '--with', 'rtmlib', '--with', 'onnxruntime',
+      '--with', 'numpy', 'python3', path.join(sandboxDir, 'tools/qc/pose_telemetry.py'), '--input', directory,
+      '--out', output, '--cache-dir', path.join(root, 'artifacts', 'pose-cache'), '--strict-visual'], 900_000);
+  } catch (error) {
+    if (error.code !== 2) throw error;
+    failedAssertions = true;
+  }
+  const telemetry = readJson(output);
+  if (telemetry?.assertions?.all_pass !== !failedAssertions || !telemetryMatchesCapture(telemetry, inputs, scope.fighter) ||
+      verifyCapture(directory, scope, sandboxDir, facing).captureProof.mediaSha256 !== inputs.captureProof.mediaSha256) {
+    throw Error(`Pose telemetry did not produce a current strict ${facing}-facing report consistent with its exit status.`);
+  }
+  return { telemetry, output, failedAssertions };
+}
 
-    stage = 'simulation';
-    let quality;
-    try {
-      const { evaluateFighterQuality } = require('./quality.js');
-      quality = await evaluateFighterQuality({
-        sandboxDir, attemptDir, captureDir, artDir, controllerDir, fighter, reference, anatomy, brief, plan, runCommand
-      });
-      if (!['passed', 'failed', 'blocked'].includes(quality?.status)) throw Error('Quality evaluator did not report a result.');
-    } catch (error) {
-      quality = blocked('simulation', commandIssue(error));
-    }
-    writeFileAtomic(simulationQualityPath, `${JSON.stringify({ ...attemptScope, ...quality }, null, 2)}\n`);
-    if (quality.status !== 'passed') {
-      return { ...quality, message: quality.message ?? `Simulation quality ${quality.status}.`, evidence: simulationQualityPath };
-    }
-
-    stage = 'capture';
-    let currentCapture = readPublishedCapture(captureDir, scope);
-    if (!currentCapture?.captureProof?.complete) {
-      await execute(process.execPath, [path.join(sandboxDir, 'scripts/browser-use/qc.js'), fighter,
-        '--ref', reference, '--capture', '--root', sandboxDir, '--out-dir', captureDir], 600_000);
-      currentCapture = readPublishedCapture(captureDir, scope);
-    }
-    const capture = currentCapture?.files.get('capture_meta.json')?.json;
-    const proof = currentCapture?.captureProof;
-    if (!currentCapture?.fullCoverage || !proof?.complete || proof.facing !== 'right' || proof.wall !== null
-        || capture?.fighter !== fighter || capture.ref !== reference || capture.requireFullCoverage !== true) {
-      throw Error('Capture did not publish all required default-scenario takes and review media for this fighter and reference.');
-    }
-    const guard = capture.moves?.guard;
-    const motionIssue = releaseMotionBlocker(sandboxDir, fighter, guard, reference);
-    if (motionIssue) throw Error(motionIssue);
-    const continuityFailures = guard.modelContinuity?.failures;
-    if (Array.isArray(continuityFailures) && continuityFailures.length) {
-      return {
-        status: 'failed', message: 'Rendered model continuity failed.', evidence: captureMetaPath,
-        diagnostics: continuityFailures.map(flag => ({ ...flag, stage: 'model-continuity',
-          tickSource: 'modelSimulation', sidecar: path.join(captureDir, `${fighter}_guard_meta.json`) }))
-      };
-    }
-
-    stage = 'telemetry';
-    const { requiresRenderedAnatomy } = require('./rendered-anatomy.js');
-    const requiresRig = requiresRenderedAnatomy(brief);
-    let telemetry = readJson(telemetryPath);
-    if (!telemetryMatchesCapture(telemetry, currentCapture, fighter, requiresRig)) {
-      const python = path.join(requiresRig ? root : sandboxDir, 'tools/qc/pose_telemetry.py');
-      const rigArgs = requiresRig ? ['--verified-rig-root', sandboxDir, '--verified-rig-fighter', fighter] : [];
-      const work = fs.mkdtempSync(path.join(captureDir, '.telemetry-'));
-      const output = path.join(work, 'pose_telemetry.json');
-      let failedAssertions = false;
-      try {
-        try {
-          await execute('uv', ['run', '--offline', '--no-project', '--python', '3.12', '--with', 'rtmlib', '--with', 'onnxruntime',
-            '--with', 'numpy', 'python3', python, '--input', captureDir,
-            '--out', output, '--cache-dir', path.join(root, 'artifacts', 'pose-cache'), '--strict-visual', ...rigArgs], 900_000);
-        } catch (error) {
-          if (error.code !== 2) throw error;
-          failedAssertions = true;
-        }
-        telemetry = readJson(output);
-        if (telemetry?.assertions?.all_pass !== !failedAssertions
-            || !telemetryMatchesCapture(telemetry, currentCapture, fighter, requiresRig)) {
-          throw Error('Pose telemetry did not write a current report consistent with its exit status and required measurement mode.');
-        }
-        if (readPublishedCapture(captureDir, scope)?.captureProof?.mediaSha256 !== proof.mediaSha256) {
-          throw Error('Capture evidence changed during pose telemetry.');
-        }
-        fs.renameSync(output, telemetryPath);
-      } finally {
-        fs.rmSync(work, { recursive: true, force: true });
+async function reviewCandidate({ sandboxDir, attemptDir, fighter, reference, buildDigest, drawingDigest, plan,
+  artDir = path.join(sandboxDir, 'art', fighter), verdictPath, runCommand }) {
+  const scope = { fighter, reference, threshold };
+  if (!isDigest(buildDigest) || !isDigest(drawingDigest) || !ROSTER_ORIG5.includes(reference) || fighter === reference ||
+      !/^[a-z][a-z0-9]*$/.test(fighter || '') || !plan?.approvedConcept || !plan.modelSheet) {
+    return blocked('review', 'Review requires the approved fighter drawings, current build, and a distinct original roster reference.');
+  }
+  const attempt = { schemaVersion: 1, ...scope, buildDigest, drawingDigest, attempt: path.basename(attemptDir) };
+  const requestPath = path.join(attemptDir, 'review-request.json');
+  const simulationQualityPath = path.join(attemptDir, 'simulation-quality.json');
+  const motionQualityPath = path.join(attemptDir, 'packed-motion.txt');
+  const video = path.join(attemptDir, 'fight-film.mp4');
+  const proofPath = path.join(attemptDir, 'fight-film.json');
+  const publishedVerdict = path.join(attemptDir, 'critic_verdict.json');
+  const execute = (file, args, timeout) => runCommand(file, args, {
+    cwd: sandboxDir, timeout, env: { PYTHONDONTWRITEBYTECODE: '1' }
+  });
+  const node = (script, args, timeout) => execute(process.execPath, [path.join(sandboxDir, script), ...args], timeout);
+  let stage = 'simulation';
+  try {
+    const captured = readJson(requestPath);
+    if (verdictPath && !captured) throw Error('Independent review requires a complete current review packet.');
+    if (captured && !isDeepStrictEqual(captured.attempt, attempt)) throw Error('Review packet belongs to a different attempt.');
+    const sourceDigest = treeDigest(artDir);
+    if (!captured) {
+      const quality = evaluateFighterQuality({ sandboxDir, fighter, reference, artDir });
+      writeJson(simulationQualityPath, quality);
+      if (quality.status !== 'passed') {
+        return { ...quality, message: 'Registered source or packed combat validation failed.', evidence: simulationQualityPath };
       }
+      stage = 'packed-motion';
+      const result = await node('scripts/browser-use/motion.js', [fighter, '--all-gates', '--built'], 480_000);
+      writeFileAtomic(motionQualityPath, result.stdout);
     }
-    if (telemetry?.assertions?.all_pass === false) return telemetryFailure(telemetry, captureDir, fighter, telemetryPath);
-    const reviewEvidence = verifyPacket(sandboxDir, captureDir, scope, telemetry, requiresRig);
+
+    const captures = {};
+    for (const facing of FACINGS) {
+      const directory = path.join(attemptDir, `capture-${facing}`);
+      if (!captured) {
+        stage = 'capture';
+        await node('scripts/browser-use/qc.js', [fighter, '--ref', reference, '--capture', '--root', sandboxDir,
+          '--out-dir', directory, ...(facing === 'left' ? ['--left'] : [])], 600_000);
+        const inputs = verifyCapture(directory, scope, sandboxDir, facing);
+        if (inputs.captureFailures.length) {
+          return { status: 'failed', message: `Rendered model continuity failed facing ${facing}.`,
+            evidence: inputs.captureMetaPath, diagnostics: frameDiagnostics('model-continuity', inputs.captureFailures, directory, fighter, facing) };
+        }
+        stage = 'telemetry';
+        const { telemetry, output, failedAssertions } = await generateTelemetry({ directory, scope, sandboxDir, facing, inputs, execute });
+        if (failedAssertions) return telemetryFailure(telemetry, directory, fighter, facing, output);
+      }
+      stage = 'telemetry';
+      captures[facing] = verifyPacket(directory, scope, sandboxDir, facing, readJson(path.join(directory, 'pose_telemetry.json')));
+    }
+
+    stage = 'fight-film';
+    if (!captured) {
+      const result = await node('scripts/browser-use/fighter-showcase.js', ['--root', sandboxDir, '--fighter', fighter,
+        '--opponent', reference, '--out', video], 480_000);
+      writeJson(proofPath, JSON.parse(result.stdout));
+    }
+    const film = readFilm(video, proofPath, scope);
 
     stage = 'critic';
-    let verdict = readJson(publishedVerdict);
-    if (verdict?.reviewEvidence !== reviewEvidence) verdict = null;
-    if (!verdict) {
-      await execute(process.execPath, [...criticArgs, '--mode', 'manifest'], 120_000);
-      if (readJson(manifestPath)?.reviewEvidence !== reviewEvidence) throw Error('Critic manifest does not match current capture evidence.');
-      writeFileAtomic(requestPath, `${JSON.stringify({
-        ...attemptScope, simulationQualityPath, manifestPath, reviewEvidence,
-        approvedConcept: plan?.approvedConcept ?? null,
-        modelSheet: plan?.modelSheet ? { name: plan.modelSheet.name, sheets: plan.modelSheet.sheets, landmarks: plan.modelSheet.landmarks } : null,
-        anatomy: anatomy ?? brief?.art?.anatomy ?? null
-      }, null, 2)}\n`);
-      if (verdictPath) {
-        checkImportedResponse(verdictPath, scope, reviewEvidence);
-        await execute(process.execPath, [...criticArgs, '--mode', 'manifest', '--verdict-file', verdictPath], 120_000);
-      } else if (allowRemote) {
-        const remoteEnv = {};
-        for (const key of remoteKeys) {
-          if (process.env[key] !== undefined) remoteEnv[key] = process.env[key];
-        }
-        maybeLoadEnv({ loadEnv: true, allowedKeys: remoteKeys }, root, remoteEnv);
-        if (remoteKeys.some(key => remoteEnv[key])) {
-          await execute(process.execPath, [...criticArgs, '--mode', 'api'], 330_000, remoteEnv);
-        }
-      }
-      const submitted = readJson(publishedVerdict);
-      if (submitted?.reviewEvidence === reviewEvidence) verdict = submitted;
+    const { right, left } = captures;
+    const manifests = Object.fromEntries(FACINGS.map(facing => {
+      const { directory, inputs } = captures[facing];
+      const file = path.join(directory, 'critic-manifest.json');
+      if (!captured) evaluateCritic({ fighter, ref: reference, threshold, rootDir: sandboxDir, qcDir: directory });
+      const manifest = readJson(file);
+      if (manifest?.reviewEvidence !== inputs.reviewEvidence) throw Error(`Critic manifest does not match the ${facing}-facing captures.`);
+      return [facing, { file, manifest }];
+    }));
+    const { file: manifestPath, manifest } = manifests.right;
+    const motionReview = motionReviewPacket({ scope: attempt, sourceDir: artDir, sourceDigest, film, captures });
+    const request = { attempt, manifestPath, leftManifestPath: manifests.left.file, simulationQualityPath, motionQualityPath,
+      reviewEvidence: manifest.reviewEvidence, motionReview, approvedConcept: plan.approvedConcept, modelSheet: plan.modelSheet,
+      specialReviews: Object.fromEntries(FACINGS.map(facing => [facing,
+        manifests[facing].manifest.telemetrySummary?.specialWarnings ?? []])) };
+    if (!captured) writeJson(requestPath, request);
+    else if (!isDeepStrictEqual(captured, request)) {
+      throw Error('Review evidence changed. Start a fresh review attempt.');
     }
-    if (!verdict) return blocked('critic', 'Independent review is pending. Review the footage in the manifest and submit its response.', { manifestPath, requestPath });
-    if (verdict.reviewEvidence !== reviewEvidence || verdict.fighter !== fighter || verdict.reference !== reference) {
-      return blocked('critic', 'Published critic response does not match the current packet.', { manifestPath, requestPath });
+
+    const waiting = { awaitingVerdict: true, evidence: requestPath, manifestPath, requestPath };
+    if (!verdictPath) return blocked('critic', 'Independent drawing and gameplay review is pending.', waiting);
+    let raw;
+    try {
+      raw = JSON.parse(readVerdictFile(verdictPath).toString('utf8'));
+    } catch (error) {
+      return blocked('critic', `Independent response could not be read. ${error.message}`, waiting);
     }
-    if (verdict.verdict === 'FAIL') {
-      const diagnostics = frameDiagnostics('critic', verdict.flaggedTicks ?? [], captureDir, fighter);
-      if (!diagnostics.length) diagnostics.push({ stage: 'critic', issue: verdict.notes ?? 'Independent review scored below the acceptance threshold.', scores: verdict.scores });
-      return { status: 'failed', message: 'Independent review rejected the current animation.',
-        evidence: publishedVerdict, diagnostics, manifestPath, verdictPath: publishedVerdict };
+    if (raw?.fighter !== fighter || raw.reference !== reference || raw.reviewEvidence !== request.reviewEvidence ||
+        !['PASS', 'FAIL'].includes(raw.verdict) || !Array.isArray(raw.flaggedTicks)) {
+      return blocked('critic', 'Independent response must identify this fighter, reference and current critic evidence.', waiting);
     }
-    const verdictIssue = releaseReviewBlocker(sandboxDir, verdict, telemetry, fighter);
-    if (verdictIssue) return blocked('critic', verdictIssue, { manifestPath, requestPath });
-    if (verifyPacket(sandboxDir, captureDir, scope, readJson(telemetryPath), requiresRig) !== reviewEvidence) {
-      return blocked('critic', 'Capture evidence changed during review.', { manifestPath, requestPath });
+    const motionIssue = motionReviewBlocker(raw.motionReview, motionReview);
+    if (motionIssue) return blocked('critic', motionIssue, waiting);
+    let verdict;
+    try {
+      verdict = normalizeVerdict(raw, { ...scope, reviewSource: 'imported' });
+    } catch (error) {
+      return blocked('critic', error.message, waiting);
     }
-    return { status: 'passed', diagnostics: [], simulationQualityPath, manifestPath, verdictPath: publishedVerdict, reviewEvidence };
+    if (verdict.verdict === 'FAIL' || raw.motionReview.verdict === 'FAIL') {
+      const diagnostics = frameDiagnostics('critic', verdict.flaggedTicks, right.directory, fighter, 'right');
+      diagnostics.push(...raw.motionReview.findings.map(flag => ({ stage: 'hand-drawn-motion', ...flag })));
+      if (!diagnostics.length) diagnostics.push({ stage: 'critic', issue: verdict.notes ?? 'Independent critic scored below threshold.', scores: verdict.scores });
+      writeJson(publishedVerdict, { ...verdict, verdict: 'FAIL', motionReview: raw.motionReview });
+      return { status: 'failed', message: 'Independent review rejected the animation.', evidence: publishedVerdict, diagnostics };
+    }
+    const criticIssue = reviewCapturedVerdict(right.directory, verdict, right.telemetry, { rootDir: sandboxDir }, right.inputs) ??
+      releaseReviewBlocker(sandboxDir, verdict, right.telemetry, fighter);
+    if (criticIssue) return blocked('critic', criticIssue, waiting);
+    let leftVerdict;
+    try {
+      leftVerdict = normalizeVerdict({ ...raw, specialReview: raw.leftSpecialReview, reviewEvidence: left.inputs.reviewEvidence },
+        { ...scope, reviewSource: 'imported' });
+    } catch (error) {
+      return blocked('critic', error.message, waiting);
+    }
+    const leftIssue = reviewCapturedVerdict(left.directory, leftVerdict, left.telemetry, { rootDir: sandboxDir }, left.inputs);
+    if (leftIssue) return blocked('critic', `Left-facing captures. ${leftIssue}`, waiting);
+    if (treeDigest(artDir) !== sourceDigest) throw Error('Registered drawings changed during independent review.');
+    writeJson(publishedVerdict, { ...verdict, leftCaptureEvidence: leftVerdict.reviewEvidence,
+      leftSpecialReview: leftVerdict.specialReview, motionReview: raw.motionReview });
+    return { status: 'passed', diagnostics: [], evidence: publishedVerdict, simulationQualityPath, motionQualityPath,
+      manifestPath, requestPath, verdictPath: publishedVerdict, reviewEvidence: motionReview.evidence };
   } catch (error) {
-    return blocked(stage, commandIssue(error), stage === 'critic' ? { manifestPath, requestPath } : {});
+    return blocked(stage, commandIssue(error));
   }
 }
 

@@ -6,7 +6,6 @@
   "quote": ["Watch where you stand. This river has a back current.", "Mind the wet floor."],
   "prompt": "A bipedal Chinese water dragon who fights with pressurized water jets from his butt. A poised river guardian with an irreverent sense of timing, quick planted footwork, a coiling tail and a dry sense of humor.",
   "art": {
-    "renderProfile": "water-dragon",
     "landmarks": "Wingless bipedal Chinese long dragon with two muscular legs and two arms, a scaled snout, branching antlers, long tapered whiskers, clawed feet and a single curling tail with a leaf-like tuft. Keep the tail root and the seat of the trousers readable for water jets. Keep the face visible in guard.",
     "variants": {
       "concept-1": {
@@ -52,10 +51,6 @@
         "direction": 0,
         "description": "Brace the legs and unleash a broad sustained water jet."
       }
-    },
-    "emission": {
-      "medium": "water",
-      "colors": ["#125D9D", "#34CFF5", "#E8FAFF"]
     }
   }
 }
